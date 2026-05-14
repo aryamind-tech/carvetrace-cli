@@ -23,7 +23,7 @@ class OndeCliTest {
     @Test
     void versionFlagPrintsExpectedString() {
         StringWriter out = new StringWriter();
-        CommandLine cmd = OndeCli.buildCommandLine();
+        CommandLine cmd = CarveTraceCli.buildCommandLine();
         cmd.setOut(new PrintWriter(out));
         int exit = cmd.execute("--version");
         assertEquals(0, exit);
@@ -35,7 +35,7 @@ class OndeCliTest {
     @Test
     void helpFlagShowsUsage() {
         StringWriter out = new StringWriter();
-        CommandLine cmd = OndeCli.buildCommandLine();
+        CommandLine cmd = CarveTraceCli.buildCommandLine();
         cmd.setOut(new PrintWriter(out));
         int exit = cmd.execute("--help");
         assertEquals(0, exit);
