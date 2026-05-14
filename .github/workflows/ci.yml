@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  # Required so dependency resolution against
+  # maven.pkg.github.com/aryamind-tech/* succeeds via GITHUB_TOKEN.
+  packages: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & verify
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+          # No server-id: repo-committed settings.xml provides one <server>
+          # per repository.id in pom.xml (github-onde-protocol).
+
+      - name: Build and verify
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          # Cross-repo dep resolution (onde-protocol) needs read access to
+          # other aryamind-tech/* packages; secrets.GITHUB_TOKEN only grants
+          # OWN-repo access. Use the org-scoped PAT.
+          GITHUB_TOKEN_READ: ${{ secrets.ONDE_PACKAGES_PAT }}
+          GITHUB_TOKEN: ${{ secrets.ONDE_PACKAGES_PAT }}
+        run: mvn --batch-mode --no-transfer-progress -s settings.xml spotless:check checkstyle:check clean verify
+
+      - name: Smoke test built binary
+        run: |
+          ./target/onde --version
+          ./target/onde --help

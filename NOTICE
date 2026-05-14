@@ -1,0 +1,16 @@
+Onde CLI
+Copyright the Onde authors.
+
+This product includes software developed by the Onde project
+(https://github.com/onde/onde-cli).
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this software except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+This product depends on the following third-party software:
+
+  * picocli — https://picocli.info/
+    Licensed under the Apache License, Version 2.0.

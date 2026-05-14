@@ -1,0 +1,19 @@
+# io.onde.cli.spi.OndeSubcommand implementations discovered by ServiceLoader
+# and attached as picocli subcommands by io.onde.cli.OndeCli.
+#
+# One fully-qualified class name per line. Lines starting with '#' are
+# ignored. Subcommand jars on the classpath that ship their own copy of
+# this descriptor are merged into the shaded artifact by the shade
+# plugin's ServicesResourceTransformer.
+io.onde.cli.tag.TagSubcommand
+io.onde.cli.migrate.MigrateSubcommand
+io.onde.cli.witness.WitnessSubcommand
+io.onde.cli.compare.CompareSubcommand
+io.onde.cli.query.QuerySubcommand
+io.onde.cli.trust.TrustSubcommand
+io.onde.cli.rotate.RotateNodeKeySubcommand
+io.onde.cli.cluster.ClusterSubcommand
+io.onde.cli.anchor.AnchorSubcommand
+io.onde.cli.nonexistence.NonExistenceSubcommand
+io.onde.cli.key.KeySubcommand
+io.onde.cli.evidence.EvidencePackageSubcommand
