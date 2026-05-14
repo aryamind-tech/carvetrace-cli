@@ -18,7 +18,7 @@ import java.io.StringWriter;
 import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
 
-class OndeCliTest {
+class CarveTraceCliTest {
 
     @Test
     void versionFlagPrintsExpectedString() {
@@ -28,7 +28,7 @@ class OndeCliTest {
         int exit = cmd.execute("--version");
         assertEquals(0, exit);
         assertTrue(
-                out.toString().contains("onde-cli v0.1.0 — no commands implemented yet"),
+                out.toString().contains("carvetrace-cli v0.1.0"),
                 "actual output: " + out);
     }
 
@@ -41,6 +41,6 @@ class OndeCliTest {
         assertEquals(0, exit);
         String text = out.toString();
         assertTrue(text.contains("Usage:"), "actual output: " + text);
-        assertTrue(text.contains("onde"), "actual output: " + text);
+        assertTrue(text.contains("carvetrace"), "actual output: " + text);
     }
 }

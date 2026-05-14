@@ -18,13 +18,13 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Spec;
 
 @Command(
-        name = "onde",
+        name = "carvetrace",
         mixinStandardHelpOptions = true,
         versionProvider = CarveTraceCli.VersionProvider.class,
-        description = "Onde operator CLI — tag, trust, migrate, lifecycle, witness.")
+        description = "CarveTrace operator CLI — retention, evidence, key, lifecycle.")
 public final class CarveTraceCli implements Runnable {
 
-    static final String VERSION = "onde-cli v0.1.0 — no commands implemented yet";
+    static final String VERSION = "carvetrace-cli v0.1.0";
 
     @Spec CommandSpec spec;
 
