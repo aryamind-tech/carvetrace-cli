@@ -42,7 +42,8 @@ class ComparisonEngineTest {
                                   Duration tol) {
         return new ReconcileOptions(
                 ctp, "in-memory", "json",
-                Optional.empty(), "tx_id", compareCols, piiCols,
+                Optional.empty(), Optional.empty(), Optional.empty(),
+                "tx_id", compareCols, piiCols,
                 Optional.empty(), Optional.empty(),
                 tol, "created_at", Optional.empty(), "json", false);
     }

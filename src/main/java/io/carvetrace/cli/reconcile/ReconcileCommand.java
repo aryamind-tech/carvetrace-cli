@@ -69,6 +69,12 @@ public final class ReconcileCommand implements Callable<Integer> {
     @Option(names = "--table", description = "Source table name (required when --source-type jdbc)")
     String table;
 
+    @Option(names = "--source-user", description = "JDBC username (for --source-type jdbc)")
+    String sourceUser;
+
+    @Option(names = "--source-password", description = "JDBC password (for --source-type jdbc)")
+    String sourcePassword;
+
     @Option(
             names = "--tx-id-column",
             required = true,
@@ -153,6 +159,8 @@ public final class ReconcileCommand implements Callable<Integer> {
                 source,
                 sourceType.toLowerCase(),
                 Optional.ofNullable(table),
+                Optional.ofNullable(sourceUser),
+                Optional.ofNullable(sourcePassword),
                 txIdColumn,
                 compareColumns,
                 piiColumns,

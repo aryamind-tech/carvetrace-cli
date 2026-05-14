@@ -17,6 +17,8 @@ public record ReconcileOptions(
         String source,
         String sourceType,
         Optional<String> table,
+        Optional<String> sourceUser,
+        Optional<String> sourcePassword,
         String txIdColumn,
         List<String> compareColumns,
         List<String> piiColumns,

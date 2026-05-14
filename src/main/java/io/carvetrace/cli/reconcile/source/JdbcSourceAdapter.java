@@ -64,11 +64,13 @@ public final class JdbcSourceAdapter implements SourceAdapter {
         try {
             Connection conn = dataSource.getConnection();
             this.currentConnection = conn;
+            boolean includeTime = timeColumn != null && !timeColumn.isBlank()
+                    && columnExists(conn, table, timeColumn);
             StringBuilder sb = new StringBuilder("SELECT ");
             sb.append(safe(txIdColumn));
             for (String c : compareColumns) sb.append(", ").append(safe(c));
             for (String c : piiColumns) sb.append(", ").append(safe(c));
-            if (timeColumn != null && !timeColumn.isBlank()) sb.append(", ").append(safe(timeColumn));
+            if (includeTime) sb.append(", ").append(safe(timeColumn));
             sb.append(" FROM ").append(safe(table));
             sb.append(" ORDER BY ").append(safe(txIdColumn)).append(" ASC");
             PreparedStatement stmt = conn.prepareStatement(sb.toString());
@@ -77,6 +79,25 @@ public final class JdbcSourceAdapter implements SourceAdapter {
         } catch (SQLException e) {
             throw new RuntimeException("JDBC source iteration failed: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Check whether {@code column} exists on {@code tableName} via {@link
+     * java.sql.DatabaseMetaData}. Case-insensitive (JDBC drivers vary on default folding).
+     */
+    private static boolean columnExists(Connection conn, String tableName, String column)
+            throws SQLException {
+        java.sql.DatabaseMetaData md = conn.getMetaData();
+        // Try exact-case + upper-case + lower-case to cover the major JDBC dialects
+        for (String t : new String[] {tableName, tableName.toUpperCase(), tableName.toLowerCase()}) {
+            try (ResultSet rs = md.getColumns(null, null, t, null)) {
+                while (rs.next()) {
+                    String name = rs.getString("COLUMN_NAME");
+                    if (name.equalsIgnoreCase(column)) return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Override
