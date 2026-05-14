@@ -1,1 +1,2 @@
 io.carvetrace.cli.retention.RetentionSubcommand
+io.carvetrace.cli.reconcile.ReconcileSubcommand
