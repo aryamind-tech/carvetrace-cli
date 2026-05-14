@@ -1,6 +1,18 @@
 # CarveTrace CLI
 
-Operator CLI — retention, evidence, key, lifecycle
+Operator CLI — retention, reconcile, evidence, key, lifecycle
+
+## Subcommands
+
+- `carvetrace retention apply` — apply a YAML retention policy to a chain
+- `carvetrace reconcile` — diff a `.ctp` against an external source-of-truth
+  (JDBC / CSV / JSON) ; produces JSON or Markdown report.
+  See [`carvetrace/docs/reconcile-guide.md`](../carvetrace/docs/reconcile-guide.md).
+- `carvetrace evidence` — package events into a `.ctp` evidence file
+- `carvetrace key` — generate / inspect / rotate signing keys (software + PKCS#11)
+- `carvetrace migrate` — one-shot migration from a legacy source
+- `carvetrace anchor` — RFC 3161 timestamp anchoring against an external TSA
+- `carvetrace cluster status` — runbook helper (full RPC orchestration deferred)
 
 ## License
 
