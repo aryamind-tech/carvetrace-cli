@@ -6,52 +6,47 @@ package io.carvetrace.cli.server.service;
 
 import io.carvetrace.cli.server.dto.VerifyResultDto;
 import io.carvetrace.verify.CtpFileReader;
+import io.carvetrace.verify.report.AttestationVerifier;
 import io.carvetrace.verify.report.render.RenderedReport;
 import io.carvetrace.verify.report.render.RenderedReportParser;
 import java.security.MessageDigest;
+import java.security.PublicKey;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /**
- * Server-side verify operation. Three input shapes: raw .ctp bytes,
- * a rendered report (PDF/HTML/MD/JSON), or unknown — attempt the report
- * parser first; fall back to .ctp parsing; report error if both fail.
- *
- * <p>v0.2.2 returns axis-level check results; the granular per-step
- * attribution catalogued in {@code carvetrace-verify-python}'s trace
- * vocabulary is documented but not all surfaces are wired through.
+ * Server-side verify operation. Three cascading attempts:
+ * <ol>
+ *   <li>Parse as a rendered report (PDF/HTML/MD/JSON) — if a public key
+ *       was bound at startup ({@link ProducerKeyService#isLoaded()}),
+ *       run the real {@link AttestationVerifier}.
+ *   <li>Parse as raw .ctp bytes — structural-only (signature SKIP).
+ *   <li>Both fail → ERROR with the file_format check failed.
+ * </ol>
  */
 @Service
 public class VerifyApiService {
 
+    private final ProducerKeyService keyService;
+
+    public VerifyApiService(ProducerKeyService keyService) {
+        this.keyService = keyService;
+    }
+
     public VerifyResultDto verify(String filename, byte[] bytes) {
         String sha = sha256Hex(bytes);
         String format = detectFormat(filename, bytes);
+
         // 1. Try as a rendered report (PDF / HTML / MD / JSON).
         try {
             RenderedReport report = RenderedReportParser.parse(bytes);
-            // RenderedReportParser succeeded — we have a CanonicalReport + Attestation pair.
-            // Full verify (signature, canonical-hash, TSA, Article 12) needs the producer's
-            // public key; for v0.2.2 we surface a structural-PASS verdict + warning.
-            Map<String, String> checks = new LinkedHashMap<>();
-            checks.put("file_format", "PASS");
-            checks.put("attestation_present", report.attestation() != null ? "PASS" : "FAIL");
-            checks.put("canonical_report_present",
-                    report.report() != null ? "PASS" : "FAIL");
-            checks.put("signature", "SKIP");
-            checks.put("tsa_anchors", "SKIP");
-            List<String> warnings = List.of(
-                    "v0.2.2: full cryptographic verification of rendered reports via the "
-                            + "web UI requires a public key bound at server startup. "
-                            + "Structural parse succeeded; use `carvetrace verify --public-key` "
-                            + "for full attestation validation.");
-            return new VerifyResultDto(filename, sha, format,
-                    "VERIFIED_WITH_WARNINGS", checks, null, Map.of(), warnings);
+            return verifyRenderedReport(filename, sha, format, report);
         } catch (Exception ignored) {
             // Fall through to .ctp parsing.
         }
+
         // 2. Try as a .ctp file (raw witness proof).
         try {
             CtpFileReader.parse(bytes);
@@ -63,10 +58,11 @@ public class VerifyApiService {
             checks.put("signature", "SKIP");
             return new VerifyResultDto(filename, sha, format, "VERIFIED_WITH_WARNINGS",
                     checks, null, Map.of(),
-                    List.of("v0.2.2: signature verification requires producer public key; "
-                            + "use `carvetrace verify --public-key` for the full check."));
+                    List.of("v0.2.2: full signature verification of raw .ctp witness "
+                            + "proofs over the web UI is not yet wired ; use "
+                            + "`carvetrace verify --public-key` for the full check."));
         } catch (Exception e) {
-            // 3. Both parsers failed — report an unambiguous error.
+            // 3. Both parsers failed — unambiguous error.
             return new VerifyResultDto(filename, sha, format, "ERROR",
                     Map.of("file_format", "FAIL"),
                     new VerifyResultDto.FailureDto(
@@ -76,6 +72,87 @@ public class VerifyApiService {
                     Map.of(),
                     List.of());
         }
+    }
+
+    private VerifyResultDto verifyRenderedReport(
+            String filename, String sha, String format, RenderedReport report) {
+        Map<String, String> checks = new LinkedHashMap<>();
+        checks.put("file_format", "PASS");
+        checks.put("attestation_present", report.attestation() != null ? "PASS" : "FAIL");
+        checks.put("canonical_report_present", report.report() != null ? "PASS" : "FAIL");
+
+        // If we have no public key, we can't run AttestationVerifier — surface
+        // a structural-only verdict and explain how to upgrade to full.
+        if (!keyService.isLoaded()) {
+            checks.put("signature", "SKIP");
+            checks.put("canonical_hash", "SKIP");
+            checks.put("fingerprint", "SKIP");
+            return new VerifyResultDto(filename, sha, format,
+                    "VERIFIED_WITH_WARNINGS", checks, null, Map.of(),
+                    List.of("server was started without --public-key ; cryptographic "
+                            + "verification is skipped. Restart with `carvetrace serve "
+                            + "--public-key <pem>` to enable signature + canonical hash checks."));
+        }
+
+        // Full verify with the bound key.
+        PublicKey key = keyService.publicKey();
+        AttestationVerifier.Result result =
+                AttestationVerifier.verify(report.report(), report.attestation(), key);
+
+        // Map AttestationVerifier.Reason → axis-level check pass/fail.
+        return mapVerifierResult(filename, sha, format, checks, result);
+    }
+
+    private static VerifyResultDto mapVerifierResult(
+            String filename,
+            String sha,
+            String format,
+            Map<String, String> checks,
+            AttestationVerifier.Result result) {
+        // Default the three crypto axes to PASS ; we will downgrade based on Reason.
+        checks.put("schema_version", "PASS");
+        checks.put("fingerprint", "PASS");
+        checks.put("canonical_hash", "PASS");
+        checks.put("signature", "PASS");
+
+        if (result.ok()) {
+            return new VerifyResultDto(filename, sha, format, "VERIFIED",
+                    checks, null, Map.of(), List.of());
+        }
+
+        String failedCheck;
+        String attribution;
+        switch (result.reason()) {
+            case SCHEMA_VERSION_UNKNOWN -> {
+                checks.put("schema_version", "FAIL");
+                failedCheck = "schema_version";
+                attribution = "report";
+            }
+            case FINGERPRINT_MISMATCH -> {
+                checks.put("fingerprint", "FAIL");
+                failedCheck = "fingerprint";
+                attribution = "key";
+            }
+            case CANONICAL_HASH_MISMATCH -> {
+                checks.put("canonical_hash", "FAIL");
+                failedCheck = "canonical_hash";
+                attribution = "report";
+            }
+            case SIGNATURE_INVALID, SIGNATURE_FAILURE -> {
+                checks.put("signature", "FAIL");
+                failedCheck = "signature";
+                attribution = "attestation";
+            }
+            default -> {
+                checks.put("signature", "FAIL");
+                failedCheck = "signature";
+                attribution = "attestation";
+            }
+        }
+        return new VerifyResultDto(filename, sha, format, "FAILED",
+                checks,
+                new VerifyResultDto.FailureDto(failedCheck, result.detail(), attribution),
+                Map.of(), List.of());
     }
 
     private static String detectFormat(String filename, byte[] bytes) {

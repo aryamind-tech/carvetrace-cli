@@ -4,17 +4,20 @@
  */
 package io.carvetrace.cli.server.service;
 
-import io.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
-import io.carvetrace.cli.reconcile.ctp.CtpRecord;
 import io.carvetrace.cli.server.config.CarveTraceProperties;
 import io.carvetrace.cli.server.dto.EventDetailDto;
 import io.carvetrace.cli.server.dto.EventSummaryDto;
 import io.carvetrace.cli.server.dto.PageResultDto;
 import io.carvetrace.cli.server.error.NotFoundException;
+import io.carvetrace.cli.server.persistence.EnvelopeLogReader;
+import io.carvetrace.protocol.event.CarveEvent;
+import io.carvetrace.protocol.event.EventHash;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,19 +26,21 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 /**
- * Wraps {@link RocksDbCarveDataReader} so the REST layer reads events
- * from the customer's RocksDB without subprocessing the CLI.
+ * Reads events from the producer's envelope log via
+ * {@link EnvelopeLogReader} so the REST layer returns full chain
+ * envelopes (parent hash, schema hash, fingerprint, signature, causal
+ * links). Replaces the v0.2.2 stub that fell back to
+ * {@code RocksDbCarveDataReader}'s reconcile-shape projection.
  *
- * <p>v0.2.2 simplification — {@link CtpRecord} carries the reconcile-shape
- * projection (txId, payload map, hlc, hash, chainPosition); fields like
- * parentHash / signature / schemaHash / producerKeyFingerprint that the
- * web UI surfaces are reported as the SDK's metric data where available
- * and "unavailable in v0.2.2 web UI" otherwise. The full envelope view
- * lands in v0.3 when the chain reader exposes envelope bytes directly.
+ * <p>Iteration walks the envelope log in seq order; tx-id lookup walks
+ * the chain in O(N) on each call (envelope payloads carry the tx-id
+ * field by convention, default key {@code tx_id}). A side index lands
+ * in v0.3.
  */
 @Service
 public class EventQueryService {
 
+    private static final HexFormat HEX = HexFormat.of();
     private static final String DEFAULT_TX_FIELD = "tx_id";
 
     private final CarveTraceProperties props;
@@ -49,35 +54,38 @@ public class EventQueryService {
             throws IOException {
         long startSeq = cursor.map(Long::parseLong).orElse(-1L);
         List<EventSummaryDto> out = new ArrayList<>();
-        Long nextCursor = null;
+        long nextCursor = startSeq;
         boolean hasMore = false;
-        try (RocksDbCarveDataReader reader = openReader()) {
-            Iterator<CtpRecord> it = reader.records(Optional.empty(), Optional.empty());
-            while (it.hasNext()) {
-                CtpRecord row = it.next();
-                if (row.chainPosition() <= startSeq) continue;
-                if (typeFilter.isPresent() && !typeFilter.get().isBlank()) {
-                    Object eventType = row.payload().get("event_type");
-                    if (!typeFilter.get().equals(String.valueOf(eventType))) continue;
+        try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
+            long seq = -1L;
+            for (Iterator<CarveEvent> it = reader.iterator(); it.hasNext(); ) {
+                CarveEvent ev = it.next();
+                seq++;
+                if (seq <= startSeq) continue;
+                String eventType = extractEventType(ev);
+                if (typeFilter.isPresent() && !typeFilter.get().isBlank()
+                        && !typeFilter.get().equals(eventType)) {
+                    continue;
                 }
                 if (out.size() == limit) {
                     hasMore = true;
                     break;
                 }
-                out.add(toSummary(row));
-                nextCursor = (long) row.chainPosition();
+                out.add(toSummary(ev, seq, eventType));
+                nextCursor = seq;
             }
         }
         return new PageResultDto<>(out, hasMore ? String.valueOf(nextCursor) : null, hasMore);
     }
 
     public EventDetailDto byHash(String hash) throws IOException {
-        try (RocksDbCarveDataReader reader = openReader()) {
-            for (Iterator<CtpRecord> it = reader.records(Optional.empty(), Optional.empty());
-                    it.hasNext(); ) {
-                CtpRecord row = it.next();
-                if (toHex(row.hash().toByteArray()).equalsIgnoreCase(hash)) {
-                    return toDetail(row);
+        try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
+            long seq = -1L;
+            for (Iterator<CarveEvent> it = reader.iterator(); it.hasNext(); ) {
+                CarveEvent ev = it.next();
+                seq++;
+                if (HEX.formatHex(ev.hash().toByteArray()).equalsIgnoreCase(hash)) {
+                    return toDetail(ev, seq);
                 }
             }
         }
@@ -85,11 +93,12 @@ public class EventQueryService {
     }
 
     public EventDetailDto byTxId(String txId) throws IOException {
-        try (RocksDbCarveDataReader reader = openReader()) {
-            for (Iterator<CtpRecord> it = reader.records(Optional.empty(), Optional.empty());
-                    it.hasNext(); ) {
-                CtpRecord row = it.next();
-                if (txId.equals(row.txId())) return toDetail(row);
+        try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
+            long seq = -1L;
+            for (Iterator<CarveEvent> it = reader.iterator(); it.hasNext(); ) {
+                CarveEvent ev = it.next();
+                seq++;
+                if (txId.equals(extractTxId(ev))) return toDetail(ev, seq);
             }
         }
         throw new NotFoundException("event not found: txId=" + txId);
@@ -99,31 +108,36 @@ public class EventQueryService {
         Map<String, Object> head = new LinkedHashMap<>();
         long count = 0;
         long lastHlc = -1L;
+        long firstHlc = -1L;
         String lastHash = "";
-        try (RocksDbCarveDataReader reader = openReader()) {
-            for (Iterator<CtpRecord> it = reader.records(Optional.empty(), Optional.empty());
-                    it.hasNext(); ) {
-                CtpRecord row = it.next();
+        try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
+            for (Iterator<CarveEvent> it = reader.iterator(); it.hasNext(); ) {
+                CarveEvent ev = it.next();
                 count++;
-                lastHlc = row.hlc().toEpochMilli();
-                lastHash = toHex(row.hash().toByteArray());
+                if (firstHlc < 0) firstHlc = ev.hlc();
+                lastHlc = ev.hlc();
+                lastHash = HEX.formatHex(ev.hash().toByteArray());
             }
+        } catch (IOException io) {
+            // Empty envelope log = zero events. Return zeroed map.
+            if (!io.getMessage().contains("no envelope log")) throw io;
         }
         head.put("count", count);
         head.put("lastHlc", lastHlc);
+        head.put("firstHlc", firstHlc);
         head.put("lastHash", lastHash);
         return head;
     }
 
     public Map<String, Long> eventsByType() throws IOException {
         Map<String, Long> counts = new LinkedHashMap<>();
-        try (RocksDbCarveDataReader reader = openReader()) {
-            for (Iterator<CtpRecord> it = reader.records(Optional.empty(), Optional.empty());
-                    it.hasNext(); ) {
-                CtpRecord row = it.next();
-                Object type = row.payload().get("event_type");
-                counts.merge(type == null ? "(untyped)" : String.valueOf(type), 1L, Long::sum);
+        try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
+            for (Iterator<CarveEvent> it = reader.iterator(); it.hasNext(); ) {
+                String t = extractEventType(it.next());
+                counts.merge(t == null ? "(untyped)" : t, 1L, Long::sum);
             }
+        } catch (IOException io) {
+            if (!io.getMessage().contains("no envelope log")) throw io;
         }
         return counts;
     }
@@ -141,62 +155,75 @@ public class EventQueryService {
         return total[0];
     }
 
-    private RocksDbCarveDataReader openReader() throws IOException {
-        try {
-            return new RocksDbCarveDataReader(
-                    Path.of(props.getDataPath()),
-                    DEFAULT_TX_FIELD,
-                    RocksDbCarveDataReader.OpenMode.READ_ONLY);
-        } catch (Exception primaryFail) {
-            // Fall back to SECONDARY mode if a live primary writer already holds the lock.
-            try {
-                return new RocksDbCarveDataReader(
-                        Path.of(props.getDataPath()),
-                        DEFAULT_TX_FIELD,
-                        RocksDbCarveDataReader.OpenMode.SECONDARY);
-            } catch (Exception secondaryFail) {
-                if (primaryFail instanceof IOException io) throw io;
-                throw new IOException(primaryFail);
+    /** Read the chain segment (every event) and return as a list for spotlight building. */
+    public List<CarveEvent> readChainSegment() throws IOException {
+        List<CarveEvent> all = new ArrayList<>();
+        try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
+            for (Iterator<CarveEvent> it = reader.iterator(); it.hasNext(); ) {
+                all.add(it.next());
             }
         }
+        return all;
     }
 
-    private EventSummaryDto toSummary(CtpRecord row) {
-        Object eventType = row.payload().get("event_type");
+    // --- mapping ---
+
+    private EventSummaryDto toSummary(CarveEvent ev, long seq, String eventType) {
         return new EventSummaryDto(
-                toHex(row.hash().toByteArray()),
-                "", // parent hash unavailable from CtpRecord; v0.3
-                row.chainPosition(),
-                row.hlc().toEpochMilli(),
-                eventType == null ? null : String.valueOf(eventType),
-                "", // schema hash unavailable
-                payloadPreview(row));
+                HEX.formatHex(ev.hash().toByteArray()),
+                HEX.formatHex(ev.parentHash().toByteArray()),
+                seq,
+                ev.hlc(),
+                eventType,
+                HEX.formatHex(ev.schemaHash()),
+                payloadPreview(ev.payload()));
     }
 
-    private EventDetailDto toDetail(CtpRecord row) {
-        Object eventType = row.payload().get("event_type");
+    private EventDetailDto toDetail(CarveEvent ev, long seq) {
+        List<String> intendedAfter = new ArrayList<>(ev.intendedAfter().size());
+        for (EventHash h : ev.intendedAfter()) intendedAfter.add(HEX.formatHex(h.toByteArray()));
         return new EventDetailDto(
-                toHex(row.hash().toByteArray()),
-                "",
-                row.chainPosition(),
-                row.hlc().toEpochMilli(),
-                eventType == null ? null : String.valueOf(eventType),
-                "",
-                "",
-                "",
-                row.payload().toString(),
-                payloadPreview(row),
-                List.of());
+                HEX.formatHex(ev.hash().toByteArray()),
+                HEX.formatHex(ev.parentHash().toByteArray()),
+                seq,
+                ev.hlc(),
+                extractEventType(ev),
+                HEX.formatHex(ev.schemaHash()),
+                HEX.formatHex(ev.producerKeyFingerprint()),
+                HEX.formatHex(ev.producerSignature()),
+                HEX.formatHex(ev.payload()),
+                payloadPreview(ev.payload()),
+                intendedAfter);
     }
 
-    private static String payloadPreview(CtpRecord row) {
-        String s = row.payload().toString();
+    /** Best-effort tx-id + event-type extraction from a payload presumed to be JSON. */
+    private static String extractEventType(CarveEvent ev) {
+        return extractStringField(ev, "event_type");
+    }
+
+    private static String extractTxId(CarveEvent ev) {
+        return extractStringField(ev, DEFAULT_TX_FIELD);
+    }
+
+    private static String extractStringField(CarveEvent ev, String field) {
+        // Lightweight scan — looks for "field":"value" in the payload's UTF-8 view.
+        // This avoids pulling Jackson into the path for every event iteration.
+        String s = new String(ev.payload(), StandardCharsets.UTF_8);
+        String needle = "\"" + field + "\"";
+        int i = s.indexOf(needle);
+        if (i < 0) return null;
+        int colon = s.indexOf(':', i + needle.length());
+        if (colon < 0) return null;
+        int quoteStart = s.indexOf('"', colon + 1);
+        if (quoteStart < 0) return null;
+        int quoteEnd = s.indexOf('"', quoteStart + 1);
+        if (quoteEnd < 0) return null;
+        return s.substring(quoteStart + 1, quoteEnd);
+    }
+
+    private static String payloadPreview(byte[] payload) {
+        if (payload == null) return null;
+        String s = new String(payload, StandardCharsets.UTF_8);
         return s.length() > 80 ? s.substring(0, 80) + "…" : s;
-    }
-
-    private static String toHex(byte[] bytes) {
-        StringBuilder sb = new StringBuilder(bytes.length * 2);
-        for (byte b : bytes) sb.append(String.format("%02x", b));
-        return sb.toString();
     }
 }

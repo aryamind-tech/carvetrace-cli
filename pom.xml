@@ -39,6 +39,12 @@
              bypasses the round-trip entirely). -->
         <webui.skip>false</webui.skip>
 
+        <!-- v0.2.2 — surfaced by /api/v1/settings as buildTimestamp + buildCommit.
+             ${maven.build.timestamp} is built in ; override ${build.commit} on the
+             command line, e.g. mvn package -Dbuild.commit=abc1234. -->
+        <maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ss'Z'</maven.build.timestamp.format>
+        <build.commit>unknown</build.commit>
+
         <!-- Required tool versions. Enforced by maven-enforcer-plugin. -->
         <required.maven.version>3.9.0</required.maven.version>
         <required.java.version>21</required.java.version>
@@ -291,6 +297,26 @@
     </dependencies>
 
     <build>
+        <!-- v0.2.2 — filter build-info.properties so the embedded web UI's
+             /api/v1/settings endpoint can surface real version + build
+             provenance. All other resources copy verbatim. -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>build-info.properties</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>build-info.properties</exclude>
+                </excludes>
+            </resource>
+        </resources>
+
         <!-- os-maven-plugin exposes ${os.detected.classifier}, needed by
              protoc-binary and grpc-java-plugin artefact coordinates. -->
         <extensions>

@@ -5,24 +5,34 @@
 package io.carvetrace.cli.server.controller;
 
 import io.carvetrace.cli.server.config.CarveTraceProperties;
+import io.carvetrace.cli.server.service.ProducerKeyService;
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Properties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Read-only view of effective runtime configuration. v0.2.2 adds the
+ * producer key fingerprint + build provenance so the Settings page can
+ * surface both binding and identity information.
+ */
 @RestController
 @RequestMapping("/api/v1/settings")
 public class SettingsController {
 
     private final CarveTraceProperties props;
+    private final ProducerKeyService keyService;
 
     @Value("${server.port:8080}") int port;
     @Value("${server.address:127.0.0.1}") String bindAddress;
 
-    public SettingsController(CarveTraceProperties props) {
+    public SettingsController(CarveTraceProperties props, ProducerKeyService keyService) {
         this.props = props;
+        this.keyService = keyService;
     }
 
     @GetMapping
@@ -32,9 +42,31 @@ public class SettingsController {
         out.put("producerId", props.getProducerId());
         out.put("shardId", props.getShardId());
         out.put("publicKeyPath", props.getPublicKeyPath());
+        out.put("publicKeyFingerprint", keyService.fingerprintHex());
+        out.put("publicKeyLoaded", keyService.isLoaded());
         out.put("serverBind", bindAddress);
         out.put("serverPort", port);
-        out.put("version", "v0.2.2");
+
+        Map<String, String> build = loadBuildInfo();
+        out.put("version", build.getOrDefault("version", "v0.2.2"));
+        out.put("buildTimestamp", build.getOrDefault("buildTimestamp", ""));
+        out.put("buildCommit", build.getOrDefault("buildCommit", ""));
+        return out;
+    }
+
+    private static Map<String, String> loadBuildInfo() {
+        Map<String, String> out = new LinkedHashMap<>();
+        Properties p = new Properties();
+        try (var in = SettingsController.class.getResourceAsStream("/build-info.properties")) {
+            if (in != null) {
+                p.load(in);
+                out.put("version", p.getProperty("version", "v0.2.2"));
+                out.put("buildTimestamp", p.getProperty("build.timestamp", ""));
+                out.put("buildCommit", p.getProperty("build.commit", ""));
+            }
+        } catch (IOException ignored) {
+            // build-info.properties is optional ; fall back to defaults.
+        }
         return out;
     }
 }

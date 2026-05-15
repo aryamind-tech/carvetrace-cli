@@ -7,14 +7,21 @@ package io.carvetrace.cli.server.controller;
 import io.carvetrace.cli.server.dto.VerifyResultDto;
 import io.carvetrace.cli.server.service.VerifyApiService;
 import java.io.IOException;
-import java.util.Map;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+/**
+ * {@code POST /api/v1/verify} accepts a multipart file upload and runs
+ * real cryptographic verification via {@link VerifyApiService}.
+ *
+ * <p>The v0.2.2 URL-mode endpoint ({@code POST /api/v1/verify/url}) was
+ * removed during FIX Phase 3.3 — no frontend caller, no use case in the
+ * local-only positioning, and the always-ERROR return was misleading
+ * dead code per audit finding 1.6.
+ */
 @RestController
 @RequestMapping("/api/v1/verify")
 public class VerifyController {
@@ -29,25 +36,5 @@ public class VerifyController {
     public VerifyResultDto verifyMultipart(@RequestParam("file") MultipartFile file)
             throws IOException {
         return service.verify(file.getOriginalFilename(), file.getBytes());
-    }
-
-    @PostMapping("/url")
-    public VerifyResultDto verifyUrl(@RequestBody Map<String, String> body) {
-        // v0.2.2 simplification — URL-mode verify deferred until the server can
-        // optionally reach out (today's default is no outbound to honour the
-        // local-only privacy stance).
-        return new VerifyResultDto(
-                body.getOrDefault("url", "(none)"),
-                "",
-                "url",
-                "ERROR",
-                Map.of("network_fetch", "FAIL"),
-                new VerifyResultDto.FailureDto(
-                        "network_fetch",
-                        "v0.2.2: URL-mode verify disabled (local-only stance). Upload the "
-                                + "file via /api/v1/verify instead.",
-                        "server"),
-                Map.of(),
-                java.util.List.of());
     }
 }

@@ -6,8 +6,6 @@ package io.carvetrace.cli.server.controller;
 
 import io.carvetrace.cli.server.dto.ReconcileJobDto;
 import io.carvetrace.cli.server.dto.ReconcileRequestDto;
-import io.carvetrace.cli.server.dto.ReconcileResultDto;
-import io.carvetrace.cli.server.error.NotFoundException;
 import io.carvetrace.cli.server.service.ReconcileJobService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -20,6 +18,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Reconcile job submit + status + history. The v0.2.2
+ * {@code GET /{jobId}/result} sibling was removed during FIX Phase 6 —
+ * {@link ReconcileJobDto#result()} is already inlined in the
+ * {@code /{jobId}} response once the job completes, so the separate
+ * endpoint was unused dead weight.
+ */
 @RestController
 @RequestMapping("/api/v1/reconcile")
 public class ReconcileController {
@@ -39,17 +44,6 @@ public class ReconcileController {
     @GetMapping("/{jobId}")
     public ReconcileJobDto get(@PathVariable String jobId) {
         return service.get(jobId);
-    }
-
-    @GetMapping("/{jobId}/result")
-    public ReconcileResultDto result(@PathVariable String jobId) {
-        ReconcileJobDto job = service.get(jobId);
-        if (!"COMPLETED".equals(job.status()) || job.result() == null) {
-            throw new NotFoundException(
-                    "reconcile job " + jobId + " has status " + job.status()
-                            + " (no result yet)");
-        }
-        return job.result();
     }
 
     @GetMapping("/history")
