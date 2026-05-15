@@ -4,6 +4,8 @@
  */
 package io.carvetrace.cli.server.controller;
 
+import io.carvetrace.cli.server.auth.AuditLogger;
+import io.carvetrace.cli.server.auth.AuthContext;
 import io.carvetrace.cli.server.dto.SpotlightProofDto;
 import io.carvetrace.cli.server.service.SpotlightService;
 import java.util.Map;
@@ -25,9 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProveEventController {
 
     private final SpotlightService service;
+    private final AuditLogger audit;
 
-    public ProveEventController(SpotlightService service) {
+    public ProveEventController(SpotlightService service, AuditLogger audit) {
         this.service = service;
+        this.audit = audit;
     }
 
     @PostMapping
@@ -39,7 +43,16 @@ public class ProveEventController {
             throw new IllegalArgumentException("provide either 'hash' or 'txId'");
         }
         String format = body.getOrDefault("format", "pdf").toLowerCase();
-        return service.submit(subject, format);
+        try {
+            SpotlightProofDto dto = service.submit(subject, format);
+            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
+                    "SPOTLIGHT_GENERATED", dto.jobId(), "SUCCESS");
+            return dto;
+        } catch (RuntimeException e) {
+            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
+                    "SPOTLIGHT_GENERATED", subject, "FAILED:" + e.getMessage());
+            throw e;
+        }
     }
 
     @GetMapping("/{jobId}/download")

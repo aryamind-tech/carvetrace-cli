@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import io.carvetrace.cli.server.auth.AuditLogger;
 import io.carvetrace.cli.server.dto.SpotlightProofDto;
 import io.carvetrace.cli.server.service.SpotlightService;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,7 @@ class ProveEventControllerTest {
 
     @Autowired MockMvc mvc;
     @MockBean SpotlightService service;
+    @MockBean AuditLogger audit;
 
     @Test
     void POST_submit_by_tx_id_returns_dto() throws Exception {

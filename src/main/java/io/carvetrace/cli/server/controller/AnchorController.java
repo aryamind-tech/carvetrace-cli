@@ -4,6 +4,8 @@
  */
 package io.carvetrace.cli.server.controller;
 
+import io.carvetrace.cli.server.auth.AuditLogger;
+import io.carvetrace.cli.server.auth.AuthContext;
 import io.carvetrace.cli.server.dto.AnchorDto;
 import io.carvetrace.cli.server.dto.AnchorJobDto;
 import io.carvetrace.cli.server.service.AnchorQueryService;
@@ -25,10 +27,13 @@ public class AnchorController {
 
     private final AnchorQueryService query;
     private final ManualAnchorService manual;
+    private final AuditLogger audit;
 
-    public AnchorController(AnchorQueryService query, ManualAnchorService manual) {
+    public AnchorController(AnchorQueryService query, ManualAnchorService manual,
+                            AuditLogger audit) {
         this.query = query;
         this.manual = manual;
+        this.audit = audit;
     }
 
     @GetMapping
@@ -48,7 +53,11 @@ public class AnchorController {
     @PreAuthorize("hasRole('ADMIN')")
     public AnchorJobDto triggerManual() {
         String id = UUID.randomUUID().toString();
+        String user = AuthContext.currentUser();
+        var role = AuthContext.currentRole();
         if (!manual.isAvailable()) {
+            audit.logOperation(user, role, "TSA_ANCHOR_MANUAL", id,
+                    "FAILED:no_tsa_provider_configured");
             return new AnchorJobDto(id, "FAILED",
                     "Manual TSA anchoring requires at least one --tsa-provider name=url "
                             + "on the serve command.",
@@ -56,9 +65,13 @@ public class AnchorController {
         }
         try {
             AnchorDto result = manual.anchor();
+            audit.logOperation(user, role, "TSA_ANCHOR_MANUAL", id,
+                    "SUCCESS:" + result.tsaProvider());
             return new AnchorJobDto(id, "COMPLETED",
                     "Anchor written via " + result.tsaProvider(), result);
         } catch (Exception e) {
+            audit.logOperation(user, role, "TSA_ANCHOR_MANUAL", id,
+                    "FAILED:" + e.getMessage());
             return new AnchorJobDto(id, "FAILED",
                     "TSA anchor request failed: " + e.getMessage(), null);
         }

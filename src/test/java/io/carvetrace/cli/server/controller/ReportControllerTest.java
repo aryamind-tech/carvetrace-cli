@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import io.carvetrace.cli.server.auth.AuditLogger;
 import io.carvetrace.cli.server.dto.ReportJobDto;
 import io.carvetrace.cli.server.dto.ReportRequestDto;
 import io.carvetrace.cli.server.service.ReportJobService;
@@ -27,6 +28,7 @@ class ReportControllerTest {
 
     @Autowired MockMvc mvc;
     @MockBean ReportJobService service;
+    @MockBean AuditLogger audit;
 
     @Test
     void POST_reports_returns_QUEUED_job() throws Exception {

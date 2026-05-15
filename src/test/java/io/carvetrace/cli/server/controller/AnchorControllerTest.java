@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import io.carvetrace.cli.server.auth.AuditLogger;
 import io.carvetrace.cli.server.dto.AnchorDto;
 import io.carvetrace.cli.server.service.AnchorQueryService;
 import io.carvetrace.cli.server.service.ManualAnchorService;
@@ -26,6 +27,7 @@ class AnchorControllerTest {
     @Autowired MockMvc mvc;
     @MockBean AnchorQueryService query;
     @MockBean ManualAnchorService manual;
+    @MockBean AuditLogger audit;
 
     @Test
     void GET_anchors_returns_list() throws Exception {

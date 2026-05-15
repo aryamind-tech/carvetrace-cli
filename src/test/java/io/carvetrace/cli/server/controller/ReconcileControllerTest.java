@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import io.carvetrace.cli.server.auth.AuditLogger;
 import io.carvetrace.cli.server.dto.ReconcileJobDto;
 import io.carvetrace.cli.server.dto.ReconcileRequestDto;
 import io.carvetrace.cli.server.service.ReconcileJobService;
@@ -27,6 +28,7 @@ class ReconcileControllerTest {
 
     @Autowired MockMvc mvc;
     @MockBean ReconcileJobService service;
+    @MockBean AuditLogger audit;
 
     @Test
     void POST_reconcile_returns_QUEUED_job_with_202() throws Exception {

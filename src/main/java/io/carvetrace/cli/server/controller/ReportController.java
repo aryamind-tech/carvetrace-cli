@@ -4,6 +4,8 @@
  */
 package io.carvetrace.cli.server.controller;
 
+import io.carvetrace.cli.server.auth.AuditLogger;
+import io.carvetrace.cli.server.auth.AuthContext;
 import io.carvetrace.cli.server.dto.ReportJobDto;
 import io.carvetrace.cli.server.dto.ReportRequestDto;
 import io.carvetrace.cli.server.service.ReportJobService;
@@ -27,16 +29,27 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReportController {
 
     private final ReportJobService service;
+    private final AuditLogger audit;
 
-    public ReportController(ReportJobService service) {
+    public ReportController(ReportJobService service, AuditLogger audit) {
         this.service = service;
+        this.audit = audit;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
     @PreAuthorize("hasRole('OPERATOR')")
     public ReportJobDto submit(@Valid @RequestBody ReportRequestDto request) {
-        return service.submit(request);
+        try {
+            ReportJobDto job = service.submit(request);
+            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
+                    "REPORT_SUBMITTED", job.jobId(), "SUCCESS");
+            return job;
+        } catch (RuntimeException e) {
+            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
+                    "REPORT_SUBMITTED", "request", "FAILED:" + e.getMessage());
+            throw e;
+        }
     }
 
     @GetMapping("/{jobId}")

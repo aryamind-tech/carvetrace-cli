@@ -4,6 +4,8 @@
  */
 package io.carvetrace.cli.server.controller;
 
+import io.carvetrace.cli.server.auth.AuditLogger;
+import io.carvetrace.cli.server.auth.AuthContext;
 import io.carvetrace.cli.server.dto.ReconcileJobDto;
 import io.carvetrace.cli.server.dto.ReconcileRequestDto;
 import io.carvetrace.cli.server.service.ReconcileJobService;
@@ -31,16 +33,27 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReconcileController {
 
     private final ReconcileJobService service;
+    private final AuditLogger audit;
 
-    public ReconcileController(ReconcileJobService service) {
+    public ReconcileController(ReconcileJobService service, AuditLogger audit) {
         this.service = service;
+        this.audit = audit;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
     @PreAuthorize("hasRole('OPERATOR')")
     public ReconcileJobDto submit(@Valid @RequestBody ReconcileRequestDto request) {
-        return service.submit(request);
+        try {
+            ReconcileJobDto job = service.submit(request);
+            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
+                    "RECONCILE_SUBMITTED", job.jobId(), "SUCCESS");
+            return job;
+        } catch (RuntimeException e) {
+            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
+                    "RECONCILE_SUBMITTED", "request", "FAILED:" + e.getMessage());
+            throw e;
+        }
     }
 
     @GetMapping("/{jobId}")
