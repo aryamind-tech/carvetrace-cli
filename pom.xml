@@ -33,6 +33,12 @@
         <java.version>21</java.version>
         <maven.compiler.release>21</maven.compiler.release>
 
+        <!-- v0.2.2 — set to true to skip the embedded SPA build. Useful for
+             contributors who only touch CLI code and don't have Node available
+             (the plugin downloads Node 20 locally, but `-Dwebui.skip=true`
+             bypasses the round-trip entirely). -->
+        <webui.skip>false</webui.skip>
+
         <!-- Required tool versions. Enforced by maven-enforcer-plugin. -->
         <required.maven.version>3.9.0</required.maven.version>
         <required.java.version>21</required.java.version>
@@ -42,7 +48,7 @@
         <onde.binary.name>onde</onde.binary.name>
 
         <!-- Entry point. -->
-        <onde.cli.main-class>io.carvetrace.cli.OndeCli</onde.cli.main-class>
+        <onde.cli.main-class>io.carvetrace.cli.CarveTraceCli</onde.cli.main-class>
 
         <!-- Library versions. -->
         <picocli.version>4.7.6</picocli.version>
@@ -126,10 +132,40 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- v0.2.2 — embedded Spring Boot server for the `carvetrace serve` command.
+             Spring web + websocket + validation. Activated only when ServeCommand runs;
+             other CLI subcommands don't touch Spring code at all. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <version>3.2.5</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-websocket</artifactId>
+            <version>3.2.5</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+            <version>3.2.5</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+            <version>3.2.5</version>
+        </dependency>
+
         <dependency>
             <!-- v0.2.1 — Micrometer instrumentation for reconcile + verify CLI metrics. -->
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-core</artifactId>
+            <version>1.13.0</version>
+        </dependency>
+        <dependency>
+            <!-- v0.2.2 — Prometheus exposition for the /actuator/prometheus endpoint. -->
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
             <version>1.13.0</version>
         </dependency>
         <dependency>
@@ -266,6 +302,73 @@
         </extensions>
 
         <plugins>
+            <!-- v0.2.2 — Bundle the embedded SPA into the fat JAR at
+                 BOOT-INF/classes/static/. The frontend-maven-plugin shells out
+                 to `npm run build` in ../carvetrace-ui-web/ during the
+                 generate-resources phase; maven-resources-plugin copies the
+                 resulting dist/ into the JAR's classpath.
+                 Activated by the `webui` profile (default-active on this branch)
+                 so contributors who only touch CLI code can skip the npm round-trip
+                 by running `mvn -P-webui ...`. -->
+            <plugin>
+                <groupId>com.github.eirslett</groupId>
+                <artifactId>frontend-maven-plugin</artifactId>
+                <version>1.15.0</version>
+                <configuration>
+                    <workingDirectory>../carvetrace-ui-web</workingDirectory>
+                    <installDirectory>target</installDirectory>
+                    <skip>${webui.skip}</skip>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>install-node-and-npm</id>
+                        <goals><goal>install-node-and-npm</goal></goals>
+                        <phase>generate-resources</phase>
+                        <configuration>
+                            <nodeVersion>v20.10.0</nodeVersion>
+                            <npmVersion>10.2.3</npmVersion>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>npm-install</id>
+                        <goals><goal>npm</goal></goals>
+                        <phase>generate-resources</phase>
+                        <configuration>
+                            <arguments>install --no-audit --no-fund</arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>npm-build</id>
+                        <goals><goal>npm</goal></goals>
+                        <phase>generate-resources</phase>
+                        <configuration>
+                            <arguments>run build</arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-spa-into-static</id>
+                        <goals><goal>copy-resources</goal></goals>
+                        <phase>process-resources</phase>
+                        <configuration>
+                            <skip>${webui.skip}</skip>
+                            <outputDirectory>${project.build.outputDirectory}/static</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>../carvetrace-ui-web/dist</directory>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <plugin>
                 <groupId>org.xolstice.maven.plugins</groupId>
                 <artifactId>protobuf-maven-plugin</artifactId>
@@ -419,6 +522,18 @@
                                     <mainClass>${onde.cli.main-class}</mainClass>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                                <!-- v0.2.2 — Spring Boot 3.x's auto-configuration imports live
+                                     under META-INF/spring/*.imports. ServicesResourceTransformer
+                                     only merges META-INF/services/*; without these appending
+                                     transformers, only one jar's imports survive and Actuator
+                                     endpoints (HealthEndpoint, PrometheusScrapeEndpoint, etc.)
+                                     never register at startup. -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                                    <resource>META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports</resource>
+                                </transformer>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                                    <resource>META-INF/spring.factories</resource>
+                                </transformer>
                             </transformers>
                             <filters>
                                 <filter>

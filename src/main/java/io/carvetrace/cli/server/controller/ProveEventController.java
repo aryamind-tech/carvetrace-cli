@@ -1,0 +1,52 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ * Licensed under the Apache License, Version 2.0
+ */
+package io.carvetrace.cli.server.controller;
+
+import io.carvetrace.cli.server.dto.SpotlightProofDto;
+import io.carvetrace.cli.server.service.SpotlightService;
+import java.util.Map;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/prove-event")
+public class ProveEventController {
+
+    private final SpotlightService service;
+
+    public ProveEventController(SpotlightService service) {
+        this.service = service;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public SpotlightProofDto submit(@RequestBody Map<String, String> body) {
+        String subject = body.getOrDefault("hash", body.getOrDefault("txId", ""));
+        if (subject.isBlank()) {
+            throw new IllegalArgumentException("provide either 'hash' or 'txId'");
+        }
+        String format = body.getOrDefault("format", "pdf").toLowerCase();
+        return service.submit(subject, format);
+    }
+
+    @GetMapping("/{jobId}/download")
+    public ResponseEntity<byte[]> download(@PathVariable String jobId) {
+        byte[] body = service.download(jobId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"spotlight-" + jobId + ".md\"")
+                .contentType(MediaType.parseMediaType("text/markdown"))
+                .body(body);
+    }
+}

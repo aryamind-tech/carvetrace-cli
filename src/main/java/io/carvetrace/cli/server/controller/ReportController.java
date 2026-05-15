@@ -1,0 +1,70 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ * Licensed under the Apache License, Version 2.0
+ */
+package io.carvetrace.cli.server.controller;
+
+import io.carvetrace.cli.server.dto.ReportJobDto;
+import io.carvetrace.cli.server.dto.ReportRequestDto;
+import io.carvetrace.cli.server.service.ReportJobService;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/reports")
+public class ReportController {
+
+    private final ReportJobService service;
+
+    public ReportController(ReportJobService service) {
+        this.service = service;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ReportJobDto submit(@Valid @RequestBody ReportRequestDto request) {
+        return service.submit(request);
+    }
+
+    @GetMapping("/{jobId}")
+    public ReportJobDto get(@PathVariable String jobId) {
+        return service.get(jobId);
+    }
+
+    @GetMapping("/history")
+    public List<ReportJobDto> history() {
+        return service.history();
+    }
+
+    @GetMapping("/{jobId}/download")
+    public ResponseEntity<byte[]> download(@PathVariable String jobId) {
+        byte[] body = service.download(jobId);
+        ReportJobDto job = service.get(jobId);
+        String filename = "carvetrace-report-" + jobId + "." + job.format();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + filename + "\"")
+                .contentType(mediaTypeFor(job.format()))
+                .body(body);
+    }
+
+    private static MediaType mediaTypeFor(String format) {
+        return switch (format == null ? "json" : format.toLowerCase()) {
+            case "pdf" -> MediaType.APPLICATION_PDF;
+            case "html" -> MediaType.TEXT_HTML;
+            case "md", "markdown" -> MediaType.parseMediaType("text/markdown");
+            default -> MediaType.APPLICATION_JSON;
+        };
+    }
+}

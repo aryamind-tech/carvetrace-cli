@@ -1,0 +1,97 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ * Licensed under the Apache License, Version 2.0
+ */
+package io.carvetrace.cli.server.cmd;
+
+import io.carvetrace.cli.server.ServerApplication;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+
+/**
+ * {@code carvetrace serve} — start the embedded web UI server on a local
+ * port. Operator distribution: ship {@code carvetrace-cli.jar} unchanged,
+ * customers run {@code java -jar carvetrace-cli.jar serve --carve-data /var/lib/carvetrace}.
+ *
+ * <p>Binds to {@code 127.0.0.1} by default — local-only access, no network
+ * exposure. Pass {@code --bind 0.0.0.0} for LAN access (deliberate operator
+ * choice).
+ */
+@Command(
+        name = "serve",
+        description = "Start the CarveTrace web UI on a local port.",
+        mixinStandardHelpOptions = true)
+public final class ServeCommand implements Callable<Integer> {
+
+    @Option(names = "--port", description = "TCP port to bind (default: 8080).")
+    int port = 8080;
+
+    @Option(names = "--bind", description = "Bind address (default: 127.0.0.1 — local only).")
+    String bindAddress = "127.0.0.1";
+
+    @Option(names = "--carve-data", required = true,
+            description = "Path to the producer's RocksDB data directory.")
+    Path carveDataPath;
+
+    @Option(names = "--producer-id", description = "Producer identifier (default: default).")
+    String producerId = "default";
+
+    @Option(names = "--shard-id", description = "Shard identifier (default: 0).")
+    int shardId = 0;
+
+    @Option(names = "--public-key",
+            description = "Optional path to the producer PEM public key (for verify endpoint).")
+    Path publicKeyPath;
+
+    @Override
+    public Integer call() throws Exception {
+        Map<String, Object> props = new HashMap<>();
+        props.put("server.port", port);
+        props.put("server.address", bindAddress);
+        props.put("carvetrace.data-path", carveDataPath.toAbsolutePath().toString());
+        props.put("carvetrace.producer-id", producerId);
+        props.put("carvetrace.shard-id", shardId);
+        if (publicKeyPath != null) {
+            props.put("carvetrace.public-key-path", publicKeyPath.toAbsolutePath().toString());
+        }
+        // Quiet Spring Boot's banner; the CLI is the user surface.
+        props.put("spring.main.banner-mode", "off");
+        // Allow bean overriding so tests can swap fixtures.
+        props.put("spring.main.allow-bean-definition-overriding", "true");
+        // Static-resource caching off in dev; the cache layer is the SPA service worker
+        // when one is added later (v0.3).
+        props.put("spring.web.resources.cache.cachecontrol.no-cache", "true");
+        // Expose the actuator endpoints the dashboard polls.
+        props.put("management.endpoints.web.exposure.include", "health,info,prometheus,carvetrace");
+        props.put("management.endpoint.health.access", "read-only");
+
+        SpringApplication app = new SpringApplication(ServerApplication.class);
+        app.setDefaultProperties(props);
+        ConfigurableApplicationContext ctx = app.run();
+
+        System.out.println();
+        System.out.println("  CarveTrace web UI ready.");
+        System.out.printf("  → http://%s:%d/%n", bindAddress, port);
+        System.out.println("  Ctrl+C to stop.");
+        System.out.println();
+
+        // Block the picocli call() so CarveTraceCli.main doesn't fall through to
+        // System.exit(0), which would tear down Tomcat. The shutdown hook lets
+        // SIGINT / SIGTERM close the context cleanly and release the latch.
+        CountDownLatch latch = new CountDownLatch(1);
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try { ctx.close(); } catch (Exception ignored) {}
+            latch.countDown();
+        }, "carvetrace-shutdown"));
+        latch.await();
+        return 0;
+    }
+
+}
