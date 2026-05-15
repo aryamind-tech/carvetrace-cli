@@ -25,10 +25,15 @@ class RetentionCommandTest {
         StringWriter out = new StringWriter();
         CommandLine cmd = new CommandLine(new RetentionCommand());
         cmd.setOut(new PrintWriter(out));
-        int rc = cmd.execute("apply",
-                "--policy", policy.toString(),
-                "--source", tmp.resolve("source").toString(),
-                "--archive", "s3://bucket/year=2024/");
+        int rc =
+                cmd.execute(
+                        "apply",
+                        "--policy",
+                        policy.toString(),
+                        "--source",
+                        tmp.resolve("source").toString(),
+                        "--archive",
+                        "s3://bucket/year=2024/");
         assertEquals(0, rc, "successful exit");
         String output = out.toString();
         assertTrue(output.contains("kind: older_than"), "policy YAML echoed");
@@ -42,11 +47,16 @@ class RetentionCommandTest {
         StringWriter out = new StringWriter();
         CommandLine cmd = new CommandLine(new RetentionCommand());
         cmd.setOut(new PrintWriter(out));
-        int rc = cmd.execute("apply",
-                "--policy", policy.toString(),
-                "--source", "/data",
-                "--archive", "/archive",
-                "--delete-from-primary");
+        int rc =
+                cmd.execute(
+                        "apply",
+                        "--policy",
+                        policy.toString(),
+                        "--source",
+                        "/data",
+                        "--archive",
+                        "/archive",
+                        "--delete-from-primary");
         assertEquals(0, rc);
         assertTrue(out.toString().contains("Delete from primary:   true"));
     }
@@ -56,10 +66,15 @@ class RetentionCommandTest {
         StringWriter err = new StringWriter();
         CommandLine cmd = new CommandLine(new RetentionCommand());
         cmd.setErr(new PrintWriter(err));
-        int rc = cmd.execute("apply",
-                "--policy", tmp.resolve("missing.yaml").toString(),
-                "--source", "/data",
-                "--archive", "/archive");
+        int rc =
+                cmd.execute(
+                        "apply",
+                        "--policy",
+                        tmp.resolve("missing.yaml").toString(),
+                        "--source",
+                        "/data",
+                        "--archive",
+                        "/archive");
         assertEquals(2, rc, "missing policy file returns rc=2");
         assertTrue(err.toString().contains("policy file not found"));
     }

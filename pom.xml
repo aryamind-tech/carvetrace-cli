@@ -180,7 +180,7 @@
             <version>${picocli.version}</version>
         </dependency>
 
-        <!-- Onde core types — ProducerContext, OndeTag, TagRegistry,
+        <!-- Onde core types — ProducerContext, CarveTag, TagRegistry,
              KeyManager. Pulls RocksDB, protobuf-java, BouncyCastle
              transitively, all of which the tag subcommand needs to open
              a tags chain and load the signing key. -->

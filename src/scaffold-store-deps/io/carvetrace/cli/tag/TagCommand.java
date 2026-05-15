@@ -11,7 +11,7 @@
 package io.carvetrace.cli.tag;
 
 import io.carvetrace.protocol.event.EventHash;
-import io.carvetrace.protocol.tag.OndeTag;
+import io.carvetrace.protocol.tag.CarveTag;
 import io.carvetrace.protocol.tag.TagAlreadyExistsException;
 import io.onde.store.crypto.KeyManager;
 import io.onde.store.producer.ProducerContext;
@@ -185,7 +185,7 @@ public final class TagCommand implements Runnable {
                             dataDir, producerId, DEFAULT_SHARD, DEFAULT_SEGMENT_SIZE, keyPair)) {
                 TagRegistry tags = producer.tags();
                 try {
-                    OndeTag tag =
+                    CarveTag tag =
                             tags.create(name, targetChain, new EventHash(targetHashBytes), note);
                     out.println(formatTagCreated(tag));
                     return 0;
@@ -235,12 +235,12 @@ public final class TagCommand implements Runnable {
             try (ProducerContext producer =
                     ProducerContext.open(
                             dataDir, producerId, DEFAULT_SHARD, DEFAULT_SEGMENT_SIZE, keyPair)) {
-                List<OndeTag> all = producer.tags().list();
+                List<CarveTag> all = producer.tags().list();
                 if (all.isEmpty()) {
                     out.println("(no tags)");
                     return 0;
                 }
-                for (OndeTag tag : all) {
+                for (CarveTag tag : all) {
                     out.println(formatTagRow(tag));
                 }
                 return 0;
@@ -282,7 +282,7 @@ public final class TagCommand implements Runnable {
             try (ProducerContext producer =
                     ProducerContext.open(
                             dataDir, producerId, DEFAULT_SHARD, DEFAULT_SEGMENT_SIZE, keyPair)) {
-                Optional<OndeTag> resolved = producer.tags().lookup(name);
+                Optional<CarveTag> resolved = producer.tags().lookup(name);
                 if (resolved.isEmpty()) {
                     err.println("error: no tag named '" + name + "' on producer " + producerId);
                     return 4;
@@ -329,7 +329,7 @@ public final class TagCommand implements Runnable {
         return new KeyPair(pub, priv);
     }
 
-    static String formatTagCreated(OndeTag tag) {
+    static String formatTagCreated(CarveTag tag) {
         return "created tag '"
                 + tag.name()
                 + "' → "
@@ -338,11 +338,11 @@ public final class TagCommand implements Runnable {
                 + tag.targetHash().toHex();
     }
 
-    static String formatTagRow(OndeTag tag) {
+    static String formatTagRow(CarveTag tag) {
         return tag.name() + "\t" + tag.targetChain() + "\t" + tag.targetHash().toHex();
     }
 
-    static String formatTagFull(OndeTag tag) {
+    static String formatTagFull(CarveTag tag) {
         StringBuilder sb = new StringBuilder();
         sb.append("name:         ").append(tag.name()).append('\n');
         sb.append("target_chain: ").append(tag.targetChain()).append('\n');

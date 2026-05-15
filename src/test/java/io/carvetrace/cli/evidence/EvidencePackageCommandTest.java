@@ -15,10 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.ByteString;
-import io.carvetrace.verify.OwpFileReader;
-import io.carvetrace.verify.OwpVerifier;
+import io.carvetrace.verify.CtpFileReader;
+import io.carvetrace.verify.CtpVerifier;
 import io.carvetrace.verify.VerificationReport;
-import io.carvetrace.verify.spec.OndeWitnessProof;
+import io.carvetrace.verify.spec.CtpWitnessProof;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
@@ -39,7 +39,7 @@ import picocli.CommandLine;
 
 /**
  * Round-trip test for {@code onde evidence-package}: build a ZIP from a couple of synthetic .ctp
- * fixtures, then unzip and re-verify each {@code proofs/*.ctp} via the open {@link OwpVerifier} so
+ * fixtures, then unzip and re-verify each {@code proofs/*.ctp} via the open {@link CtpVerifier} so
  * the bundling does not perturb the bytes (D53.5 acceptance).
  */
 class EvidencePackageCommandTest {
@@ -103,7 +103,7 @@ class EvidencePackageCommandTest {
         for (String name : new String[] {"a.ctp", "b.ctp"}) {
             Path p = extractDir.resolve("proofs").resolve(name);
             assertTrue(Files.exists(p), "extracted proof missing: " + p);
-            VerificationReport report = OwpVerifier.verify(OwpFileReader.read(p));
+            VerificationReport report = CtpVerifier.verify(CtpFileReader.read(p));
             assertEquals(VerificationReport.Result.VERIFIED, report.result(), name);
         }
 
@@ -210,20 +210,20 @@ class EvidencePackageCommandTest {
 
     /**
      * Build a minimal valid .ctp fixture using the same algorithm as
-     * onde-verify/src/test/java/io/carvetrace/verify/OwpFixture.java, but inlined here so the test
+     * onde-verify/src/test/java/io/carvetrace/verify/CtpFixture.java, but inlined here so the test
      * doesn't need a cross-repo test-jar dependency.
      */
     private void writeFixture(Path target) throws Exception {
         KeyPair kp = newKeyPair();
-        OndeWitnessProof unsigned = buildUnsignedProof(kp);
+        CtpWitnessProof unsigned = buildUnsignedProof(kp);
         byte[] sig = sign(kp, unsigned.toByteArray());
-        OndeWitnessProof signed =
+        CtpWitnessProof signed =
                 unsigned.toBuilder().setProofSignature(ByteString.copyFrom(sig)).build();
-        byte[] framed = io.carvetrace.verify.gen.OwpFileWriter.encode(signed);
+        byte[] framed = io.carvetrace.verify.gen.CtpFileWriter.encode(signed);
         Files.write(target, framed);
     }
 
-    private static OndeWitnessProof buildUnsignedProof(KeyPair kp) {
+    private static CtpWitnessProof buildUnsignedProof(KeyPair kp) {
         byte[] genesis = new byte[32];
         byte[] root = new byte[32];
         java.util.Arrays.fill(root, (byte) 0x42);
@@ -234,7 +234,7 @@ class EvidencePackageCommandTest {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
-        return OndeWitnessProof.newBuilder()
+        return CtpWitnessProof.newBuilder()
                 .setVersion(1 << 16)
                 .setGeneratedAtHlc(5L)
                 .setSubject(
@@ -265,8 +265,10 @@ class EvidencePackageCommandTest {
                         io.carvetrace.verify.spec.VerificationResult.newBuilder()
                                 .setIntegrity(io.carvetrace.verify.spec.VerificationStatus.VERIFIED)
                                 .setOrdering(io.carvetrace.verify.spec.VerificationStatus.VERIFIED)
-                                .setAuthenticity(io.carvetrace.verify.spec.VerificationStatus.VERIFIED)
-                                .setCompleteness(io.carvetrace.verify.spec.VerificationStatus.VERIFIED)
+                                .setAuthenticity(
+                                        io.carvetrace.verify.spec.VerificationStatus.VERIFIED)
+                                .setCompleteness(
+                                        io.carvetrace.verify.spec.VerificationStatus.VERIFIED)
                                 .build())
                 .setSchemas(io.carvetrace.verify.spec.SchemaRegistry.getDefaultInstance())
                 .build();

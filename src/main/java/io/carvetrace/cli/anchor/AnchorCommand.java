@@ -37,8 +37,8 @@ import picocli.CommandLine.Spec;
  *   <li>{@code status --producer=<id> --chain-dir <path>} — show the last N anchors for a producer
  *       and their verification status, reading directly from the producer's on-disk chain segments.
  *   <li>{@code verify <payload_file>} — verify an {@code ExternalTimeAnchor} payload from a
- *       supplied file. The payload bytes are the contents of the {@code CarveEvent.payload} field on
- *       a chain leaf whose {@code schema_hash} equals {@code
+ *       supplied file. The payload bytes are the contents of the {@code CarveEvent.payload} field
+ *       on a chain leaf whose {@code schema_hash} equals {@code
  *       LifecycleSchemaHashes.EXTERNAL_TIME_ANCHOR}.
  * </ul>
  *

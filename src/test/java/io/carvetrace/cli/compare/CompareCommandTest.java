@@ -20,9 +20,9 @@ import com.google.protobuf.ByteString;
 import io.carvetrace.verify.comparison.ComparisonReport;
 import io.carvetrace.verify.comparison.ComparisonReport.PartitionStats;
 import io.carvetrace.verify.comparison.ComparisonResult;
-import io.carvetrace.verify.gen.OwpFileWriter;
+import io.carvetrace.verify.gen.CtpFileWriter;
 import io.carvetrace.verify.spec.ChainProof;
-import io.carvetrace.verify.spec.OndeWitnessProof;
+import io.carvetrace.verify.spec.CtpWitnessProof;
 import io.carvetrace.verify.spec.ProducerIdentity;
 import io.carvetrace.verify.spec.ProofSubject;
 import io.carvetrace.verify.spec.SchemaRegistry;
@@ -158,12 +158,12 @@ class CompareCommandTest {
 
     private Path[] writePair(boolean divergent) throws Exception {
         KeyPair kp = newKeyPair();
-        OndeWitnessProof source = buildSignedProof(kp, repeated((byte) 0xAA));
-        OndeWitnessProof target = divergent ? buildSignedProof(kp, repeated((byte) 0xBB)) : source;
+        CtpWitnessProof source = buildSignedProof(kp, repeated((byte) 0xAA));
+        CtpWitnessProof target = divergent ? buildSignedProof(kp, repeated((byte) 0xBB)) : source;
         Path s = tempDir.resolve("source.ctp");
         Path t = tempDir.resolve("target.ctp");
-        Files.write(s, OwpFileWriter.encode(source));
-        Files.write(t, OwpFileWriter.encode(target));
+        Files.write(s, CtpFileWriter.encode(source));
+        Files.write(t, CtpFileWriter.encode(target));
         return new Path[] {s, t};
     }
 
@@ -173,7 +173,7 @@ class CompareCommandTest {
         return kpg.generateKeyPair();
     }
 
-    private static OndeWitnessProof buildSignedProof(KeyPair kp, byte[] leaf) throws Exception {
+    private static CtpWitnessProof buildSignedProof(KeyPair kp, byte[] leaf) throws Exception {
         byte[] genesis = new byte[32];
         byte[] spki = kp.getPublic().getEncoded();
         byte[] fingerprint = MessageDigest.getInstance("SHA-256").digest(spki);
@@ -208,8 +208,8 @@ class CompareCommandTest {
                         .setAuthenticity(VerificationStatus.VERIFIED)
                         .setCompleteness(VerificationStatus.VERIFIED)
                         .build();
-        OndeWitnessProof unsigned =
-                OndeWitnessProof.newBuilder()
+        CtpWitnessProof unsigned =
+                CtpWitnessProof.newBuilder()
                         .setVersion(1 << 16)
                         .setGeneratedAtHlc(100L)
                         .setSubject(subject)

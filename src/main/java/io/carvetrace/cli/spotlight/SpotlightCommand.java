@@ -43,11 +43,15 @@ public final class SpotlightCommand implements Callable<Integer> {
 
     @Spec CommandLine.Model.CommandSpec spec;
 
-    @Option(names = "--carve-data", required = true,
+    @Option(
+            names = "--carve-data",
+            required = true,
             description = "Path to the producer's RocksDB data dir.")
     Path carveData;
 
-    @Option(names = "--producer-id", description = "Producer id (default: \"default\")",
+    @Option(
+            names = "--producer-id",
+            description = "Producer id (default: \"default\")",
             defaultValue = "default")
     String producerId;
 
@@ -57,18 +61,23 @@ public final class SpotlightCommand implements Callable<Integer> {
     @Option(names = "--tx-id", required = true, description = "Transaction id to spotlight.")
     String txId;
 
-    @Option(names = "--tx-id-field", required = true,
+    @Option(
+            names = "--tx-id-field",
+            required = true,
             description = "Payload JSON field name carrying the tx-id.")
     String txIdField;
 
     @Option(names = "--output", required = true, description = "Output file path.")
     Path output;
 
-    @Option(names = "--format", description = "Output format : html | pdf | markdown | json"
-            + " (default: pdf)", defaultValue = "pdf")
+    @Option(
+            names = "--format",
+            description = "Output format : html | pdf | markdown | json" + " (default: pdf)",
+            defaultValue = "pdf")
     String format;
 
-    @Option(names = "--read-only",
+    @Option(
+            names = "--read-only",
             description = "Open the RocksDB envelope log in read-only mode (default: secondary)")
     boolean readOnly;
 
@@ -105,24 +114,30 @@ public final class SpotlightCommand implements Callable<Integer> {
             return 3;
         }
 
-        // Walk the envelope log, decode every event, find the one whose payload's txIdField matches.
+        // Walk the envelope log, decode every event, find the one whose payload's txIdField
+        // matches.
         ObjectMapper mapper = new ObjectMapper();
         List<CarveEvent> segment = new ArrayList<>();
         Integer matchIndex = null;
         try (Options options = new Options().setCreateIfMissing(false)) {
             RocksDB db;
-            Path secondary = readOnly
-                    ? null
-                    : Files.createTempDirectory("carvetrace-spotlight-secondary-").toAbsolutePath();
+            Path secondary =
+                    readOnly
+                            ? null
+                            : Files.createTempDirectory("carvetrace-spotlight-secondary-")
+                                    .toAbsolutePath();
             try {
-                db = readOnly
-                        ? RocksDB.openReadOnly(options, envDir.toString())
-                        : RocksDB.openAsSecondary(options, envDir.toString(), secondary.toString());
+                db =
+                        readOnly
+                                ? RocksDB.openReadOnly(options, envDir.toString())
+                                : RocksDB.openAsSecondary(
+                                        options, envDir.toString(), secondary.toString());
             } catch (RocksDBException e) {
                 err.println("failed to open RocksDB envelope log: " + e.getMessage());
                 return 3;
             }
-            try (db; RocksIterator it = db.newIterator()) {
+            try (db;
+                    RocksIterator it = db.newIterator()) {
                 it.seekToFirst();
                 int idx = 0;
                 while (it.isValid()) {
@@ -146,21 +161,28 @@ public final class SpotlightCommand implements Callable<Integer> {
         }
 
         if (matchIndex == null) {
-            err.println("no event matching --tx-id '" + txId + "' (field '" + txIdField + "') in"
-                    + " carve-data " + carveData);
+            err.println(
+                    "no event matching --tx-id '"
+                            + txId
+                            + "' (field '"
+                            + txIdField
+                            + "') in"
+                            + " carve-data "
+                            + carveData);
             return 3;
         }
 
         long generatedAtHlc = System.currentTimeMillis();
-        SpotlightProof proof = SpotlightProofBuilder.build(
-                segment, matchIndex, txId, txIdField, carveData.toString(), generatedAtHlc);
+        SpotlightProof proof =
+                SpotlightProofBuilder.build(
+                        segment, matchIndex, txId, txIdField, carveData.toString(), generatedAtHlc);
 
         Map<String, byte[]> outputs = new LinkedHashMap<>();
         switch (format.toLowerCase()) {
-            case "html"     -> outputs.put("html",     SpotlightRenderers.renderHtml(proof));
-            case "pdf"      -> outputs.put("pdf",      SpotlightRenderers.renderPdf(proof));
+            case "html" -> outputs.put("html", SpotlightRenderers.renderHtml(proof));
+            case "pdf" -> outputs.put("pdf", SpotlightRenderers.renderPdf(proof));
             case "markdown" -> outputs.put("markdown", SpotlightRenderers.renderMarkdown(proof));
-            case "json"     -> outputs.put("json",     SpotlightRenderers.renderJson(proof));
+            case "json" -> outputs.put("json", SpotlightRenderers.renderJson(proof));
             default -> throw new IllegalStateException("unknown format: " + format);
         }
         for (Map.Entry<String, byte[]> e : outputs.entrySet()) {
@@ -168,8 +190,13 @@ public final class SpotlightCommand implements Callable<Integer> {
             if (verbose) out.println("wrote " + output + " (" + e.getValue().length + " bytes)");
         }
         if (verbose) {
-            out.println("spotlight built : tx=" + txId + " leafIndex=" + matchIndex
-                    + " segment=" + segment.size());
+            out.println(
+                    "spotlight built : tx="
+                            + txId
+                            + " leafIndex="
+                            + matchIndex
+                            + " segment="
+                            + segment.size());
         }
         return 0;
     }

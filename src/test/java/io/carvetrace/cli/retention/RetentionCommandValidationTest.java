@@ -18,10 +18,8 @@ class RetentionCommandValidationTest {
         StringWriter err = new StringWriter();
         CommandLine cmd = new CommandLine(new RetentionCommand());
         cmd.setErr(new PrintWriter(err));
-        int rc = cmd.execute("apply",
-                "--source", "/x",
-                "--archive", "s3://b/");
-        assertNotEquals(0, rc);  // picocli reports missing required option
+        int rc = cmd.execute("apply", "--source", "/x", "--archive", "s3://b/");
+        assertNotEquals(0, rc); // picocli reports missing required option
     }
 
     @Test
@@ -29,9 +27,7 @@ class RetentionCommandValidationTest {
         StringWriter err = new StringWriter();
         CommandLine cmd = new CommandLine(new RetentionCommand());
         cmd.setErr(new PrintWriter(err));
-        int rc = cmd.execute("apply",
-                "--policy", "/p.yaml",
-                "--archive", "s3://b/");
+        int rc = cmd.execute("apply", "--policy", "/p.yaml", "--archive", "s3://b/");
         assertNotEquals(0, rc);
     }
 

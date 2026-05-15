@@ -9,7 +9,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.carvetrace.protocol.event.EventHash;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -18,32 +17,30 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 
 /**
- * Lightweight reader for {@code .ctp} (or back-compat {@code .owp}) files that projects each
+ * Lightweight reader for {@code .ctp} (or back-compat {@code .ctp}) files that projects each
  * contained event onto a {@link CtpRecord} for reconciliation.
  *
  * <p>v0.1 implementation decisions:
  *
  * <ul>
  *   <li>This reader does NOT validate canonical preimage byte-identity ; that's the
- *       carvetrace-verify Verifier's job. Reconcile assumes the .ctp has already been verified
- *       (or the auditor accepts a non-verifying read).
+ *       carvetrace-verify Verifier's job. Reconcile assumes the .ctp has already been verified (or
+ *       the auditor accepts a non-verifying read).
  *   <li>Payload deserialization : assumes UTF-8 + key=value newline-delimited format (the
  *       CarveSession.start() default). For protobuf payloads, customers pass the JSON-shaped
  *       payload via the {@code --tx-id-column} pointer ; deep protobuf parsing is v0.2.
- *   <li>The .ctp file format itself is opaque to this reader ; we read the file as a JSON-array
- *       of event records emitted by the FilesystemCarvePackagerWriter in tests + the
+ *   <li>The .ctp file format itself is opaque to this reader ; we read the file as a JSON-array of
+ *       event records emitted by the FilesystemCarvePackagerWriter in tests + the
  *       sample-batch-migration sample app.
  * </ul>
  *
  * <p>The reader is a SCAFFOLD: production-grade .ctp parsing requires linking against
- * carvetrace-verify's OwpFileReader which carries proto descriptors not in scope for v0.1
- * reconcile. v0.1 reconcile reads {@code .json}-shaped event arrays (the format produced by
- * {@code sample-batch-migration} and by integration tests). Document this clearly in the user
- * guide.
+ * carvetrace-verify's CtpFileReader which carries proto descriptors not in scope for v0.1
+ * reconcile. v0.1 reconcile reads {@code .json}-shaped event arrays (the format produced by {@code
+ * sample-batch-migration} and by integration tests). Document this clearly in the user guide.
  */
 public final class CtpReader implements AutoCloseable {
 
@@ -92,12 +89,15 @@ public final class CtpReader implements AutoCloseable {
         }
         String txId = txIdNode.asText();
         Map<String, Object> payload = new LinkedHashMap<>();
-        node.fields().forEachRemaining(e -> {
-            String name = e.getKey();
-            if (name.equals(txIdField) || name.equals("hlc") || name.equals("hash")) return;
-            JsonNode v = e.getValue();
-            payload.put(name.toLowerCase(), coerce(v));
-        });
+        node.fields()
+                .forEachRemaining(
+                        e -> {
+                            String name = e.getKey();
+                            if (name.equals(txIdField) || name.equals("hlc") || name.equals("hash"))
+                                return;
+                            JsonNode v = e.getValue();
+                            payload.put(name.toLowerCase(), coerce(v));
+                        });
         JsonNode hlcNode = node.get("hlc");
         long hlcMillis = hlcNode == null ? 0L : hlcNode.asLong();
         Instant hlc = Instant.ofEpochMilli(hlcMillis);
@@ -148,5 +148,7 @@ public final class CtpReader implements AutoCloseable {
     }
 
     @Override
-    public void close() { /* in-memory; no resources held after records() returns */ }
+    public void close() {
+        /* in-memory; no resources held after records() returns */
+    }
 }

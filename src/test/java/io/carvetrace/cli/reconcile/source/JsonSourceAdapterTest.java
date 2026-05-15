@@ -19,7 +19,8 @@ class JsonSourceAdapterTest {
     @Test
     void array_of_objects_iterates(@TempDir Path tmp) throws IOException {
         Path json = tmp.resolve("data.json");
-        Files.writeString(json,
+        Files.writeString(
+                json,
                 "[{\"id\":\"tx-1\",\"amount\":100,\"merchant\":\"m-A\"},"
                         + "{\"id\":\"tx-2\",\"amount\":200,\"merchant\":\"m-B\"}]");
         JsonSourceAdapter src = new JsonSourceAdapter(json, "id", null);
@@ -36,8 +37,7 @@ class JsonSourceAdapterTest {
     @Test
     void timestamp_field_parsed(@TempDir Path tmp) throws IOException {
         Path json = tmp.resolve("timed.json");
-        Files.writeString(json,
-                "[{\"id\":\"tx-1\",\"timestamp\":\"2026-05-13T10:00:00Z\"}]");
+        Files.writeString(json, "[{\"id\":\"tx-1\",\"timestamp\":\"2026-05-13T10:00:00Z\"}]");
         JsonSourceAdapter src = new JsonSourceAdapter(json, "id", "timestamp");
         SourceRecord r = src.records().next();
         assertTrue(r.timestamp().isPresent());
@@ -46,8 +46,7 @@ class JsonSourceAdapterTest {
     @Test
     void null_values_preserved(@TempDir Path tmp) throws IOException {
         Path json = tmp.resolve("nulls.json");
-        Files.writeString(json,
-                "[{\"id\":\"tx-1\",\"optional\":null,\"required\":\"yes\"}]");
+        Files.writeString(json, "[{\"id\":\"tx-1\",\"optional\":null,\"required\":\"yes\"}]");
         JsonSourceAdapter src = new JsonSourceAdapter(json, "id", null);
         SourceRecord r = src.records().next();
         assertNull(r.values().get("optional"));
@@ -58,7 +57,6 @@ class JsonSourceAdapterTest {
     void non_array_root_rejected(@TempDir Path tmp) throws IOException {
         Path json = tmp.resolve("obj.json");
         Files.writeString(json, "{\"id\":\"tx-1\"}");
-        assertThrows(IllegalArgumentException.class,
-                () -> new JsonSourceAdapter(json, "id", null));
+        assertThrows(IllegalArgumentException.class, () -> new JsonSourceAdapter(json, "id", null));
     }
 }

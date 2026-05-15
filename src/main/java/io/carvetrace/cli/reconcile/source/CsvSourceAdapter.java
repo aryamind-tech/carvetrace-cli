@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,8 +46,10 @@ public final class CsvSourceAdapter implements SourceAdapter {
 
     private void loadHeaders() {
         try (var lines = Files.lines(csvPath)) {
-            String header = lines.findFirst().orElseThrow(
-                    () -> new IllegalStateException("empty CSV file: " + csvPath));
+            String header =
+                    lines.findFirst()
+                            .orElseThrow(
+                                    () -> new IllegalStateException("empty CSV file: " + csvPath));
             this.headers = parseLine(header);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -59,7 +60,7 @@ public final class CsvSourceAdapter implements SourceAdapter {
     public Iterator<SourceRecord> records() {
         try {
             var reader = Files.newBufferedReader(csvPath);
-            reader.readLine();  // skip header
+            reader.readLine(); // skip header
             return new LineIterator(reader);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -113,17 +114,23 @@ public final class CsvSourceAdapter implements SourceAdapter {
                 String val = fields.get(i);
                 if (name.equalsIgnoreCase(txIdColumn)) {
                     txId = val;
-                } else if (timeColumn != null && name.equalsIgnoreCase(timeColumn) && val != null
+                } else if (timeColumn != null
+                        && name.equalsIgnoreCase(timeColumn)
+                        && val != null
                         && !val.isBlank()) {
-                    try { ts = Optional.of(Instant.parse(val)); }
-                    catch (DateTimeParseException ignored) { /* leave empty */ }
+                    try {
+                        ts = Optional.of(Instant.parse(val));
+                    } catch (DateTimeParseException ignored) {
+                        /* leave empty */
+                    }
                     values.put(name.toLowerCase(), val);
                 } else {
                     values.put(name.toLowerCase(), val);
                 }
             }
             if (txId == null) {
-                throw new IllegalStateException("row missing tx-id column " + txIdColumn + ": " + pending);
+                throw new IllegalStateException(
+                        "row missing tx-id column " + txIdColumn + ": " + pending);
             }
             return new SourceRecord(txId, values, ts);
         }
@@ -139,7 +146,8 @@ public final class CsvSourceAdapter implements SourceAdapter {
             if (inQuotes) {
                 if (c == '"') {
                     if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                        cur.append('"'); i++;
+                        cur.append('"');
+                        i++;
                     } else {
                         inQuotes = false;
                     }
@@ -148,8 +156,10 @@ public final class CsvSourceAdapter implements SourceAdapter {
                 }
             } else {
                 if (c == '"') inQuotes = true;
-                else if (c == separator) { out.add(cur.toString()); cur.setLength(0); }
-                else cur.append(c);
+                else if (c == separator) {
+                    out.add(cur.toString());
+                    cur.setLength(0);
+                } else cur.append(c);
             }
         }
         out.add(cur.toString());

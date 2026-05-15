@@ -79,8 +79,9 @@ public final class ReconcileCommand implements Callable<Integer> {
 
     @Option(
             names = "--public-key",
-            description = "Path to the producer's PEM public key — used by Phase 2.x signature"
-                    + " verification when generating signed reports. Optional in v0.1.1 reconcile.")
+            description =
+                    "Path to the producer's PEM public key — used by Phase 2.x signature"
+                            + " verification when generating signed reports. Optional in v0.1.1 reconcile.")
     Path publicKey;
 
     @Option(
@@ -95,8 +96,9 @@ public final class ReconcileCommand implements Callable<Integer> {
 
     @Option(
             names = "--read-only",
-            description = "Open the RocksDB envelope log in read-only mode (default: secondary)."
-                    + " READ_ONLY is faster but cannot tail a live primary writer.")
+            description =
+                    "Open the RocksDB envelope log in read-only mode (default: secondary)."
+                            + " READ_ONLY is faster but cannot tail a live primary writer.")
     boolean readOnly;
 
     @Option(
@@ -178,28 +180,32 @@ public final class ReconcileCommand implements Callable<Integer> {
 
     @Option(
             names = "--output-report",
-            description = "Optional — also emit a signed CarveTrace report to this path. Format"
-                    + " is selected by --report-format. Requires --signing-key.")
+            description =
+                    "Optional — also emit a signed CarveTrace report to this path. Format"
+                            + " is selected by --report-format. Requires --signing-key.")
     Path outputReport;
 
     @Option(
             names = "--report-format",
-            description = "Format for --output-report : html | pdf | markdown | json | all"
-                    + " (default: pdf)",
+            description =
+                    "Format for --output-report : html | pdf | markdown | json | all"
+                            + " (default: pdf)",
             defaultValue = "pdf")
     String reportFormat;
 
     @Option(
             names = "--signing-key",
-            description = "Path to an unencrypted PKCS#8 PEM EC private key — used to sign the"
-                    + " --output-report attestation. Only required when --output-report is set.")
+            description =
+                    "Path to an unencrypted PKCS#8 PEM EC private key — used to sign the"
+                            + " --output-report attestation. Only required when --output-report is set.")
     Path signingKey;
 
     @Option(
             names = "--tsa-anchors-dir",
-            description = "Optional — directory containing TSA anchors (.tsaa proto files,"
-                    + " produced by the carvetrace-sdk-spring-boot-starter TSA scheduler) to embed"
-                    + " in the signed report.")
+            description =
+                    "Optional — directory containing TSA anchors (.tsaa proto files,"
+                            + " produced by the carvetrace-sdk-spring-boot-starter TSA scheduler) to embed"
+                            + " in the signed report.")
     Path tsaAnchorsDir;
 
     @Override
@@ -246,8 +252,10 @@ public final class ReconcileCommand implements Callable<Integer> {
             }
             if (!List.of("html", "pdf", "markdown", "json", "all")
                     .contains(reportFormat.toLowerCase())) {
-                err.println("unknown --report-format: " + reportFormat
-                        + " (expected html|pdf|markdown|json|all)");
+                err.println(
+                        "unknown --report-format: "
+                                + reportFormat
+                                + " (expected html|pdf|markdown|json|all)");
                 return 3;
             }
         }
@@ -255,44 +263,50 @@ public final class ReconcileCommand implements Callable<Integer> {
         Optional<Instant> since;
         Optional<Instant> until;
         try {
-            since = sinceStr == null || sinceStr.isBlank()
-                    ? Optional.empty() : Optional.of(Instant.parse(sinceStr));
-            until = untilStr == null || untilStr.isBlank()
-                    ? Optional.empty() : Optional.of(Instant.parse(untilStr));
+            since =
+                    sinceStr == null || sinceStr.isBlank()
+                            ? Optional.empty()
+                            : Optional.of(Instant.parse(sinceStr));
+            until =
+                    untilStr == null || untilStr.isBlank()
+                            ? Optional.empty()
+                            : Optional.of(Instant.parse(untilStr));
         } catch (DateTimeParseException e) {
-            err.println("--since / --until must be ISO-8601 instants (e.g. 2026-05-15T00:00:00Z): "
-                    + e.getMessage());
+            err.println(
+                    "--since / --until must be ISO-8601 instants (e.g. 2026-05-15T00:00:00Z): "
+                            + e.getMessage());
             return 3;
         }
 
-        ReconcileOptions options = new ReconcileOptions(
-                Optional.ofNullable(ctpFile),
-                Optional.ofNullable(carveData),
-                Optional.ofNullable(producerId),
-                Optional.of(shardId),
-                Optional.ofNullable(publicKey),
-                since,
-                until,
-                readOnly,
-                source,
-                sourceType.toLowerCase(),
-                Optional.ofNullable(table),
-                Optional.ofNullable(sourceUser),
-                Optional.ofNullable(sourcePassword),
-                txIdColumn,
-                compareColumns,
-                piiColumns,
-                Optional.ofNullable(piiKeyFile),
-                Optional.ofNullable(piiKeyEnv),
-                timeTolerance,
-                timeColumn,
-                Optional.ofNullable(output),
-                format.toLowerCase(),
-                Optional.ofNullable(outputReport),
-                reportFormat.toLowerCase(),
-                Optional.ofNullable(signingKey),
-                Optional.ofNullable(tsaAnchorsDir),
-                verbose);
+        ReconcileOptions options =
+                new ReconcileOptions(
+                        Optional.ofNullable(ctpFile),
+                        Optional.ofNullable(carveData),
+                        Optional.ofNullable(producerId),
+                        Optional.of(shardId),
+                        Optional.ofNullable(publicKey),
+                        since,
+                        until,
+                        readOnly,
+                        source,
+                        sourceType.toLowerCase(),
+                        Optional.ofNullable(table),
+                        Optional.ofNullable(sourceUser),
+                        Optional.ofNullable(sourcePassword),
+                        txIdColumn,
+                        compareColumns,
+                        piiColumns,
+                        Optional.ofNullable(piiKeyFile),
+                        Optional.ofNullable(piiKeyEnv),
+                        timeTolerance,
+                        timeColumn,
+                        Optional.ofNullable(output),
+                        format.toLowerCase(),
+                        Optional.ofNullable(outputReport),
+                        reportFormat.toLowerCase(),
+                        Optional.ofNullable(signingKey),
+                        Optional.ofNullable(tsaAnchorsDir),
+                        verbose);
 
         ReconcileRunner runner = new ReconcileRunner(options, out, err);
         ReconcileResult result = runner.run();

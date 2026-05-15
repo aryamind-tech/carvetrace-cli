@@ -10,8 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Convention-driven public key auto-discovery for the v0.1.2 unified verifier
- * (Issue 12.7 fix). Tries — in order :
+ * Convention-driven public key auto-discovery for the v0.1.2 unified verifier (Issue 12.7 fix).
+ * Tries — in order :
  *
  * <ol>
  *   <li>Explicit {@code --public-key <path>} (handled by the caller before this helper)
@@ -22,8 +22,8 @@ import java.util.List;
  *   <li>{@code ${HOME}/carvetrace-sample/keys/producer-key.pem} (sample-app convention)
  * </ol>
  *
- * <p>If none of those exist, returns a {@link Result} with {@code found=false} and the
- * full list of locations tried — the verifier surfaces it as a clear error message.
+ * <p>If none of those exist, returns a {@link Result} with {@code found=false} and the full list of
+ * locations tried — the verifier surfaces it as a clear error message.
  */
 public final class PublicKeyDiscovery {
 

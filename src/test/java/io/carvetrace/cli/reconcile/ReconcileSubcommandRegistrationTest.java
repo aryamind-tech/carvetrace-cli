@@ -15,9 +15,14 @@ class ReconcileSubcommandRegistrationTest {
     @Test
     void service_loader_finds_reconcile_subcommand() {
         ServiceLoader<CarveSubcommand> loader = ServiceLoader.load(CarveSubcommand.class);
-        boolean found = loader.stream()
-                .anyMatch(p -> p.type().getName().equals(
-                        "io.carvetrace.cli.reconcile.ReconcileSubcommand"));
+        boolean found =
+                loader.stream()
+                        .anyMatch(
+                                p ->
+                                        p.type()
+                                                .getName()
+                                                .equals(
+                                                        "io.carvetrace.cli.reconcile.ReconcileSubcommand"));
         assertTrue(found, "ReconcileSubcommand should be registered in META-INF/services");
     }
 

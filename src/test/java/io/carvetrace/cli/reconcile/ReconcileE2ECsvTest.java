@@ -27,39 +27,35 @@ class ReconcileE2ECsvTest {
     @Test
     void csv_perfect_match(@TempDir Path tmp) throws IOException {
         Path csv = tmp.resolve("source.csv");
-        Files.writeString(csv,
-                "tx_id,amount,merchant\n"
-                        + "tx-1,100,m-A\n"
-                        + "tx-2,200,m-B\n");
+        Files.writeString(csv, "tx_id,amount,merchant\n" + "tx-1,100,m-A\n" + "tx-2,200,m-B\n");
         Path ctp = tmp.resolve("evidence.ctp");
-        Files.writeString(ctp,
+        Files.writeString(
+                ctp,
                 "[{\"tx_id\":\"tx-1\",\"amount\":100,\"merchant\":\"m-A\",\"hlc\":1},"
                         + "{\"tx_id\":\"tx-2\",\"amount\":200,\"merchant\":\"m-B\",\"hlc\":2}]");
-        int rc = runCli(
-                "--ctp", ctp.toString(),
-                "--source", csv.toString(),
-                "--source-type", "csv",
-                "--tx-id-column", "tx_id",
-                "--compare-columns", "amount,merchant");
+        int rc =
+                runCli(
+                        "--ctp", ctp.toString(),
+                        "--source", csv.toString(),
+                        "--source-type", "csv",
+                        "--tx-id-column", "tx_id",
+                        "--compare-columns", "amount,merchant");
         assertEquals(0, rc);
     }
 
     @Test
     void csv_missing_proof_in_csv(@TempDir Path tmp) throws IOException {
         Path csv = tmp.resolve("source.csv");
-        Files.writeString(csv,
-                "tx_id,amount\n"
-                        + "tx-1,100\n"
-                        + "tx-99,999\n");  // not in ctp
+        Files.writeString(csv, "tx_id,amount\n" + "tx-1,100\n" + "tx-99,999\n"); // not in ctp
         Path ctp = tmp.resolve("evidence.ctp");
-        Files.writeString(ctp,
-                "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1}]");
-        int rc = runCli(
-                "--ctp", ctp.toString(),
-                "--source", csv.toString(),
-                "--source-type", "csv",
-                "--tx-id-column", "tx_id",
-                "--compare-columns", "amount");
+        Files.writeString(ctp, "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1}]");
+        int rc =
+                runCli(
+                        "--ctp", ctp.toString(),
+                        "--source", csv.toString(),
+                        "--source-type", "csv",
+                        "--tx-id-column", "tx_id",
+                        "--compare-columns", "amount");
         assertEquals(1, rc, "tx-99 in csv but not in ctp → exit 1");
     }
 }

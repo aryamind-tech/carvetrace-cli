@@ -11,16 +11,16 @@ import java.util.Map;
 /**
  * Reconciliation report record — serialized to JSON or Markdown by the configured renderer.
  *
- * @param generatedAt              UTC timestamp at which the reconciliation ran
- * @param ctpFile                  Path of the analyzed .ctp file (as string)
- * @param source                   Descriptor of the external source (type + connection + table)
- * @param summary                  Aggregate counters
- * @param missingProof             Records present in source but absent from .ctp
- * @param extraInCtp               Events present in .ctp but absent from source
- * @param tamperingDetected        Field-level value mismatches (potential tampering)
- * @param timeAnomalies            HLC-vs-source-timestamp deltas outside tolerance
- * @param verdict                  Human-readable verdict string
- * @param exitCode                 CLI exit code (0/1/2/3 per RECONCILE.SHIP spec)
+ * @param generatedAt UTC timestamp at which the reconciliation ran
+ * @param ctpFile Path of the analyzed .ctp file (as string)
+ * @param source Descriptor of the external source (type + connection + table)
+ * @param summary Aggregate counters
+ * @param missingProof Records present in source but absent from .ctp
+ * @param extraInCtp Events present in .ctp but absent from source
+ * @param tamperingDetected Field-level value mismatches (potential tampering)
+ * @param timeAnomalies HLC-vs-source-timestamp deltas outside tolerance
+ * @param verdict Human-readable verdict string
+ * @param exitCode CLI exit code (0/1/2/3 per RECONCILE.SHIP spec)
  */
 public record ReconcileReport(
         String carvetraceReconcileVersion,
@@ -52,15 +52,8 @@ public record ReconcileReport(
     public record ExtraInCtpEntry(String txId, Map<String, Object> ctpPayload, Instant hlc) {}
 
     public record TamperingEntry(
-            String txId,
-            String column,
-            String ctpValue,
-            String sourceValue,
-            boolean piiField) {}
+            String txId, String column, String ctpValue, String sourceValue, boolean piiField) {}
 
     public record TimeAnomalyEntry(
-            String txId,
-            Instant ctpHlc,
-            Instant sourceTimestamp,
-            long deltaMillis) {}
+            String txId, Instant ctpHlc, Instant sourceTimestamp, long deltaMillis) {}
 }

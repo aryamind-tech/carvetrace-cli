@@ -8,25 +8,24 @@ import io.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
 import io.carvetrace.cli.reconcile.ctp.CtpReader;
 import io.carvetrace.cli.reconcile.ctp.CtpRecord;
 import io.carvetrace.cli.reconcile.render.JsonReportRenderer;
+import io.carvetrace.cli.reconcile.render.ReportRenderer;
 import io.carvetrace.cli.reconcile.report.CanonicalReportFromReconcileAdapter;
 import io.carvetrace.cli.reconcile.report.PemKeyLoader;
-import io.carvetrace.protocol.report.proto.Attestation;
-import io.carvetrace.protocol.report.proto.CanonicalReport;
-import io.carvetrace.verify.report.AttestationSigner;
-import io.carvetrace.verify.report.render.HtmlReportRenderer;
-import io.carvetrace.verify.report.render.PdfReportRenderer;
-import io.carvetrace.verify.report.render.RenderedReport;
-import io.carvetrace.cli.reconcile.render.MarkdownReportRenderer;
-import io.carvetrace.cli.reconcile.render.ReportRenderer;
 import io.carvetrace.cli.reconcile.source.CsvSourceAdapter;
 import io.carvetrace.cli.reconcile.source.JdbcSourceAdapter;
 import io.carvetrace.cli.reconcile.source.JsonSourceAdapter;
 import io.carvetrace.cli.reconcile.source.SourceAdapter;
+import io.carvetrace.protocol.report.proto.Attestation;
+import io.carvetrace.protocol.report.proto.CanonicalReport;
 import io.carvetrace.sdk.pii.EnvPseudonymKeyStore;
 import io.carvetrace.sdk.pii.HmacPseudonymizer;
 import io.carvetrace.sdk.pii.JcaPseudonymKeyStore;
-import io.carvetrace.sdk.pii.Pseudonymizer;
 import io.carvetrace.sdk.pii.PseudonymKeyStore;
+import io.carvetrace.sdk.pii.Pseudonymizer;
+import io.carvetrace.verify.report.AttestationSigner;
+import io.carvetrace.verify.report.render.HtmlReportRenderer;
+import io.carvetrace.verify.report.render.PdfReportRenderer;
+import io.carvetrace.verify.report.render.RenderedReport;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintWriter;
@@ -84,8 +83,9 @@ final class ReconcileRunner {
             return new ReconcileResult.Error("keystore load failed: " + e.getMessage());
         }
         if (options.hasPiiColumns() && pseudonymizer.isEmpty()) {
-            err.println("warning: --pii-columns specified but no keystore (--pii-key-file"
-                    + " or --pii-key-env) — PII verification skipped");
+            err.println(
+                    "warning: --pii-columns specified but no keystore (--pii-key-file"
+                            + " or --pii-key-env) — PII verification skipped");
         }
 
         // Open source
@@ -101,20 +101,20 @@ final class ReconcileRunner {
         try {
             ComparisonEngine engine = new ComparisonEngine(options, pseudonymizer);
             if (options.usesRocksDbDirect()) {
-                RocksDbCarveDataReader.OpenMode mode = options.readOnly()
-                        ? RocksDbCarveDataReader.OpenMode.READ_ONLY
-                        : RocksDbCarveDataReader.OpenMode.SECONDARY;
-                try (RocksDbCarveDataReader reader = new RocksDbCarveDataReader(
-                        options.carveData().orElseThrow(),
-                        options.txIdColumn(),
-                        mode)) {
+                RocksDbCarveDataReader.OpenMode mode =
+                        options.readOnly()
+                                ? RocksDbCarveDataReader.OpenMode.READ_ONLY
+                                : RocksDbCarveDataReader.OpenMode.SECONDARY;
+                try (RocksDbCarveDataReader reader =
+                        new RocksDbCarveDataReader(
+                                options.carveData().orElseThrow(), options.txIdColumn(), mode)) {
                     java.util.Iterator<CtpRecord> records =
                             reader.records(options.since(), options.until());
                     report = engine.reconcile(records, source);
                 }
             } else {
-                try (CtpReader ctpReader = new CtpReader(
-                        options.ctpFile().orElseThrow(), options.txIdColumn())) {
+                try (CtpReader ctpReader =
+                        new CtpReader(options.ctpFile().orElseThrow(), options.txIdColumn())) {
                     report = engine.reconcile(ctpReader, source);
                 }
             }
@@ -126,9 +126,10 @@ final class ReconcileRunner {
         }
 
         // Render
-        ReportRenderer renderer = "markdown".equals(options.format())
-                ? new io.carvetrace.cli.reconcile.render.MarkdownReportRenderer()
-                : new JsonReportRenderer();
+        ReportRenderer renderer =
+                "markdown".equals(options.format())
+                        ? new io.carvetrace.cli.reconcile.render.MarkdownReportRenderer()
+                        : new JsonReportRenderer();
         try {
             if (options.output().isPresent()) {
                 try (OutputStream os = Files.newOutputStream(options.output().get())) {
@@ -148,8 +149,11 @@ final class ReconcileRunner {
         // v0.1.1 — emit a signed CarveTrace report alongside the JSON/Markdown if requested.
         if (options.outputReport().isPresent() && options.signingKey().isPresent()) {
             try {
-                emitSignedReport(report, options.outputReport().get(),
-                        options.reportFormat(), options.signingKey().get());
+                emitSignedReport(
+                        report,
+                        options.outputReport().get(),
+                        options.reportFormat(),
+                        options.signingKey().get());
                 if (options.verbose()) {
                     out.println("signed report written : " + options.outputReport().get());
                 }
@@ -166,7 +170,8 @@ final class ReconcileRunner {
             ReconcileReport reconcileReport,
             java.nio.file.Path outputPath,
             String format,
-            java.nio.file.Path signingKeyPem) throws Exception {
+            java.nio.file.Path signingKeyPem)
+            throws Exception {
         java.security.PrivateKey privKey = PemKeyLoader.loadPrivate(signingKeyPem);
         // Derive the matching public key (Q = d × G) and use ITS encoded SPKI for the
         // fingerprint — that's what AttestationVerifier checks against. The fingerprint of the
@@ -179,26 +184,38 @@ final class ReconcileRunner {
         // load the producer's chain head store). Phase 4.3 wires the real chain root.
         byte[] chainRoot = new byte[32];
 
-        CanonicalReport canonical = CanonicalReportFromReconcileAdapter.adapt(
-                reconcileReport, options, chainRoot, producerKeyFingerprint, generatedAtHlc);
-        Attestation attestation = AttestationSigner.sign(
-                canonical, privKey, producerKeyFingerprint, generatedAtHlc);
+        CanonicalReport canonical =
+                CanonicalReportFromReconcileAdapter.adapt(
+                        reconcileReport,
+                        options,
+                        chainRoot,
+                        producerKeyFingerprint,
+                        generatedAtHlc);
+        Attestation attestation =
+                AttestationSigner.sign(canonical, privKey, producerKeyFingerprint, generatedAtHlc);
         RenderedReport rendered = new RenderedReport(canonical, attestation);
 
         java.util.Map<String, byte[]> outputs = new java.util.LinkedHashMap<>();
         switch (format) {
-            case "html"     -> outputs.put("html",     HtmlReportRenderer.render(rendered));
-            case "pdf"      -> outputs.put("pdf",      PdfReportRenderer.render(rendered));
-            case "markdown" -> outputs.put("markdown",
-                    io.carvetrace.verify.report.render.MarkdownReportRenderer.render(rendered));
-            case "json"     -> outputs.put("json",
-                    io.carvetrace.verify.report.render.JsonReportRenderer.render(rendered));
+            case "html" -> outputs.put("html", HtmlReportRenderer.render(rendered));
+            case "pdf" -> outputs.put("pdf", PdfReportRenderer.render(rendered));
+            case "markdown" ->
+                    outputs.put(
+                            "markdown",
+                            io.carvetrace.verify.report.render.MarkdownReportRenderer.render(
+                                    rendered));
+            case "json" ->
+                    outputs.put(
+                            "json",
+                            io.carvetrace.verify.report.render.JsonReportRenderer.render(rendered));
             case "all" -> {
-                outputs.put("html",     HtmlReportRenderer.render(rendered));
-                outputs.put("pdf",      PdfReportRenderer.render(rendered));
-                outputs.put("markdown",
+                outputs.put("html", HtmlReportRenderer.render(rendered));
+                outputs.put("pdf", PdfReportRenderer.render(rendered));
+                outputs.put(
+                        "markdown",
                         io.carvetrace.verify.report.render.MarkdownReportRenderer.render(rendered));
-                outputs.put("json",
+                outputs.put(
+                        "json",
                         io.carvetrace.verify.report.render.JsonReportRenderer.render(rendered));
             }
             default -> throw new IllegalStateException("unknown report format: " + format);
@@ -207,8 +224,11 @@ final class ReconcileRunner {
         for (java.util.Map.Entry<String, byte[]> e : outputs.entrySet()) {
             java.nio.file.Path target;
             if ("all".equals(format)) {
-                target = outputPath.resolveSibling(
-                        outputPath.getFileName().toString() + "." + extensionFor(e.getKey()));
+                target =
+                        outputPath.resolveSibling(
+                                outputPath.getFileName().toString()
+                                        + "."
+                                        + extensionFor(e.getKey()));
             } else {
                 target = outputPath;
             }
@@ -219,7 +239,7 @@ final class ReconcileRunner {
     private static String extensionFor(String format) {
         return switch (format) {
             case "html" -> "html";
-            case "pdf"  -> "pdf";
+            case "pdf" -> "pdf";
             case "markdown" -> "md";
             case "json" -> "json";
             default -> "out";
@@ -229,10 +249,11 @@ final class ReconcileRunner {
     private ReconcileResult mapResult(ReconcileReport report) {
         return switch (report.exitCode()) {
             case 0 -> new ReconcileResult.Passed();
-            case 1 -> new ReconcileResult.PassedWithGaps(
-                    report.summary().missingProofCount()
-                            + report.summary().extraInCtpCount()
-                            + report.summary().timeAnomaliesCount());
+            case 1 ->
+                    new ReconcileResult.PassedWithGaps(
+                            report.summary().missingProofCount()
+                                    + report.summary().extraInCtpCount()
+                                    + report.summary().timeAnomaliesCount());
             case 2 -> new ReconcileResult.Tampered(report.summary().tamperingCount());
             default -> new ReconcileResult.Error(report.verdict());
         };
@@ -250,27 +271,25 @@ final class ReconcileRunner {
                         options.piiColumns(),
                         options.timeColumn());
             }
-            case "csv" -> new CsvSourceAdapter(
-                    Path.of(options.source()),
-                    options.txIdColumn(),
-                    options.timeColumn());
-            case "json" -> new JsonSourceAdapter(
-                    Path.of(options.source()),
-                    options.txIdColumn(),
-                    options.timeColumn());
-            default -> throw new IllegalStateException("unsupported source-type: " + options.sourceType());
+            case "csv" ->
+                    new CsvSourceAdapter(
+                            Path.of(options.source()), options.txIdColumn(), options.timeColumn());
+            case "json" ->
+                    new JsonSourceAdapter(
+                            Path.of(options.source()), options.txIdColumn(), options.timeColumn());
+            default ->
+                    throw new IllegalStateException(
+                            "unsupported source-type: " + options.sourceType());
         };
     }
 
     /**
-     * Open a DataSource from a JDBC URL via {@link java.sql.DriverManager}. Works uniformly with
-     * H2 + PostgreSQL + MySQL — the underlying JDBC driver must already be on the classpath.
+     * Open a DataSource from a JDBC URL via {@link java.sql.DriverManager}. Works uniformly with H2
+     * + PostgreSQL + MySQL — the underlying JDBC driver must already be on the classpath.
      */
     private DataSource openDataSource(String url) throws SQLException {
         return new io.carvetrace.cli.reconcile.source.DriverManagerDataSource(
-                url,
-                options.sourceUser().orElse(null),
-                options.sourcePassword().orElse(null));
+                url, options.sourceUser().orElse(null), options.sourcePassword().orElse(null));
     }
 
     private Optional<Pseudonymizer> buildPseudonymizer() throws Exception {
@@ -281,8 +300,9 @@ final class ReconcileRunner {
             char[] storePw = System.getProperty("carvetrace.pii.store-password", "").toCharArray();
             char[] keyPw = System.getProperty("carvetrace.pii.key-password", "").toCharArray();
             String activeKeyId = System.getProperty("carvetrace.pii.active-key-id", "default");
-            PseudonymKeyStore ks = new JcaPseudonymKeyStore(
-                    options.piiKeyFile().get(), storePw, keyPw, activeKeyId);
+            PseudonymKeyStore ks =
+                    new JcaPseudonymKeyStore(
+                            options.piiKeyFile().get(), storePw, keyPw, activeKeyId);
             return Optional.of(new HmacPseudonymizer(ks));
         }
         if (options.piiKeyEnv().isPresent()) {
@@ -295,11 +315,24 @@ final class ReconcileRunner {
     /** Tiny adapter so the renderer can write to a PrintWriter. */
     private static final class ByteToWriterStream extends OutputStream {
         private final PrintWriter w;
-        ByteToWriterStream(PrintWriter w) { this.w = w; }
-        @Override public void write(int b) { w.write((char) (b & 0xff)); }
-        @Override public void write(byte[] b, int off, int len) {
+
+        ByteToWriterStream(PrintWriter w) {
+            this.w = w;
+        }
+
+        @Override
+        public void write(int b) {
+            w.write((char) (b & 0xff));
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) {
             w.write(new String(b, off, len, java.nio.charset.StandardCharsets.UTF_8));
         }
-        @Override public void flush() { w.flush(); }
+
+        @Override
+        public void flush() {
+            w.flush();
+        }
     }
 }

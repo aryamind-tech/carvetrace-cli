@@ -19,7 +19,8 @@ class CtpReaderTest {
     @Test
     void valid_json_ctp_parses(@TempDir Path tmp) throws IOException {
         Path ctp = tmp.resolve("evidence.ctp");
-        Files.writeString(ctp,
+        Files.writeString(
+                ctp,
                 "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1715600000000,"
                         + "\"hash\":\"0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20\"},"
                         + "{\"tx_id\":\"tx-2\",\"amount\":200,\"hlc\":1715600001000,"
@@ -40,7 +41,8 @@ class CtpReaderTest {
 
     @Test
     void missing_file_throws(@TempDir Path tmp) {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> new CtpReader(tmp.resolve("nonexistent.ctp"), "tx_id"));
     }
 
@@ -56,8 +58,7 @@ class CtpReaderTest {
     @Test
     void missing_tx_id_field_rejected(@TempDir Path tmp) throws IOException {
         Path ctp = tmp.resolve("bad.ctp");
-        Files.writeString(ctp,
-                "[{\"id\":\"tx-1\",\"amount\":100}]");  // tx_id field missing
+        Files.writeString(ctp, "[{\"id\":\"tx-1\",\"amount\":100}]"); // tx_id field missing
         try (CtpReader r = new CtpReader(ctp, "tx_id")) {
             assertThrows(IllegalStateException.class, () -> r.records().next());
         }
@@ -66,8 +67,8 @@ class CtpReaderTest {
     @Test
     void null_values_in_payload_preserved(@TempDir Path tmp) throws IOException {
         Path ctp = tmp.resolve("nulls.ctp");
-        Files.writeString(ctp,
-                "[{\"tx_id\":\"tx-1\",\"optional\":null,\"required\":\"yes\",\"hlc\":1}]");
+        Files.writeString(
+                ctp, "[{\"tx_id\":\"tx-1\",\"optional\":null,\"required\":\"yes\",\"hlc\":1}]");
         try (CtpReader r = new CtpReader(ctp, "tx_id")) {
             CtpRecord rec = r.records().next();
             assertNull(rec.payload().get("optional"));

@@ -8,5 +8,8 @@ import io.carvetrace.cli.spi.CarveSubcommand;
 
 /** ServiceLoader entry for {@code carvetrace verify}. */
 public final class VerifySubcommand implements CarveSubcommand {
-    @Override public Object command() { return new VerifyCommand(); }
+    @Override
+    public Object command() {
+        return new VerifyCommand();
+    }
 }

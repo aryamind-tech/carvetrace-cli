@@ -14,7 +14,7 @@ import io.onde.store.crypto.KeyManager;
 import io.onde.store.producer.ProducerContext;
 import io.onde.store.witness.WitnessRunner;
 import io.onde.store.witness.analysis.AnalysisFlag;
-import io.carvetrace.verify.spec.OndeWitnessProof;
+import io.carvetrace.verify.spec.CtpWitnessProof;
 import io.carvetrace.verify.spec.SchemaRegistry;
 import java.io.PrintWriter;
 import java.nio.file.Files;
@@ -176,7 +176,7 @@ public final class WitnessCommand implements Callable<Integer> {
 
             // SchemaRegistry projection: v1 emits an empty registry. The store-side resolver
             // can populate this once schema coverage is wired through ProducerContext; for the
-            // MVP CLI flow, an empty registry is conformant per OWP §4.6.
+            // MVP CLI flow, an empty registry is conformant per CTP §4.6.
             SchemaRegistry schemas = SchemaRegistry.getDefaultInstance();
 
             java.util.Set<AnalysisFlag> analysisFlags;
@@ -187,7 +187,7 @@ public final class WitnessCommand implements Callable<Integer> {
                 return 2;
             }
 
-            OndeWitnessProof proof =
+            CtpWitnessProof proof =
                     WitnessRunner.run(
                             ctx,
                             priv,

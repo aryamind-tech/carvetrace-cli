@@ -27,9 +27,7 @@ class CarveTraceCliTest {
         cmd.setOut(new PrintWriter(out));
         int exit = cmd.execute("--version");
         assertEquals(0, exit);
-        assertTrue(
-                out.toString().contains("carvetrace-cli v0.1.0"),
-                "actual output: " + out);
+        assertTrue(out.toString().contains("carvetrace-cli v0.1.0"), "actual output: " + out);
     }
 
     @Test

@@ -23,8 +23,12 @@ class JsonReportRendererTest {
                 "evidence.ctp",
                 new ReconcileReport.SourceDescriptor("jdbc", "jdbc:h2:mem:test", "payments"),
                 new ReconcileReport.Summary(10, 10, 10, 0, 0, 0, 0, "completed"),
-                List.of(), List.of(), List.of(), List.of(),
-                "RECONCILIATION_PASSED", 0);
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                "RECONCILIATION_PASSED",
+                0);
     }
 
     @Test
@@ -39,15 +43,21 @@ class JsonReportRendererTest {
 
     @Test
     void render_passed_with_gaps_includes_missing_proof() throws IOException {
-        ReconcileReport r = new ReconcileReport(
-                "0.1.0",
-                Instant.parse("2026-05-14T11:23:45Z"),
-                "evidence.ctp",
-                new ReconcileReport.SourceDescriptor("csv", "/tmp/data.csv", ""),
-                new ReconcileReport.Summary(9, 10, 9, 1, 0, 0, 0, "not_applicable"),
-                List.of(new ReconcileReport.MissingProofEntry("tx-99", Map.of("amount", "150"))),
-                List.of(), List.of(), List.of(),
-                "RECONCILIATION_PASSED_WITH_1_GAPS", 1);
+        ReconcileReport r =
+                new ReconcileReport(
+                        "0.1.0",
+                        Instant.parse("2026-05-14T11:23:45Z"),
+                        "evidence.ctp",
+                        new ReconcileReport.SourceDescriptor("csv", "/tmp/data.csv", ""),
+                        new ReconcileReport.Summary(9, 10, 9, 1, 0, 0, 0, "not_applicable"),
+                        List.of(
+                                new ReconcileReport.MissingProofEntry(
+                                        "tx-99", Map.of("amount", "150"))),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        "RECONCILIATION_PASSED_WITH_1_GAPS",
+                        1);
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         new JsonReportRenderer().render(r, baos);
         String json = baos.toString();
@@ -58,21 +68,26 @@ class JsonReportRendererTest {
 
     @Test
     void render_tampering_includes_pseudonyms_not_raw_pii() throws IOException {
-        ReconcileReport r = new ReconcileReport(
-                "0.1.0",
-                Instant.parse("2026-05-14T11:23:45Z"),
-                "evidence.ctp",
-                new ReconcileReport.SourceDescriptor("jdbc", "jdbc:h2:mem:test", "payments"),
-                new ReconcileReport.Summary(10, 10, 10, 0, 0, 1, 0, "completed"),
-                List.of(),
-                List.of(),
-                List.of(new ReconcileReport.TamperingEntry(
-                        "tx-1", "customer_id",
-                        "customer_id:abc123",
-                        "customer_id:def456",
-                        true)),
-                List.of(),
-                "TAMPERING_DETECTED_1_CASES", 2);
+        ReconcileReport r =
+                new ReconcileReport(
+                        "0.1.0",
+                        Instant.parse("2026-05-14T11:23:45Z"),
+                        "evidence.ctp",
+                        new ReconcileReport.SourceDescriptor(
+                                "jdbc", "jdbc:h2:mem:test", "payments"),
+                        new ReconcileReport.Summary(10, 10, 10, 0, 0, 1, 0, "completed"),
+                        List.of(),
+                        List.of(),
+                        List.of(
+                                new ReconcileReport.TamperingEntry(
+                                        "tx-1",
+                                        "customer_id",
+                                        "customer_id:abc123",
+                                        "customer_id:def456",
+                                        true)),
+                        List.of(),
+                        "TAMPERING_DETECTED_1_CASES",
+                        2);
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         new JsonReportRenderer().render(r, baos);
         String json = baos.toString();
@@ -88,7 +103,8 @@ class JsonReportRendererTest {
         new JsonReportRenderer().render(reportPassed(), baos);
         String json = baos.toString();
         // Should be ISO-8601, not numeric epoch
-        assertTrue(json.contains("2026-05-14T11:23:45"),
+        assertTrue(
+                json.contains("2026-05-14T11:23:45"),
                 "Instant should serialize as ISO-8601: " + json);
     }
 }

@@ -15,12 +15,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.google.protobuf.ByteString;
 import io.carvetrace.cli.OndeCli;
 import io.carvetrace.protocol.chain.HashComputer;
-import io.carvetrace.protocol.codec.OndeEventCodec;
+import io.carvetrace.protocol.codec.CarveEventCodec;
 import io.carvetrace.protocol.event.EventHash;
 import io.carvetrace.protocol.event.CarveEvent;
-import io.carvetrace.verify.gen.OwpFileWriter;
+import io.carvetrace.verify.gen.CtpFileWriter;
 import io.carvetrace.verify.spec.ChainProof;
-import io.carvetrace.verify.spec.OndeWitnessProof;
+import io.carvetrace.verify.spec.CtpWitnessProof;
 import io.carvetrace.verify.spec.ProducerIdentity;
 import io.carvetrace.verify.spec.ProofSubject;
 import io.carvetrace.verify.spec.SchemaRegistry;
@@ -41,8 +41,8 @@ import picocli.CommandLine;
 
 /**
  * Integration tests for {@code onde non-existence verify}. The command runs end-to-end through
- * picocli with a fabricated .ctp file (using {@link OwpFileWriter}) plus a directory of {@link
- * CarveEvent} records encoded by {@link OndeEventCodec}, exercising the predicate parser, the
+ * picocli with a fabricated .ctp file (using {@link CtpFileWriter}) plus a directory of {@link
+ * CarveEvent} records encoded by {@link CarveEventCodec}, exercising the predicate parser, the
  * prover, and the PASS / FAIL output paths.
  */
 class NonExistenceCommandTest {
@@ -83,7 +83,7 @@ class NonExistenceCommandTest {
                             new byte[0],
                             List.of());
             Files.write(
-                    eventsDir.resolve(String.format("evt-%04d.bin", i)), OndeEventCodec.encode(ev));
+                    eventsDir.resolve(String.format("evt-%04d.bin", i)), CarveEventCodec.encode(ev));
             parent = hash;
         }
     }
@@ -319,8 +319,8 @@ class NonExistenceCommandTest {
                 ProducerIdentity.newBuilder()
                         .setKeyFingerprint(HexFormat.of().formatHex(genesis))
                         .build();
-        OndeWitnessProof proof =
-                OndeWitnessProof.newBuilder()
+        CtpWitnessProof proof =
+                CtpWitnessProof.newBuilder()
                         .setVersion(1 << 16)
                         .setGeneratedAtHlc(toHlc + 1)
                         .setSubject(subject)
@@ -330,7 +330,7 @@ class NonExistenceCommandTest {
                         .setSchemas(SchemaRegistry.getDefaultInstance())
                         .setProofSignature(ByteString.copyFrom(new byte[64]))
                         .build();
-        return OwpFileWriter.encode(proof);
+        return CtpFileWriter.encode(proof);
     }
 
     private static byte[] repeated(byte b) {

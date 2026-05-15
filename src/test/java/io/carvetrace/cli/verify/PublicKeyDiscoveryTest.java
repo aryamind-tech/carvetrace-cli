@@ -40,7 +40,8 @@ class PublicKeyDiscoveryTest {
     }
 
     @Test
-    void returns_not_found_with_full_tried_list_when_nothing_present(@TempDir Path tmp) throws Exception {
+    void returns_not_found_with_full_tried_list_when_nothing_present(@TempDir Path tmp)
+            throws Exception {
         // Override user.home so the discovery's last-resort sample-app convention path
         // (~/carvetrace-sample/keys/producer-key.pem) doesn't accidentally match a key
         // left by a previous test or sample run on the same machine.
@@ -52,7 +53,8 @@ class PublicKeyDiscoveryTest {
             PublicKeyDiscovery.Result r = PublicKeyDiscovery.discover(report);
             assertFalse(r.found(), "no convention path should resolve under a fresh tmp HOME");
             assertNull(r.path());
-            assertFalse(r.triedLocations().isEmpty(),
+            assertFalse(
+                    r.triedLocations().isEmpty(),
                     "tried list MUST be non-empty so the verifier can surface it as a clear error");
         } finally {
             if (oldHome != null) {
@@ -71,7 +73,9 @@ class PublicKeyDiscoveryTest {
         Files.writeString(priv, "PRIV");
         PublicKeyDiscovery.Result r = PublicKeyDiscovery.discover(report);
         assertTrue(r.found());
-        assertEquals(pub.toAbsolutePath(), r.path().toAbsolutePath(),
+        assertEquals(
+                pub.toAbsolutePath(),
+                r.path().toAbsolutePath(),
                 "discovery MUST prefer the explicit -pubkey filename when both are present");
     }
 }

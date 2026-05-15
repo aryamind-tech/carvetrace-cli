@@ -56,7 +56,8 @@ public final class RetentionCommand {
 
         @Option(
                 names = "--delete-from-primary",
-                description = "Delete archived events from the primary sink (default: false, archive-only)")
+                description =
+                        "Delete archived events from the primary sink (default: false, archive-only)")
         boolean deleteFromPrimary;
 
         @Override
@@ -88,7 +89,8 @@ public final class RetentionCommand {
             out.println();
             out.println("Production wiring requires the SDK ProducerContext + adapter selection");
             out.println("for source and archive (e.g. carvetrace-sdk-adapter-rocksdb +");
-            out.println("carvetrace-sdk-adapter-s3). v0 CLI prints the plan; the operator integrates");
+            out.println(
+                    "carvetrace-sdk-adapter-s3). v0 CLI prints the plan; the operator integrates");
             out.println("via the Java API for now.");
             out.flush();
             return 0;

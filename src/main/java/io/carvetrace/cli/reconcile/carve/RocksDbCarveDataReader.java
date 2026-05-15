@@ -25,29 +25,31 @@ import org.rocksdb.RocksDBException;
 import org.rocksdb.RocksIterator;
 
 /**
- * v0.1.1 — reads {@link CtpRecord}s straight out of a producer's RocksDB data dir
- * ({@code dataDir/envelopes/}). The reconcile-direct alternative to {@code --ctp <json>} : no
- * intermediate file, no JSON synthetic fixture, just the real signed envelopes the
- * {@code RocksDbProducerContext} persisted at write time.
+ * v0.1.1 — reads {@link CtpRecord}s straight out of a producer's RocksDB data dir ({@code
+ * dataDir/envelopes/}). The reconcile-direct alternative to {@code --ctp <json>} : no intermediate
+ * file, no JSON synthetic fixture, just the real signed envelopes the {@code
+ * RocksDbProducerContext} persisted at write time.
  *
  * <p>Two open modes :
  *
  * <ul>
  *   <li>{@link OpenMode#SECONDARY} — opens via {@link RocksDB#openAsSecondary} so the live
  *       application's RocksDB primary writer is undisturbed. Default for live reconcile.
- *   <li>{@link OpenMode#READ_ONLY} — opens via {@link RocksDB#openReadOnly}. Faster, but
- *       requires no live writer (e.g. nightly batch reconcile after the app stopped).
+ *   <li>{@link OpenMode#READ_ONLY} — opens via {@link RocksDB#openReadOnly}. Faster, but requires
+ *       no live writer (e.g. nightly batch reconcile after the app stopped).
  * </ul>
  *
  * <p>Constructor errors clearly when the RocksDB lock prevents open ; operators see a message
  * pointing at the right flag rather than a raw RocksDB exception.
  *
- * <p>Single-party events only (matching the v0.1 envelope codec scope). If a multi-party event
- * is encountered, the codec throws and the iterator surfaces it as an {@link IllegalStateException}.
+ * <p>Single-party events only (matching the v0.1 envelope codec scope). If a multi-party event is
+ * encountered, the codec throws and the iterator surfaces it as an {@link IllegalStateException}.
  */
 public final class RocksDbCarveDataReader implements AutoCloseable {
 
-    static { RocksDB.loadLibrary(); }
+    static {
+        RocksDB.loadLibrary();
+    }
 
     /** How to open the RocksDB envelope log. */
     public enum OpenMode {
@@ -65,12 +67,11 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
     private final String txIdField;
 
     /**
-     * Open a reader against {@code carveData/envelopes/}. The {@code txIdField} is the JSON key
-     * the reader extracts from each event payload to produce {@link CtpRecord#txId()}.
+     * Open a reader against {@code carveData/envelopes/}. The {@code txIdField} is the JSON key the
+     * reader extracts from each event payload to produce {@link CtpRecord#txId()}.
      *
-     * @throws IOException if the envelope log directory does not exist, the lock cannot be
-     *     acquired (under {@link OpenMode#READ_ONLY}), or the secondary checkpoint dir cannot be
-     *     prepared.
+     * @throws IOException if the envelope log directory does not exist, the lock cannot be acquired
+     *     (under {@link OpenMode#READ_ONLY}), or the secondary checkpoint dir cannot be prepared.
      */
     public RocksDbCarveDataReader(Path carveData, String txIdField, OpenMode mode)
             throws IOException {
@@ -81,7 +82,9 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
         Path envDir = carveData.resolve("envelopes");
         if (!Files.exists(envDir)) {
             throw new IOException(
-                    "no envelope log at " + envDir + " — this carve-data dir was either"
+                    "no envelope log at "
+                            + envDir
+                            + " — this carve-data dir was either"
                             + " written by v0.1 (envelopes/ unsupported) or has not yet received"
                             + " any writes from a v0.1.1+ producer. Run at least one event through"
                             + " a v0.1.1 producer to populate it, or use --ctp <json> for the"
@@ -95,7 +98,8 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
                 case SECONDARY -> {
                     secondaryLocal =
                             Files.createTempDirectory("carvetrace-secondary-").toAbsolutePath();
-                    db = RocksDB.openAsSecondary(
+                    db =
+                            RocksDB.openAsSecondary(
                                     options, envDir.toString(), secondaryLocal.toString());
                 }
                 case READ_ONLY -> db = RocksDB.openReadOnly(options, envDir.toString());
@@ -105,11 +109,16 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
             options.close();
             String hint =
                     mode == OpenMode.READ_ONLY
-                            ? " — the RocksDB at " + envDir + " is locked by another process"
+                            ? " — the RocksDB at "
+                                    + envDir
+                                    + " is locked by another process"
                                     + " (likely the running application). Try --secondary to"
                                     + " open alongside the live writer, or stop the app first."
-                            : " — failed to open as secondary at " + envDir + " (checkpoint at "
-                                    + secondaryLocal + ")";
+                            : " — failed to open as secondary at "
+                                    + envDir
+                                    + " (checkpoint at "
+                                    + secondaryLocal
+                                    + ")";
             throw new IOException("RocksDB open failed" + hint, e);
         }
         this.envelopeLog = db;
@@ -117,8 +126,8 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
     }
 
     /**
-     * Return an iterator over {@link CtpRecord}s, optionally filtered by HLC range. The HLC of
-     * an event is compared as epoch-millis ; records with HLC outside {@code [since, until]}
+     * Return an iterator over {@link CtpRecord}s, optionally filtered by HLC range. The HLC of an
+     * event is compared as epoch-millis ; records with HLC outside {@code [since, until]}
      * (inclusive) are skipped.
      */
     public Iterator<CtpRecord> records(Optional<Instant> since, Optional<Instant> until) {
@@ -148,7 +157,10 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
                 return null;
             }
 
-            @Override public boolean hasNext() { return nextOne != null; }
+            @Override
+            public boolean hasNext() {
+                return nextOne != null;
+            }
 
             @Override
             public CtpRecord next() {
@@ -170,11 +182,13 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
                 if (txIdNode != null) {
                     txId = txIdNode.asText();
                 }
-                node.fields().forEachRemaining(e -> {
-                    String name = e.getKey();
-                    if (name.equals(txIdField)) return;
-                    payloadMap.put(name.toLowerCase(), coerce(e.getValue()));
-                });
+                node.fields()
+                        .forEachRemaining(
+                                e -> {
+                                    String name = e.getKey();
+                                    if (name.equals(txIdField)) return;
+                                    payloadMap.put(name.toLowerCase(), coerce(e.getValue()));
+                                });
             }
         } catch (IOException jsonProblem) {
             // Payload is not JSON — surface the raw bytes as a single "_raw" field.
@@ -193,8 +207,8 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
     }
 
     /**
-     * Try to catch up with primary writes (no-op under {@link OpenMode#READ_ONLY}). Useful to
-     * call before iterating if the live writer may have appended events since the reader opened.
+     * Try to catch up with primary writes (no-op under {@link OpenMode#READ_ONLY}). Useful to call
+     * before iterating if the live writer may have appended events since the reader opened.
      */
     public void tryCatchUpWithPrimary() {
         if (secondaryPath != null) {
@@ -208,8 +222,14 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
 
     @Override
     public void close() {
-        try { envelopeLog.close(); } catch (Exception ignored) {}
-        try { options.close(); } catch (Exception ignored) {}
+        try {
+            envelopeLog.close();
+        } catch (Exception ignored) {
+        }
+        try {
+            options.close();
+        } catch (Exception ignored) {
+        }
         // secondaryPath checkpoint dir is in tmp ; leave for OS cleanup.
     }
 }

@@ -63,12 +63,17 @@ class ReportCommandTest {
         Path opKey = writePkcs8PemForNewKey(tmp);
         Path out = tmp.resolve("monthly.pdf");
 
-        int rc = run(
-                "--carve-data", carve.toString(),
-                "--read-only",
-                "--signing-key", opKey.toString(),
-                "--output", out.toString(),
-                "--format", "pdf");
+        int rc =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--signing-key",
+                        opKey.toString(),
+                        "--output",
+                        out.toString(),
+                        "--format",
+                        "pdf");
         assertEquals(0, rc, "report MUST exit 0 on a healthy chain");
         assertTrue(Files.exists(out));
         assertTrue(Files.size(out) > 1024);
@@ -79,8 +84,8 @@ class ReportCommandTest {
         assertEquals(CanonicalReport.Verdict.VERIFIED, rendered.report().getVerdict());
         assertEquals(5L, rendered.report().getEventsCount());
         PublicKey pub = PemKeyLoader.publicFromPrivate(PemKeyLoader.loadPrivate(opKey));
-        AttestationVerifier.Result res = AttestationVerifier.verify(
-                rendered.report(), rendered.attestation(), pub);
+        AttestationVerifier.Result res =
+                AttestationVerifier.verify(rendered.report(), rendered.attestation(), pub);
         assertTrue(res.ok(), () -> "attestation MUST verify ; got: " + res);
     }
 
@@ -96,12 +101,17 @@ class ReportCommandTest {
         }
         Path opKey = writePkcs8PemForNewKey(tmp);
         Path out = tmp.resolve("rep.html");
-        int rc = run(
-                "--carve-data", carve.toString(),
-                "--read-only",
-                "--signing-key", opKey.toString(),
-                "--output", out.toString(),
-                "--format", "html");
+        int rc =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--signing-key",
+                        opKey.toString(),
+                        "--output",
+                        out.toString(),
+                        "--format",
+                        "html");
         assertEquals(0, rc);
         String html = Files.readString(out);
         assertTrue(html.contains("CarveTrace Reconciliation Report"));
@@ -121,12 +131,17 @@ class ReportCommandTest {
         Path opKey = writePkcs8PemForNewKey(tmp);
         Path out = tmp.resolve("empty.pdf");
         // Filter to a future period with no events.
-        int rc = run(
-                "--carve-data", carve.toString(),
-                "--read-only",
-                "--signing-key", opKey.toString(),
-                "--output", out.toString(),
-                "--since", "2099-01-01T00:00:00Z");
+        int rc =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--signing-key",
+                        opKey.toString(),
+                        "--output",
+                        out.toString(),
+                        "--since",
+                        "2099-01-01T00:00:00Z");
         assertEquals(3, rc, "empty period MUST exit 3 (refuse to sign empty report)");
     }
 
@@ -134,10 +149,11 @@ class ReportCommandTest {
     void report_missing_carve_data_exits_3(@TempDir Path tmp) throws Exception {
         Path opKey = writePkcs8PemForNewKey(tmp);
         Path out = tmp.resolve("nope.pdf");
-        int rc = run(
-                "--carve-data", tmp.resolve("does-not-exist").toString(),
-                "--signing-key", opKey.toString(),
-                "--output", out.toString());
+        int rc =
+                run(
+                        "--carve-data", tmp.resolve("does-not-exist").toString(),
+                        "--signing-key", opKey.toString(),
+                        "--output", out.toString());
         assertEquals(3, rc);
     }
 
@@ -153,11 +169,12 @@ class ReportCommandTest {
         }
         Path opKey = writePkcs8PemForNewKey(tmp);
         Path out = tmp.resolve("x.bogus");
-        int rc = run(
-                "--carve-data", carve.toString(),
-                "--signing-key", opKey.toString(),
-                "--output", out.toString(),
-                "--format", "bogus");
+        int rc =
+                run(
+                        "--carve-data", carve.toString(),
+                        "--signing-key", opKey.toString(),
+                        "--output", out.toString(),
+                        "--format", "bogus");
         assertEquals(3, rc);
     }
 }

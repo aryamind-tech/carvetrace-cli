@@ -96,9 +96,9 @@ public final class ClusterCommand {
      * Phi-accrual heartbeat path, and the per-producer last-replication HLC.
      *
      * <p>v0.1.x ships a guided/runbook variant — the etcd-coordination + Heartbeat RPC
-     * orchestration end-to-end is deferred to a follow-up. The runbook below points operators
-     * at the equivalent direct invocations they can run today against
-     * {@code OndeNodeService.Heartbeat} and the trust list.
+     * orchestration end-to-end is deferred to a follow-up. The runbook below points operators at
+     * the equivalent direct invocations they can run today against {@code
+     * OndeNodeService.Heartbeat} and the trust list.
      */
     @Command(
             name = "status",
@@ -149,12 +149,9 @@ public final class ClusterCommand {
             out.printf("  Producer: %s%n", producer);
             out.printf("  etcd:     %s%n", etcd);
             out.println();
-            out.println(
-                    "  v0.1.x ships this command as a runbook helper. The end-to-end RPC");
-            out.println(
-                    "  orchestration (etcd registry list + per-node Heartbeat dial + HLC");
-            out.println(
-                    "  skew aggregation) is a follow-up. To inspect the cluster today:");
+            out.println("  v0.1.x ships this command as a runbook helper. The end-to-end RPC");
+            out.println("  orchestration (etcd registry list + per-node Heartbeat dial + HLC");
+            out.println("  skew aggregation) is a follow-up. To inspect the cluster today:");
             out.println();
             out.println("  1. List registered nodes via etcd:");
             out.printf(
@@ -166,30 +163,20 @@ public final class ClusterCommand {
                     "       etcdctl --endpoints=%s get /onde/producers/%s/primary%n",
                     etcd, producer);
             out.println();
-            out.println(
-                    "  3. Probe each node's health by running an mTLS heartbeat from your");
-            out.println(
-                    "     workstation OR by reading prometheus metrics (the Onde node exposes");
-            out.println(
-                    "     onde_node_health_mode {OPERATIONAL/READ_ONLY/FAILED} per the");
-            out.println(
-                    "     Phi-accrual detector).");
+            out.println("  3. Probe each node's health by running an mTLS heartbeat from your");
+            out.println("     workstation OR by reading prometheus metrics (the Onde node exposes");
+            out.println("     onde_node_health_mode {OPERATIONAL/READ_ONLY/FAILED} per the");
+            out.println("     Phi-accrual detector).");
             out.println();
             out.println("  4. Last-replication HLC per backup:");
-            out.println(
-                    "       Read the prometheus metric onde_replication_last_hlc{node=...}");
-            out.println(
-                    "     or query each backup node's Heartbeat RPC directly via grpcurl.");
+            out.println("       Read the prometheus metric onde_replication_last_hlc{node=...}");
+            out.println("     or query each backup node's Heartbeat RPC directly via grpcurl.");
             out.println();
-            out.println(
-                    "  See onde-store/docs/operations.md for the full operator runbook.");
+            out.println("  See onde-store/docs/operations.md for the full operator runbook.");
             out.println();
-            out.println(
-                    "Note: full RPC-driven 'cluster status' lands in a follow-up. The");
-            out.println(
-                    "underlying primitives (NodeHealthMode, Heartbeat HLC merge, etcd");
-            out.println(
-                    "primary/backup registry) all exist today; the orchestration is the");
+            out.println("Note: full RPC-driven 'cluster status' lands in a follow-up. The");
+            out.println("underlying primitives (NodeHealthMode, Heartbeat HLC merge, etcd");
+            out.println("primary/backup registry) all exist today; the orchestration is the");
             out.println("missing piece.");
             out.flush();
             return 0;

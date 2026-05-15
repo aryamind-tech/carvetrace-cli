@@ -36,7 +36,7 @@ class ReconcileCommandTest {
         StringWriter err = new StringWriter();
         CommandLine cmd = new CommandLine(new ReconcileCommand());
         cmd.setErr(new PrintWriter(err));
-        int rc = cmd.execute();  // no args
+        int rc = cmd.execute(); // no args
         assertNotEquals(0, rc);
     }
 
@@ -45,12 +45,13 @@ class ReconcileCommandTest {
         StringWriter err = new StringWriter();
         CommandLine cmd = new CommandLine(new ReconcileCommand());
         cmd.setErr(new PrintWriter(err));
-        int rc = cmd.execute(
-                "--ctp", tmp.resolve("nonexistent.ctp").toString(),
-                "--source", "/dev/null",
-                "--source-type", "csv",
-                "--tx-id-column", "id",
-                "--compare-columns", "amount");
+        int rc =
+                cmd.execute(
+                        "--ctp", tmp.resolve("nonexistent.ctp").toString(),
+                        "--source", "/dev/null",
+                        "--source-type", "csv",
+                        "--tx-id-column", "id",
+                        "--compare-columns", "amount");
         assertEquals(3, rc, "missing ctp → exit 3 technical error");
         assertTrue(err.toString().contains("ctp file not found"));
     }
@@ -62,12 +63,13 @@ class ReconcileCommandTest {
         StringWriter err = new StringWriter();
         CommandLine cmd = new CommandLine(new ReconcileCommand());
         cmd.setErr(new PrintWriter(err));
-        int rc = cmd.execute(
-                "--ctp", fakeCtp.toString(),
-                "--source", "jdbc:h2:mem:test",
-                "--source-type", "jdbc",
-                "--tx-id-column", "id",
-                "--compare-columns", "amount");
+        int rc =
+                cmd.execute(
+                        "--ctp", fakeCtp.toString(),
+                        "--source", "jdbc:h2:mem:test",
+                        "--source-type", "jdbc",
+                        "--tx-id-column", "id",
+                        "--compare-columns", "amount");
         assertEquals(3, rc, "jdbc without --table → exit 3");
         assertTrue(err.toString().contains("--table is required"));
     }
@@ -79,12 +81,13 @@ class ReconcileCommandTest {
         StringWriter err = new StringWriter();
         CommandLine cmd = new CommandLine(new ReconcileCommand());
         cmd.setErr(new PrintWriter(err));
-        int rc = cmd.execute(
-                "--ctp", fakeCtp.toString(),
-                "--source", "/dev/null",
-                "--source-type", "mongodb",
-                "--tx-id-column", "id",
-                "--compare-columns", "amount");
+        int rc =
+                cmd.execute(
+                        "--ctp", fakeCtp.toString(),
+                        "--source", "/dev/null",
+                        "--source-type", "mongodb",
+                        "--tx-id-column", "id",
+                        "--compare-columns", "amount");
         assertEquals(3, rc);
         assertTrue(err.toString().contains("unknown --source-type"));
     }
@@ -96,13 +99,14 @@ class ReconcileCommandTest {
         StringWriter err = new StringWriter();
         CommandLine cmd = new CommandLine(new ReconcileCommand());
         cmd.setErr(new PrintWriter(err));
-        int rc = cmd.execute(
-                "--ctp", fakeCtp.toString(),
-                "--source", "/dev/null",
-                "--source-type", "csv",
-                "--tx-id-column", "id",
-                "--compare-columns", "amount",
-                "--format", "xml");
+        int rc =
+                cmd.execute(
+                        "--ctp", fakeCtp.toString(),
+                        "--source", "/dev/null",
+                        "--source-type", "csv",
+                        "--tx-id-column", "id",
+                        "--compare-columns", "amount",
+                        "--format", "xml");
         assertEquals(3, rc);
         assertTrue(err.toString().contains("unknown --format"));
     }

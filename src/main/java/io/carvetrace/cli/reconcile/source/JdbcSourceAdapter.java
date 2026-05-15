@@ -11,7 +11,6 @@ import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -27,9 +26,9 @@ import javax.sql.DataSource;
  * JDBC-backed {@link SourceAdapter}. Generates {@code SELECT <tx-id-column>, <compare-columns...>,
  * [<time-column>] FROM <table>} and streams the result set.
  *
- * <p>Type coercion : SQL types are mapped to Java {@link String}/{@link Number}/{@link Boolean}
- * as returned by {@link ResultSet#getObject(int)} — the comparison engine handles equivalence
- * (e.g., {@code BigDecimal} vs {@code String}).
+ * <p>Type coercion : SQL types are mapped to Java {@link String}/{@link Number}/{@link Boolean} as
+ * returned by {@link ResultSet#getObject(int)} — the comparison engine handles equivalence (e.g.,
+ * {@code BigDecimal} vs {@code String}).
  */
 public final class JdbcSourceAdapter implements SourceAdapter {
 
@@ -42,9 +41,13 @@ public final class JdbcSourceAdapter implements SourceAdapter {
     private final Set<String> availableColumns;
     private Connection currentConnection;
 
-    public JdbcSourceAdapter(DataSource dataSource, String table, String txIdColumn,
-                             List<String> compareColumns, List<String> piiColumns,
-                             String timeColumn) {
+    public JdbcSourceAdapter(
+            DataSource dataSource,
+            String table,
+            String txIdColumn,
+            List<String> compareColumns,
+            List<String> piiColumns,
+            String timeColumn) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
         this.table = Objects.requireNonNull(table, "table");
         this.txIdColumn = Objects.requireNonNull(txIdColumn, "txIdColumn");
@@ -64,8 +67,10 @@ public final class JdbcSourceAdapter implements SourceAdapter {
         try {
             Connection conn = dataSource.getConnection();
             this.currentConnection = conn;
-            boolean includeTime = timeColumn != null && !timeColumn.isBlank()
-                    && columnExists(conn, table, timeColumn);
+            boolean includeTime =
+                    timeColumn != null
+                            && !timeColumn.isBlank()
+                            && columnExists(conn, table, timeColumn);
             StringBuilder sb = new StringBuilder("SELECT ");
             sb.append(safe(txIdColumn));
             for (String c : compareColumns) sb.append(", ").append(safe(c));
@@ -89,7 +94,8 @@ public final class JdbcSourceAdapter implements SourceAdapter {
             throws SQLException {
         java.sql.DatabaseMetaData md = conn.getMetaData();
         // Try exact-case + upper-case + lower-case to cover the major JDBC dialects
-        for (String t : new String[] {tableName, tableName.toUpperCase(), tableName.toLowerCase()}) {
+        for (String t :
+                new String[] {tableName, tableName.toUpperCase(), tableName.toLowerCase()}) {
             try (ResultSet rs = md.getColumns(null, null, t, null)) {
                 while (rs.next()) {
                     String name = rs.getString("COLUMN_NAME");
@@ -108,7 +114,10 @@ public final class JdbcSourceAdapter implements SourceAdapter {
     @Override
     public void close() {
         if (currentConnection != null) {
-            try { currentConnection.close(); } catch (SQLException ignored) {}
+            try {
+                currentConnection.close();
+            } catch (SQLException ignored) {
+            }
             currentConnection = null;
         }
     }
@@ -134,7 +143,9 @@ public final class JdbcSourceAdapter implements SourceAdapter {
         private boolean hasNext;
 
         RsIterator(ResultSet rs, PreparedStatement stmt, Connection conn) {
-            this.rs = rs; this.stmt = stmt; this.conn = conn;
+            this.rs = rs;
+            this.stmt = stmt;
+            this.conn = conn;
         }
 
         @Override
@@ -185,9 +196,18 @@ public final class JdbcSourceAdapter implements SourceAdapter {
         private void closeQuietly() {
             if (closed) return;
             closed = true;
-            try { rs.close(); } catch (SQLException ignored) {}
-            try { stmt.close(); } catch (SQLException ignored) {}
-            try { conn.close(); } catch (SQLException ignored) {}
+            try {
+                rs.close();
+            } catch (SQLException ignored) {
+            }
+            try {
+                stmt.close();
+            } catch (SQLException ignored) {
+            }
+            try {
+                conn.close();
+            } catch (SQLException ignored) {
+            }
         }
     }
 }

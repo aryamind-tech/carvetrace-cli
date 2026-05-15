@@ -18,8 +18,8 @@ import java.util.Optional;
  * <ul>
  *   <li>{@code ctpFile} — v0.1 back-compat path : reads a JSON-array .ctp file (as produced by
  *       tests + the v0.1 sample-batch-migration writer).
- *   <li>{@code carveData} — v0.1.1 production path : reads straight from the producer's
- *       RocksDB envelope log at {@code carveData/envelopes/}.
+ *   <li>{@code carveData} — v0.1.1 production path : reads straight from the producer's RocksDB
+ *       envelope log at {@code carveData/envelopes/}.
  * </ul>
  *
  * <p>Exactly one of {@code ctpFile} / {@code carveData} must be present.

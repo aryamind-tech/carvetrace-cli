@@ -10,15 +10,15 @@
  */
 package io.carvetrace.cli.migrate;
 
+import io.carvetrace.proto.migration.MigrationProgress;
+import io.carvetrace.proto.migration.MigrationRequest;
+import io.carvetrace.proto.migration.OndeMigrationServiceGrpc;
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.KeyValue;
 import io.etcd.jetcd.kv.GetResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
-import io.carvetrace.proto.migration.MigrationProgress;
-import io.carvetrace.proto.migration.MigrationRequest;
-import io.carvetrace.proto.migration.OndeMigrationServiceGrpc;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;

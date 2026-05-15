@@ -21,9 +21,6 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
 import java.security.spec.ECGenParameterSpec;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.security.spec.X509EncodedKeySpec;
-import java.security.KeyFactory;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
@@ -35,8 +32,8 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 /**
- * Phase 2.4 — proves the full flow : reconcile against RocksDB + H2 → adapt to CanonicalReport
- * → sign with operator key → render embedded attestation → recover via parser → verify.
+ * Phase 2.4 — proves the full flow : reconcile against RocksDB + H2 → adapt to CanonicalReport →
+ * sign with operator key → render embedded attestation → recover via parser → verify.
  */
 class ReconcileOutputReportTest {
 
@@ -73,8 +70,10 @@ class ReconcileOutputReportTest {
             ctx.writeEvent("{\"tx_id\":\"b\",\"amount\":2}".getBytes(), new byte[32], List.of());
         }
         // 2. Seed H2 with matching rows.
-        String h2Url = "jdbc:h2:mem:rep_" + UUID.randomUUID().toString().replace("-", "")
-                + ";DB_CLOSE_DELAY=-1";
+        String h2Url =
+                "jdbc:h2:mem:rep_"
+                        + UUID.randomUUID().toString().replace("-", "")
+                        + ";DB_CLOSE_DELAY=-1";
         try (Connection c = DriverManager.getConnection(h2Url, "sa", "");
                 Statement s = c.createStatement()) {
             s.execute("CREATE TABLE payments (tx_id VARCHAR(50) PRIMARY KEY, amount INT)");
@@ -91,19 +90,31 @@ class ReconcileOutputReportTest {
         // succession ; since both emit reports built with System.currentTimeMillis() at runtime,
         // the canonical_hash differs across invocations, so we don't assert byte-identity here.
         // Phase 4.3+ pins generated_at_hlc to the chain head, which will let us assert it.
-        int rc1 = run(
-                "--carve-data", carve.toString(),
-                "--read-only",
-                "--source", h2Url,
-                "--source-type", "jdbc",
-                "--source-user", "sa",
-                "--source-password", "",
-                "--table", "payments",
-                "--tx-id-column", "tx_id",
-                "--compare-columns", "amount",
-                "--output-report", out1.toString(),
-                "--report-format", "pdf",
-                "--signing-key", opKey.toString());
+        int rc1 =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--source",
+                        h2Url,
+                        "--source-type",
+                        "jdbc",
+                        "--source-user",
+                        "sa",
+                        "--source-password",
+                        "",
+                        "--table",
+                        "payments",
+                        "--tx-id-column",
+                        "tx_id",
+                        "--compare-columns",
+                        "amount",
+                        "--output-report",
+                        out1.toString(),
+                        "--report-format",
+                        "pdf",
+                        "--signing-key",
+                        opKey.toString());
         assertEquals(0, rc1);
         assertTrue(Files.exists(out1));
         assertTrue(Files.size(out1) > 1024);
@@ -118,8 +129,8 @@ class ReconcileOutputReportTest {
         java.security.PrivateKey priv = PemKeyLoader.loadPrivate(opKey);
         // Build the public key from the private's parameters (works for ECDSA).
         PublicKey pub = derivePublicKey(priv);
-        AttestationVerifier.Result res = AttestationVerifier.verify(
-                rendered.report(), rendered.attestation(), pub);
+        AttestationVerifier.Result res =
+                AttestationVerifier.verify(rendered.report(), rendered.attestation(), pub);
         assertTrue(res.ok(), () -> "attestation MUST verify ; got: " + res);
     }
 
@@ -133,8 +144,10 @@ class ReconcileOutputReportTest {
         try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, carve, pkp)) {
             ctx.writeEvent("{\"tx_id\":\"a\",\"amount\":1}".getBytes(), new byte[32], List.of());
         }
-        String h2Url = "jdbc:h2:mem:hh_" + UUID.randomUUID().toString().replace("-", "")
-                + ";DB_CLOSE_DELAY=-1";
+        String h2Url =
+                "jdbc:h2:mem:hh_"
+                        + UUID.randomUUID().toString().replace("-", "")
+                        + ";DB_CLOSE_DELAY=-1";
         try (Connection c = DriverManager.getConnection(h2Url, "sa", "");
                 Statement s = c.createStatement()) {
             s.execute("CREATE TABLE payments (tx_id VARCHAR(50) PRIMARY KEY, amount INT)");
@@ -142,19 +155,31 @@ class ReconcileOutputReportTest {
         }
         Path opKey = writePkcs8PemForNewKey(tmp);
         Path out = tmp.resolve("rep.html");
-        int rc = run(
-                "--carve-data", carve.toString(),
-                "--read-only",
-                "--source", h2Url,
-                "--source-type", "jdbc",
-                "--source-user", "sa",
-                "--source-password", "",
-                "--table", "payments",
-                "--tx-id-column", "tx_id",
-                "--compare-columns", "amount",
-                "--output-report", out.toString(),
-                "--report-format", "html",
-                "--signing-key", opKey.toString());
+        int rc =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--source",
+                        h2Url,
+                        "--source-type",
+                        "jdbc",
+                        "--source-user",
+                        "sa",
+                        "--source-password",
+                        "",
+                        "--table",
+                        "payments",
+                        "--tx-id-column",
+                        "tx_id",
+                        "--compare-columns",
+                        "amount",
+                        "--output-report",
+                        out.toString(),
+                        "--report-format",
+                        "html",
+                        "--signing-key",
+                        opKey.toString());
         assertEquals(0, rc);
         String html = Files.readString(out);
         assertTrue(html.contains("<!DOCTYPE html>"));
@@ -166,13 +191,14 @@ class ReconcileOutputReportTest {
         Path carve = tmp.resolve("carve");
         Files.createDirectories(carve);
         Path out = tmp.resolve("rep.pdf");
-        int rc = run(
-                "--carve-data", carve.toString(),
-                "--source", "x",
-                "--source-type", "csv",
-                "--tx-id-column", "tx_id",
-                "--compare-columns", "amount",
-                "--output-report", out.toString());
+        int rc =
+                run(
+                        "--carve-data", carve.toString(),
+                        "--source", "x",
+                        "--source-type", "csv",
+                        "--tx-id-column", "tx_id",
+                        "--compare-columns", "amount",
+                        "--output-report", out.toString());
         assertEquals(3, rc, "--output-report without --signing-key MUST exit 3");
     }
 

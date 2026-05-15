@@ -8,5 +8,8 @@ import io.carvetrace.cli.spi.CarveSubcommand;
 
 /** ServiceLoader entry for {@code carvetrace prove-event}. */
 public final class SpotlightSubcommand implements CarveSubcommand {
-    @Override public Object command() { return new SpotlightCommand(); }
+    @Override
+    public Object command() {
+        return new SpotlightCommand();
+    }
 }

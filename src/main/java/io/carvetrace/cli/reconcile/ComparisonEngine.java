@@ -33,8 +33,8 @@ import java.util.Set;
  *   <li>Iterate the .ctp records:
  *       <ul>
  *         <li>If no matching source record → record into {@code extra_in_ctp}
- *         <li>Else compare each {@code compareColumn} field-by-field (using {@link
- *             ValueComparator} for type-aware equivalence)
+ *         <li>Else compare each {@code compareColumn} field-by-field (using {@link ValueComparator}
+ *             for type-aware equivalence)
  *         <li>For PII columns: re-pseudonymize the source value and compare against the .ctp
  *             pseudonym
  *         <li>For time column: check {@code |hlc - source_timestamp| <= timeTolerance}
@@ -70,8 +70,8 @@ public final class ComparisonEngine {
 
     /**
      * Iterator-based reconcile : compare {@link CtpRecord}s from any source (v0.1 JSON .ctp via
-     * {@link CtpReader}, or v0.1.1 RocksDB envelope log via
-     * {@code RocksDbCarveDataReader}) against an external source-of-truth.
+     * {@link CtpReader}, or v0.1.1 RocksDB envelope log via {@code RocksDbCarveDataReader}) against
+     * an external source-of-truth.
      */
     public ReconcileReport reconcile(Iterator<CtpRecord> iter, SourceAdapter source) {
         // 1. Index source records by txId
@@ -89,8 +89,8 @@ public final class ComparisonEngine {
             ctpCount++;
             SourceRecord src = sourceIndex.get(ctp.txId());
             if (src == null) {
-                extras.add(new ReconcileReport.ExtraInCtpEntry(
-                        ctp.txId(), ctp.payload(), ctp.hlc()));
+                extras.add(
+                        new ReconcileReport.ExtraInCtpEntry(ctp.txId(), ctp.payload(), ctp.hlc()));
                 continue;
             }
             sourceVisited.add(ctp.txId());
@@ -101,12 +101,13 @@ public final class ComparisonEngine {
                 Object ctpVal = ctp.payload().get(key);
                 Object srcVal = src.values().get(key);
                 if (!ValueComparator.equivalent(ctpVal, srcVal)) {
-                    tampering.add(new ReconcileReport.TamperingEntry(
-                            ctp.txId(),
-                            col,
-                            String.valueOf(ctpVal),
-                            String.valueOf(srcVal),
-                            false));
+                    tampering.add(
+                            new ReconcileReport.TamperingEntry(
+                                    ctp.txId(),
+                                    col,
+                                    String.valueOf(ctpVal),
+                                    String.valueOf(srcVal),
+                                    false));
                 }
             }
 
@@ -119,32 +120,34 @@ public final class ComparisonEngine {
                     Object srcVal = src.values().get(key);
                     if (srcVal == null) {
                         if (ctpVal != null) {
-                            tampering.add(new ReconcileReport.TamperingEntry(
-                                    ctp.txId(), col,
-                                    String.valueOf(ctpVal), "<null>", true));
+                            tampering.add(
+                                    new ReconcileReport.TamperingEntry(
+                                            ctp.txId(),
+                                            col,
+                                            String.valueOf(ctpVal),
+                                            "<null>",
+                                            true));
                         }
                         continue;
                     }
                     String pseudonym = p.pseudonymize(col, String.valueOf(srcVal));
                     if (!Objects.equals(String.valueOf(ctpVal), pseudonym)) {
                         // Report the PSEUDONYMS not the raw values
-                        tampering.add(new ReconcileReport.TamperingEntry(
-                                ctp.txId(),
-                                col,
-                                String.valueOf(ctpVal),
-                                pseudonym,
-                                true));
+                        tampering.add(
+                                new ReconcileReport.TamperingEntry(
+                                        ctp.txId(), col, String.valueOf(ctpVal), pseudonym, true));
                     }
                 }
             }
 
             // Time anomaly: HLC vs source timestamp
             if (src.timestamp().isPresent()) {
-                long delta = Math.abs(
-                        ctp.hlc().toEpochMilli() - src.timestamp().get().toEpochMilli());
+                long delta =
+                        Math.abs(ctp.hlc().toEpochMilli() - src.timestamp().get().toEpochMilli());
                 if (delta > options.timeTolerance().toMillis()) {
-                    timeAnomalies.add(new ReconcileReport.TimeAnomalyEntry(
-                            ctp.txId(), ctp.hlc(), src.timestamp().get(), delta));
+                    timeAnomalies.add(
+                            new ReconcileReport.TimeAnomalyEntry(
+                                    ctp.txId(), ctp.hlc(), src.timestamp().get(), delta));
                 }
             }
         }
@@ -169,15 +172,16 @@ public final class ComparisonEngine {
         else if (piiWarningEmitted) piiVerification = "skipped_no_keystore";
         else piiVerification = "completed";
 
-        ReconcileReport.Summary summary = new ReconcileReport.Summary(
-                ctpCount,
-                sourceIndex.size(),
-                matched,
-                missingCount,
-                extraCount,
-                tamperCount,
-                timeCount,
-                piiVerification);
+        ReconcileReport.Summary summary =
+                new ReconcileReport.Summary(
+                        ctpCount,
+                        sourceIndex.size(),
+                        matched,
+                        missingCount,
+                        extraCount,
+                        tamperCount,
+                        timeCount,
+                        piiVerification);
 
         ReconcileResult result;
         if (tamperCount > 0) result = new ReconcileResult.Tampered(tamperCount);
@@ -189,18 +193,17 @@ public final class ComparisonEngine {
 
         // ctpFile field of the report holds whichever carve-side source is in use (v0.1
         // .ctp file path OR v0.1.1 carve-data dir path).
-        String carveSource = options.ctpFile()
-                .map(java.nio.file.Path::toString)
-                .or(() -> options.carveData().map(java.nio.file.Path::toString))
-                .orElse("<unspecified>");
+        String carveSource =
+                options.ctpFile()
+                        .map(java.nio.file.Path::toString)
+                        .or(() -> options.carveData().map(java.nio.file.Path::toString))
+                        .orElse("<unspecified>");
         return new ReconcileReport(
                 "0.1.0",
                 Instant.now(),
                 carveSource,
                 new ReconcileReport.SourceDescriptor(
-                        options.sourceType(),
-                        options.source(),
-                        options.table().orElse("")),
+                        options.sourceType(), options.source(), options.table().orElse("")),
                 summary,
                 missing,
                 extras,
@@ -231,7 +234,11 @@ public final class ComparisonEngine {
             if (o instanceof BigDecimal bd) return bd;
             if (o instanceof Number n) return new BigDecimal(n.toString());
             if (o instanceof String s) {
-                try { return new BigDecimal(s); } catch (NumberFormatException e) { return null; }
+                try {
+                    return new BigDecimal(s);
+                } catch (NumberFormatException e) {
+                    return null;
+                }
             }
             return null;
         }

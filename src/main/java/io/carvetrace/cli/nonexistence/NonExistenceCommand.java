@@ -10,7 +10,7 @@
  */
 package io.carvetrace.cli.nonexistence;
 
-import io.carvetrace.protocol.codec.OndeEventCodec;
+import io.carvetrace.protocol.codec.CarveEventCodec;
 import io.carvetrace.protocol.event.CarveEvent;
 import io.carvetrace.verify.nonexistence.NonExistencePredicate;
 import io.carvetrace.verify.nonexistence.NonExistenceProof;
@@ -41,7 +41,7 @@ import picocli.CommandLine.Spec;
  * </ul>
  *
  * <p>The {@code --events} parameter is a directory of binary files, each containing one {@link
- * CarveEvent} record encoded by {@link OndeEventCodec#encode}. Files are read in filename-sorted
+ * CarveEvent} record encoded by {@link CarveEventCodec#encode}. Files are read in filename-sorted
  * order. v0.1.0 deliberately keeps the input format file-per-event rather than a packed binary
  * stream so operators can drop pre-extracted event records into the directory without an additional
  * bundling step; future versions may accept a live store URL.
@@ -107,7 +107,7 @@ public final class NonExistenceCommand implements Runnable {
                 description =
                         "Directory of CarveEvent records (one file per event, filename-sorted)."
                                 + " Each file contains the bytes produced by"
-                                + " io.carvetrace.protocol.codec.OndeEventCodec.encode(CarveEvent).")
+                                + " io.carvetrace.protocol.codec.CarveEventCodec.encode(CarveEvent).")
         Path eventsDir;
 
         @Option(
@@ -180,7 +180,7 @@ public final class NonExistenceCommand implements Runnable {
                 for (Path p : sorted) {
                     byte[] bytes = Files.readAllBytes(p);
                     try {
-                        events.add(OndeEventCodec.decodeAuto(bytes));
+                        events.add(CarveEventCodec.decodeAuto(bytes));
                     } catch (RuntimeException e) {
                         err.println(
                                 "error: could not decode event file "

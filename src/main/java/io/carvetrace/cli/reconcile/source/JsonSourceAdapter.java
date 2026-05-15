@@ -68,13 +68,21 @@ public final class JsonSourceAdapter implements SourceAdapter {
     }
 
     @Override
-    public void close() { /* in-memory ; no resources */ }
+    public void close() {
+        /* in-memory ; no resources */
+    }
 
     private final class NodeIterator implements Iterator<SourceRecord> {
         private final Iterator<JsonNode> it;
-        NodeIterator(Iterator<JsonNode> it) { this.it = it; }
 
-        @Override public boolean hasNext() { return it.hasNext(); }
+        NodeIterator(Iterator<JsonNode> it) {
+            this.it = it;
+        }
+
+        @Override
+        public boolean hasNext() {
+            return it.hasNext();
+        }
 
         @Override
         public SourceRecord next() {
@@ -91,17 +99,21 @@ public final class JsonSourceAdapter implements SourceAdapter {
             }
             Map<String, Object> values = new LinkedHashMap<>();
             Optional<Instant> ts = Optional.empty();
-            obj.fields().forEachRemaining(entry -> {
-                String name = entry.getKey();
-                if (name.equals(txIdField)) return;
-                JsonNode v = entry.getValue();
-                values.put(name.toLowerCase(), coerce(v));
-            });
+            obj.fields()
+                    .forEachRemaining(
+                            entry -> {
+                                String name = entry.getKey();
+                                if (name.equals(txIdField)) return;
+                                JsonNode v = entry.getValue();
+                                values.put(name.toLowerCase(), coerce(v));
+                            });
             if (timeField != null) {
                 JsonNode tNode = obj.get(timeField);
                 if (tNode != null && tNode.isTextual()) {
-                    try { ts = Optional.of(Instant.parse(tNode.asText())); }
-                    catch (DateTimeParseException ignored) {}
+                    try {
+                        ts = Optional.of(Instant.parse(tNode.asText()));
+                    } catch (DateTimeParseException ignored) {
+                    }
                 }
             }
             return new SourceRecord(txId, values, ts);

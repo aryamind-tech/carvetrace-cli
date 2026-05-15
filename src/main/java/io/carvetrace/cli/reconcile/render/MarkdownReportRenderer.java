@@ -11,20 +11,25 @@ import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Renders a {@link ReconcileReport} as a human-readable Markdown report. Format documented in
- * the RECONCILE.SHIP spec.
+ * Renders a {@link ReconcileReport} as a human-readable Markdown report. Format documented in the
+ * RECONCILE.SHIP spec.
  */
 public final class MarkdownReportRenderer implements ReportRenderer {
 
     @Override
     public void render(ReconcileReport report, OutputStream out) throws IOException {
-        PrintWriter w = new PrintWriter(new java.io.OutputStreamWriter(out, StandardCharsets.UTF_8));
+        PrintWriter w =
+                new PrintWriter(new java.io.OutputStreamWriter(out, StandardCharsets.UTF_8));
         w.println("# CarveTrace Reconciliation Report");
         w.println();
         w.println("**Generated:** " + report.generatedAt());
         w.println("**CTP File:** " + report.ctpFile());
-        w.println("**Source:** " + report.source().connection()
-                + (report.source().table().isEmpty() ? "" : " (table: " + report.source().table() + ")"));
+        w.println(
+                "**Source:** "
+                        + report.source().connection()
+                        + (report.source().table().isEmpty()
+                                ? ""
+                                : " (table: " + report.source().table() + ")"));
         w.println();
         w.println("## Summary");
         w.println();
@@ -45,7 +50,8 @@ public final class MarkdownReportRenderer implements ReportRenderer {
         if (report.exitCode() == 0) {
             w.println("**RECONCILIATION PASSED** — no issues detected.");
         } else if (report.exitCode() == 1) {
-            w.println("**RECONCILIATION PASSED WITH GAPS** — no tampering, but gaps require investigation.");
+            w.println(
+                    "**RECONCILIATION PASSED WITH GAPS** — no tampering, but gaps require investigation.");
         } else if (report.exitCode() == 2) {
             w.println("**TAMPERING DETECTED** — investigate immediately.");
         } else {
@@ -76,9 +82,18 @@ public final class MarkdownReportRenderer implements ReportRenderer {
             w.println("| Tx ID | Column | CTP Value | Source Value | PII |");
             w.println("|-------|--------|-----------|--------------|-----|");
             for (var t : report.tamperingDetected()) {
-                w.println("| " + t.txId() + " | " + t.column() + " | "
-                        + t.ctpValue() + " | " + t.sourceValue() + " | "
-                        + (t.piiField() ? "yes" : "no") + " |");
+                w.println(
+                        "| "
+                                + t.txId()
+                                + " | "
+                                + t.column()
+                                + " | "
+                                + t.ctpValue()
+                                + " | "
+                                + t.sourceValue()
+                                + " | "
+                                + (t.piiField() ? "yes" : "no")
+                                + " |");
             }
             w.println();
         }
@@ -86,9 +101,16 @@ public final class MarkdownReportRenderer implements ReportRenderer {
             w.println("## Time Anomalies");
             w.println();
             for (var a : report.timeAnomalies()) {
-                w.println("- **" + a.txId() + "** : HLC " + a.ctpHlc()
-                        + " vs source " + a.sourceTimestamp()
-                        + " (delta: " + a.deltaMillis() + "ms)");
+                w.println(
+                        "- **"
+                                + a.txId()
+                                + "** : HLC "
+                                + a.ctpHlc()
+                                + " vs source "
+                                + a.sourceTimestamp()
+                                + " (delta: "
+                                + a.deltaMillis()
+                                + "ms)");
             }
             w.println();
         }

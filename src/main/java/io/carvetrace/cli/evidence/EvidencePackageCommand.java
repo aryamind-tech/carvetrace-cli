@@ -10,9 +10,9 @@
  */
 package io.carvetrace.cli.evidence;
 
-import io.carvetrace.verify.OwpFile;
-import io.carvetrace.verify.OwpFileReader;
-import io.carvetrace.verify.OwpVerifier;
+import io.carvetrace.verify.CtpFile;
+import io.carvetrace.verify.CtpFileReader;
+import io.carvetrace.verify.CtpVerifier;
 import io.carvetrace.verify.VerificationReport;
 import io.carvetrace.verify.evidence.EvidenceSummary;
 import io.carvetrace.verify.evidence.EvidenceSummaryPdfRenderer;
@@ -178,8 +178,8 @@ public final class EvidencePackageCommand implements Callable<Integer> {
 
             for (Path proof : proofs) {
                 byte[] bytes = Files.readAllBytes(proof);
-                OwpFile parsed = OwpFileReader.read(proof);
-                VerificationReport report = OwpVerifier.verify(parsed);
+                CtpFile parsed = CtpFileReader.read(proof);
+                VerificationReport report = CtpVerifier.verify(parsed);
                 EvidenceSummary.RenderContext ctx =
                         new EvidenceSummary.RenderContext(
                                 proof.getFileName().toString(),
@@ -364,9 +364,9 @@ public final class EvidencePackageCommand implements Callable<Integer> {
     }
 
     /**
-     * Sign the payload with a PKCS#11-backed key via {@link io.carvetrace.sdk.pkcs11.Pkcs11EventSigner}.
-     * Returns {@code null} if PIN env var is absent (the caller maps that to exit code 1; the error
-     * message is already on {@code err}).
+     * Sign the payload with a PKCS#11-backed key via {@link
+     * io.carvetrace.sdk.pkcs11.Pkcs11EventSigner}. Returns {@code null} if PIN env var is absent
+     * (the caller maps that to exit code 1; the error message is already on {@code err}).
      */
     private static byte[] signWithPkcs11(
             byte[] payload, Path library, int slot, String alias, String pinEnv, PrintWriter err) {
@@ -399,7 +399,7 @@ public final class EvidencePackageCommand implements Callable<Integer> {
     private record ParsedProof(
             Path path,
             byte[] bytes,
-            OwpFile parsed,
+            CtpFile parsed,
             VerificationReport report,
             EvidenceSummary summary) {}
 

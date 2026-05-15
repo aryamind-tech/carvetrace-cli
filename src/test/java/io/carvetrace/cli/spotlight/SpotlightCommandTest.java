@@ -49,13 +49,19 @@ class SpotlightCommandTest {
             ctx.writeEvent("{\"tx_id\":\"c\",\"amount\":300}".getBytes(), new byte[32], List.of());
         }
         Path out = tmp.resolve("proof-b.pdf");
-        int rc = run(
-                "--carve-data", carve.toString(),
-                "--read-only",
-                "--tx-id", "b",
-                "--tx-id-field", "tx_id",
-                "--output", out.toString(),
-                "--format", "pdf");
+        int rc =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--tx-id",
+                        "b",
+                        "--tx-id-field",
+                        "tx_id",
+                        "--output",
+                        out.toString(),
+                        "--format",
+                        "pdf");
         assertEquals(0, rc);
         assertTrue(Files.exists(out));
         assertTrue(Files.size(out) > 1024);
@@ -76,13 +82,19 @@ class SpotlightCommandTest {
             ctx.writeEvent("{\"tx_id\":\"only\",\"amount\":1}".getBytes(), new byte[32], List.of());
         }
         Path out = tmp.resolve("proof.json");
-        int rc = run(
-                "--carve-data", carve.toString(),
-                "--read-only",
-                "--tx-id", "only",
-                "--tx-id-field", "tx_id",
-                "--output", out.toString(),
-                "--format", "json");
+        int rc =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--tx-id",
+                        "only",
+                        "--tx-id-field",
+                        "tx_id",
+                        "--output",
+                        out.toString(),
+                        "--format",
+                        "json");
         assertEquals(0, rc);
         SpotlightProof proof = SpotlightRenderers.parse(Files.readAllBytes(out));
         assertEquals("only", proof.getTxId());
@@ -98,13 +110,19 @@ class SpotlightCommandTest {
             ctx.writeEvent("{\"tx_id\":\"h\"}".getBytes(), new byte[32], List.of());
         }
         Path out = tmp.resolve("proof.html");
-        int rc = run(
-                "--carve-data", carve.toString(),
-                "--read-only",
-                "--tx-id", "h",
-                "--tx-id-field", "tx_id",
-                "--output", out.toString(),
-                "--format", "html");
+        int rc =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--tx-id",
+                        "h",
+                        "--tx-id-field",
+                        "tx_id",
+                        "--output",
+                        out.toString(),
+                        "--format",
+                        "html");
         assertEquals(0, rc);
         String html = Files.readString(out);
         assertTrue(html.contains("CarveTrace Spotlight Proof"));
@@ -120,23 +138,33 @@ class SpotlightCommandTest {
             ctx.writeEvent("{\"tx_id\":\"present\"}".getBytes(), new byte[32], List.of());
         }
         Path out = tmp.resolve("nope.pdf");
-        int rc = run(
-                "--carve-data", carve.toString(),
-                "--read-only",
-                "--tx-id", "absent",
-                "--tx-id-field", "tx_id",
-                "--output", out.toString());
+        int rc =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--tx-id",
+                        "absent",
+                        "--tx-id-field",
+                        "tx_id",
+                        "--output",
+                        out.toString());
         assertEquals(3, rc);
     }
 
     @Test
     void prove_event_missing_carve_data_exits_3(@TempDir Path tmp) {
         Path out = tmp.resolve("nope.pdf");
-        int rc = run(
-                "--carve-data", tmp.resolve("does-not-exist").toString(),
-                "--tx-id", "x",
-                "--tx-id-field", "tx_id",
-                "--output", out.toString());
+        int rc =
+                run(
+                        "--carve-data",
+                        tmp.resolve("does-not-exist").toString(),
+                        "--tx-id",
+                        "x",
+                        "--tx-id-field",
+                        "tx_id",
+                        "--output",
+                        out.toString());
         assertEquals(3, rc);
     }
 }

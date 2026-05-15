@@ -19,7 +19,8 @@ class CsvSourceAdapterTest {
     @Test
     void headers_parsed_and_rows_iterate(@TempDir Path tmp) throws IOException {
         Path csv = tmp.resolve("data.csv");
-        Files.writeString(csv,
+        Files.writeString(
+                csv,
                 "id,amount,merchant_id\n"
                         + "tx-1,100.00,m-A\n"
                         + "tx-2,200.50,m-B\n"
@@ -36,7 +37,8 @@ class CsvSourceAdapterTest {
     @Test
     void quoted_fields_with_commas_handled(@TempDir Path tmp) throws IOException {
         Path csv = tmp.resolve("quoted.csv");
-        Files.writeString(csv,
+        Files.writeString(
+                csv,
                 "id,description,amount\n"
                         + "tx-1,\"hello, world\",100\n"
                         + "tx-2,\"quote\"\"inside\",200\n");
@@ -51,9 +53,7 @@ class CsvSourceAdapterTest {
     @Test
     void time_column_parsed_as_instant(@TempDir Path tmp) throws IOException {
         Path csv = tmp.resolve("timed.csv");
-        Files.writeString(csv,
-                "id,created_at\n"
-                        + "tx-1,2026-05-13T10:00:00Z\n");
+        Files.writeString(csv, "id,created_at\n" + "tx-1,2026-05-13T10:00:00Z\n");
         CsvSourceAdapter src = new CsvSourceAdapter(csv, "id", "created_at");
         SourceRecord r = src.records().next();
         assertTrue(r.timestamp().isPresent());
@@ -73,11 +73,7 @@ class CsvSourceAdapterTest {
     @Test
     void empty_lines_skipped(@TempDir Path tmp) throws IOException {
         Path csv = tmp.resolve("data.csv");
-        Files.writeString(csv,
-                "id,amount\n"
-                        + "tx-1,100\n"
-                        + "\n"
-                        + "tx-2,200\n");
+        Files.writeString(csv, "id,amount\n" + "tx-1,100\n" + "\n" + "tx-2,200\n");
         CsvSourceAdapter src = new CsvSourceAdapter(csv, "id", null);
         List<SourceRecord> all = new ArrayList<>();
         src.records().forEachRemaining(all::add);

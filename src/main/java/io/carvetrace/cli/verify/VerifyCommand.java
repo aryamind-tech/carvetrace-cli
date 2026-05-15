@@ -52,8 +52,11 @@ public final class VerifyCommand implements Callable<Integer> {
     @Parameters(index = "0", description = "Path to the artefact (PDF / HTML / MD / JSON).")
     Path file;
 
-    @Option(names = "--public-key", description = "Path to the producer's PEM public key. Required"
-            + " for report verification (used to verify the embedded Attestation signature).")
+    @Option(
+            names = "--public-key",
+            description =
+                    "Path to the producer's PEM public key. Required"
+                            + " for report verification (used to verify the embedded Attestation signature).")
     Path publicKey;
 
     @Option(names = "--verbose", description = "Verbose output")
@@ -102,8 +105,9 @@ public final class VerifyCommand implements Callable<Integer> {
         out.println("  Period (HLC)        : " + r.getPeriodFromHlc() + " → " + r.getPeriodToHlc());
         out.println("  Events              : " + r.getEventsCount());
         out.println("  Anomalies           : " + r.getAnomaliesCount());
-        out.println("  Producer fingerprint: "
-                + HexFormat.of().formatHex(r.getProducerKeyFingerprint().toByteArray()));
+        out.println(
+                "  Producer fingerprint: "
+                        + HexFormat.of().formatHex(r.getProducerKeyFingerprint().toByteArray()));
 
         Path resolvedKeyPath = publicKey;
         if (resolvedKeyPath == null) {
@@ -132,7 +136,11 @@ public final class VerifyCommand implements Callable<Integer> {
 
         AttestationVerifier.Result attRes = AttestationVerifier.verify(r, att, pub);
         if (!attRes.ok()) {
-            out.println("✗ Attestation         : FAILED — " + attRes.reason() + " : " + attRes.detail());
+            out.println(
+                    "✗ Attestation         : FAILED — "
+                            + attRes.reason()
+                            + " : "
+                            + attRes.detail());
             return 2;
         }
         out.println("✓ Attestation         : VALID");
@@ -146,14 +154,30 @@ public final class VerifyCommand implements Callable<Integer> {
         int tsaOk = 0;
         for (int i = 0; i < tsaCount; i++) {
             TsaAnchor a = r.getTsaAnchors(i);
-            TsaAnchorVerifier.AnchorResult ar = TsaAnchorVerifier.verify(a, r.getChainRoot().toByteArray());
+            TsaAnchorVerifier.AnchorResult ar =
+                    TsaAnchorVerifier.verify(a, r.getChainRoot().toByteArray());
             if (ar.ok()) {
                 tsaOk++;
-                out.println("✓ TSA anchor " + (i + 1) + "/" + tsaCount + "    : VALID ("
-                        + a.getTsaProvider() + ", " + ar.tsaGenTime() + ")");
+                out.println(
+                        "✓ TSA anchor "
+                                + (i + 1)
+                                + "/"
+                                + tsaCount
+                                + "    : VALID ("
+                                + a.getTsaProvider()
+                                + ", "
+                                + ar.tsaGenTime()
+                                + ")");
             } else {
-                out.println("✗ TSA anchor " + (i + 1) + "/" + tsaCount + "    : FAILED — "
-                        + ar.reason() + " : " + ar.detail());
+                out.println(
+                        "✗ TSA anchor "
+                                + (i + 1)
+                                + "/"
+                                + tsaCount
+                                + "    : FAILED — "
+                                + ar.reason()
+                                + " : "
+                                + ar.detail());
             }
         }
         if (tsaOk < tsaCount) return 2;
@@ -165,11 +189,14 @@ public final class VerifyCommand implements Callable<Integer> {
         out.println("✓ File type           : SPOTLIGHT");
         out.println("  Schema              : " + spot.getSchemaVersion());
         out.println("  Tx ID               : " + spot.getTxId());
-        out.println("  Leaf index          : " + spot.getLeafIndex() + " of " + spot.getTotalLeaves());
-        out.println("  Chain root          : "
-                + HexFormat.of().formatHex(spot.getChainRoot().toByteArray()));
-        out.println("  Producer fingerprint: "
-                + HexFormat.of().formatHex(spot.getProducerKeyFingerprint().toByteArray()));
+        out.println(
+                "  Leaf index          : " + spot.getLeafIndex() + " of " + spot.getTotalLeaves());
+        out.println(
+                "  Chain root          : "
+                        + HexFormat.of().formatHex(spot.getChainRoot().toByteArray()));
+        out.println(
+                "  Producer fingerprint: "
+                        + HexFormat.of().formatHex(spot.getProducerKeyFingerprint().toByteArray()));
 
         SpotlightProofVerifier.Result res = SpotlightProofVerifier.verify(spot);
         if (!res.ok()) {

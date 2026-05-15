@@ -32,31 +32,63 @@ class ComparisonEngineTest {
     /** In-memory SourceAdapter that returns a fixed list of SourceRecords. */
     static final class FixedSource implements SourceAdapter {
         private final List<SourceRecord> records;
-        FixedSource(List<SourceRecord> records) { this.records = records; }
-        @Override public Iterator<SourceRecord> records() { return records.iterator(); }
-        @Override public Set<String> availableColumns() { return Set.of(); }
-        @Override public void close() {}
+
+        FixedSource(List<SourceRecord> records) {
+            this.records = records;
+        }
+
+        @Override
+        public Iterator<SourceRecord> records() {
+            return records.iterator();
+        }
+
+        @Override
+        public Set<String> availableColumns() {
+            return Set.of();
+        }
+
+        @Override
+        public void close() {}
     }
 
-    private ReconcileOptions opts(Path ctp, List<String> compareCols, List<String> piiCols,
-                                  Duration tol) {
+    private ReconcileOptions opts(
+            Path ctp, List<String> compareCols, List<String> piiCols, Duration tol) {
         return new ReconcileOptions(
-                Optional.of(ctp), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), false,
-                "in-memory", "json",
-                Optional.empty(), Optional.empty(), Optional.empty(),
-                "tx_id", compareCols, piiCols,
-                Optional.empty(), Optional.empty(),
-                tol, "created_at", Optional.empty(), "json",
-                Optional.empty(), "pdf", Optional.empty(), Optional.empty(),
+                Optional.of(ctp),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                false,
+                "in-memory",
+                "json",
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                "tx_id",
+                compareCols,
+                piiCols,
+                Optional.empty(),
+                Optional.empty(),
+                tol,
+                "created_at",
+                Optional.empty(),
+                "json",
+                Optional.empty(),
+                "pdf",
+                Optional.empty(),
+                Optional.empty(),
                 false);
     }
 
     private Pseudonymizer p() {
         byte[] key = "0123456789abcdef0123456789abcdef".getBytes();
-        return new HmacPseudonymizer(new EnvPseudonymKeyStore("k", Map.of(
-                "CARVETRACE_PII_KEY_K", Base64.getEncoder().encodeToString(key))));
+        return new HmacPseudonymizer(
+                new EnvPseudonymKeyStore(
+                        "k",
+                        Map.of("CARVETRACE_PII_KEY_K", Base64.getEncoder().encodeToString(key))));
     }
 
     private Map<String, Object> kv(Object... kvs) {
@@ -73,15 +105,20 @@ class ComparisonEngineTest {
 
     @Test
     void perfect_match_returns_passed_exit_zero(@TempDir Path tmp) throws IOException {
-        Path ctp = writeCtp(tmp,
-                "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1715600000000},"
-                        + "{\"tx_id\":\"tx-2\",\"amount\":200,\"hlc\":1715600001000}]");
-        FixedSource src = new FixedSource(List.of(
-                new SourceRecord("tx-1", kv("amount", 100), Optional.empty()),
-                new SourceRecord("tx-2", kv("amount", 200), Optional.empty())));
-        ComparisonEngine eng = new ComparisonEngine(
-                opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(5)),
-                Optional.empty());
+        Path ctp =
+                writeCtp(
+                        tmp,
+                        "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1715600000000},"
+                                + "{\"tx_id\":\"tx-2\",\"amount\":200,\"hlc\":1715600001000}]");
+        FixedSource src =
+                new FixedSource(
+                        List.of(
+                                new SourceRecord("tx-1", kv("amount", 100), Optional.empty()),
+                                new SourceRecord("tx-2", kv("amount", 200), Optional.empty())));
+        ComparisonEngine eng =
+                new ComparisonEngine(
+                        opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(5)),
+                        Optional.empty());
         ReconcileReport report = eng.reconcile(new CtpReader(ctp, "tx_id"), src);
         assertEquals(0, report.exitCode());
         assertTrue(report.verdict().startsWith("RECONCILIATION_PASSED"));
@@ -91,14 +128,16 @@ class ComparisonEngineTest {
 
     @Test
     void missing_proof_returns_passed_with_gaps(@TempDir Path tmp) throws IOException {
-        Path ctp = writeCtp(tmp,
-                "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1715600000000}]");
-        FixedSource src = new FixedSource(List.of(
-                new SourceRecord("tx-1", kv("amount", 100), Optional.empty()),
-                new SourceRecord("tx-99", kv("amount", 999), Optional.empty())));
-        ComparisonEngine eng = new ComparisonEngine(
-                opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(5)),
-                Optional.empty());
+        Path ctp = writeCtp(tmp, "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1715600000000}]");
+        FixedSource src =
+                new FixedSource(
+                        List.of(
+                                new SourceRecord("tx-1", kv("amount", 100), Optional.empty()),
+                                new SourceRecord("tx-99", kv("amount", 999), Optional.empty())));
+        ComparisonEngine eng =
+                new ComparisonEngine(
+                        opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(5)),
+                        Optional.empty());
         ReconcileReport report = eng.reconcile(new CtpReader(ctp, "tx_id"), src);
         assertEquals(1, report.exitCode());
         assertEquals(1, report.missingProof().size());
@@ -107,14 +146,18 @@ class ComparisonEngineTest {
 
     @Test
     void extra_in_ctp_returns_passed_with_gaps(@TempDir Path tmp) throws IOException {
-        Path ctp = writeCtp(tmp,
-                "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1715600000000},"
-                        + "{\"tx_id\":\"tx-extra\",\"amount\":50,\"hlc\":1715600002000}]");
-        FixedSource src = new FixedSource(List.of(
-                new SourceRecord("tx-1", kv("amount", 100), Optional.empty())));
-        ComparisonEngine eng = new ComparisonEngine(
-                opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(5)),
-                Optional.empty());
+        Path ctp =
+                writeCtp(
+                        tmp,
+                        "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1715600000000},"
+                                + "{\"tx_id\":\"tx-extra\",\"amount\":50,\"hlc\":1715600002000}]");
+        FixedSource src =
+                new FixedSource(
+                        List.of(new SourceRecord("tx-1", kv("amount", 100), Optional.empty())));
+        ComparisonEngine eng =
+                new ComparisonEngine(
+                        opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(5)),
+                        Optional.empty());
         ReconcileReport report = eng.reconcile(new CtpReader(ctp, "tx_id"), src);
         assertEquals(1, report.exitCode());
         assertEquals(1, report.extraInCtp().size());
@@ -123,13 +166,14 @@ class ComparisonEngineTest {
 
     @Test
     void amount_discrepancy_returns_tampered_exit_two(@TempDir Path tmp) throws IOException {
-        Path ctp = writeCtp(tmp,
-                "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1715600000000}]");
-        FixedSource src = new FixedSource(List.of(
-                new SourceRecord("tx-1", kv("amount", 999), Optional.empty())));
-        ComparisonEngine eng = new ComparisonEngine(
-                opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(5)),
-                Optional.empty());
+        Path ctp = writeCtp(tmp, "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1715600000000}]");
+        FixedSource src =
+                new FixedSource(
+                        List.of(new SourceRecord("tx-1", kv("amount", 999), Optional.empty())));
+        ComparisonEngine eng =
+                new ComparisonEngine(
+                        opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(5)),
+                        Optional.empty());
         ReconcileReport report = eng.reconcile(new CtpReader(ctp, "tx_id"), src);
         assertEquals(2, report.exitCode());
         assertEquals(1, report.tamperingDetected().size());
@@ -142,13 +186,21 @@ class ComparisonEngineTest {
         Pseudonymizer pseudo = p();
         // ctp payload has pseudonym for cust-A, source has cust-B (different) → tampering
         String custAPseudonym = pseudo.pseudonymize("customer_id", "cust-A");
-        Path ctp = writeCtp(tmp,
-                "[{\"tx_id\":\"tx-1\",\"customer_id\":\"" + custAPseudonym + "\",\"hlc\":1}]");
-        FixedSource src = new FixedSource(List.of(
-                new SourceRecord("tx-1", kv("customer_id", "cust-B"), Optional.empty())));
-        ComparisonEngine eng = new ComparisonEngine(
-                opts(ctp, List.of(), List.of("customer_id"), Duration.ofSeconds(5)),
-                Optional.of(pseudo));
+        Path ctp =
+                writeCtp(
+                        tmp,
+                        "[{\"tx_id\":\"tx-1\",\"customer_id\":\""
+                                + custAPseudonym
+                                + "\",\"hlc\":1}]");
+        FixedSource src =
+                new FixedSource(
+                        List.of(
+                                new SourceRecord(
+                                        "tx-1", kv("customer_id", "cust-B"), Optional.empty())));
+        ComparisonEngine eng =
+                new ComparisonEngine(
+                        opts(ctp, List.of(), List.of("customer_id"), Duration.ofSeconds(5)),
+                        Optional.of(pseudo));
         ReconcileReport report = eng.reconcile(new CtpReader(ctp, "tx_id"), src);
         assertEquals(2, report.exitCode());
         assertEquals(1, report.tamperingDetected().size());
@@ -164,13 +216,18 @@ class ComparisonEngineTest {
     @Test
     void time_anomaly_reported_outside_tolerance(@TempDir Path tmp) throws IOException {
         // ctp HLC at t=1000ms, source at t=10000ms, tolerance=1s → anomaly (delta=9s)
-        Path ctp = writeCtp(tmp,
-                "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1000}]");
-        FixedSource src = new FixedSource(List.of(
-                new SourceRecord("tx-1", kv("amount", 100), Optional.of(Instant.ofEpochMilli(10000)))));
-        ComparisonEngine eng = new ComparisonEngine(
-                opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(1)),
-                Optional.empty());
+        Path ctp = writeCtp(tmp, "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1000}]");
+        FixedSource src =
+                new FixedSource(
+                        List.of(
+                                new SourceRecord(
+                                        "tx-1",
+                                        kv("amount", 100),
+                                        Optional.of(Instant.ofEpochMilli(10000)))));
+        ComparisonEngine eng =
+                new ComparisonEngine(
+                        opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(1)),
+                        Optional.empty());
         ReconcileReport report = eng.reconcile(new CtpReader(ctp, "tx_id"), src);
         assertEquals(1, report.exitCode(), "time anomaly is gap, not tampering");
         assertEquals(1, report.timeAnomalies().size());
@@ -179,13 +236,21 @@ class ComparisonEngineTest {
 
     @Test
     void keystore_missing_with_pii_columns_skips_pii(@TempDir Path tmp) throws IOException {
-        Path ctp = writeCtp(tmp,
-                "[{\"tx_id\":\"tx-1\",\"customer_id\":\"cust-A\",\"amount\":100,\"hlc\":1}]");
-        FixedSource src = new FixedSource(List.of(
-                new SourceRecord("tx-1", kv("customer_id", "cust-A", "amount", 100), Optional.empty())));
-        ComparisonEngine eng = new ComparisonEngine(
-                opts(ctp, List.of("amount"), List.of("customer_id"), Duration.ofSeconds(5)),
-                Optional.empty());  // no keystore
+        Path ctp =
+                writeCtp(
+                        tmp,
+                        "[{\"tx_id\":\"tx-1\",\"customer_id\":\"cust-A\",\"amount\":100,\"hlc\":1}]");
+        FixedSource src =
+                new FixedSource(
+                        List.of(
+                                new SourceRecord(
+                                        "tx-1",
+                                        kv("customer_id", "cust-A", "amount", 100),
+                                        Optional.empty())));
+        ComparisonEngine eng =
+                new ComparisonEngine(
+                        opts(ctp, List.of("amount"), List.of("customer_id"), Duration.ofSeconds(5)),
+                        Optional.empty()); // no keystore
         ReconcileReport report = eng.reconcile(new CtpReader(ctp, "tx_id"), src);
         // PII verification skipped → still passed, but summary notes skipped
         assertEquals("skipped_no_keystore", report.summary().piiVerification());
@@ -194,13 +259,14 @@ class ComparisonEngineTest {
     @Test
     void numeric_equivalence_handles_string_vs_bigdecimal(@TempDir Path tmp) throws IOException {
         // ctp has amount as JSON number 100 ; source has VARCHAR "100" → equivalent
-        Path ctp = writeCtp(tmp,
-                "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1}]");
-        FixedSource src = new FixedSource(List.of(
-                new SourceRecord("tx-1", kv("amount", "100"), Optional.empty())));
-        ComparisonEngine eng = new ComparisonEngine(
-                opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(5)),
-                Optional.empty());
+        Path ctp = writeCtp(tmp, "[{\"tx_id\":\"tx-1\",\"amount\":100,\"hlc\":1}]");
+        FixedSource src =
+                new FixedSource(
+                        List.of(new SourceRecord("tx-1", kv("amount", "100"), Optional.empty())));
+        ComparisonEngine eng =
+                new ComparisonEngine(
+                        opts(ctp, List.of("amount"), List.of(), Duration.ofSeconds(5)),
+                        Optional.empty());
         ReconcileReport report = eng.reconcile(new CtpReader(ctp, "tx_id"), src);
         assertEquals(0, report.exitCode(), "100 == \"100\" via numeric equivalence");
     }

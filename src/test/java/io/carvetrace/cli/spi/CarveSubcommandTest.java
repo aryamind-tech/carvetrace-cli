@@ -20,7 +20,8 @@ class CarveSubcommandTest {
         assertFalse(subs.isEmpty(), "at least one subcommand should be registered");
         // Every registered subcommand must return a non-null command object
         for (CarveSubcommand sub : subs) {
-            assertNotNull(sub.command(),
+            assertNotNull(
+                    sub.command(),
                     "subcommand " + sub.getClass().getName() + " returns null command");
         }
     }
@@ -28,8 +29,7 @@ class CarveSubcommandTest {
     @Test
     void retention_subcommand_present() {
         ServiceLoader<CarveSubcommand> loader = ServiceLoader.load(CarveSubcommand.class);
-        boolean found = loader.stream()
-                .anyMatch(p -> p.type().getName().contains("Retention"));
+        boolean found = loader.stream().anyMatch(p -> p.type().getName().contains("Retention"));
         assertTrue(found, "RetentionSubcommand should be registered");
     }
 }
