@@ -4,34 +4,52 @@
  */
 package io.carvetrace.cli.server.service;
 
+import io.carvetrace.cli.reconcile.ReconcileOptions;
+import io.carvetrace.cli.reconcile.ReconcileReport;
+import io.carvetrace.cli.reconcile.ReconcileRunner;
+import io.carvetrace.cli.server.config.CarveTraceProperties;
 import io.carvetrace.cli.server.dto.ReconcileJobDto;
 import io.carvetrace.cli.server.dto.ReconcileRequestDto;
 import io.carvetrace.cli.server.dto.ReconcileResultDto;
+import io.carvetrace.cli.server.dto.ReconcileResultDto.AnomalyDto;
 import io.carvetrace.cli.server.error.NotFoundException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * In-memory async reconcile job store. v0.2.2 uses a {@link ConcurrentHashMap}
- * keyed by UUID job-id with a single background thread per job.
+ * In-memory async reconcile job store. Each submission builds a {@link
+ * ReconcileOptions} from the {@link ReconcileRequestDto}, runs a real
+ * {@link ReconcileRunner#runReport()} on a single-threaded executor,
+ * then projects the resulting {@link ReconcileReport} into a
+ * {@link ReconcileResultDto}.
  *
- * <p>For v0.2.2 the actual reconcile execution is stubbed — running a full
- * {@link io.carvetrace.cli.reconcile.ReconcileRunner} from the REST layer
- * requires wiring options, output streams, and signing-key loading that the
- * existing CLI path bakes together. The job state machine + WebSocket
- * streaming architecture is in place; full integration lands in v0.2.3.
+ * <p>Single-tenant operator-on-device deployment ; jobs live in-process
+ * until restart. History is bounded at 50 entries so memory stays flat.
  */
 @Service
 public class ReconcileJobService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ReconcileJobService.class);
+
+    private final CarveTraceProperties props;
 
     private final ConcurrentMap<String, ReconcileJobDto> jobs = new ConcurrentHashMap<>();
     private final ScheduledExecutorService executor =
@@ -41,6 +59,10 @@ public class ReconcileJobService {
                 return t;
             });
 
+    public ReconcileJobService(CarveTraceProperties props) {
+        this.props = props;
+    }
+
     public ReconcileJobDto submit(ReconcileRequestDto request) {
         String id = UUID.randomUUID().toString();
         long now = System.currentTimeMillis();
@@ -48,7 +70,7 @@ public class ReconcileJobService {
                 id, "QUEUED", "Job queued for execution.",
                 now, null, null, 0, null);
         jobs.put(id, job);
-        executor.schedule(() -> runStubbed(id, request), 100, TimeUnit.MILLISECONDS);
+        executor.schedule(() -> runReal(id, request), 100, TimeUnit.MILLISECONDS);
         return job;
     }
 
@@ -64,41 +86,190 @@ public class ReconcileJobService {
         return out.size() > 50 ? out.subList(0, 50) : out;
     }
 
-    private void runStubbed(String jobId, ReconcileRequestDto request) {
-        update(jobId, j -> withStatus(j, "RUNNING", "Running reconcile…",
+    private void runReal(String jobId, ReconcileRequestDto request) {
+        update(jobId, j -> withStatus(j, "RUNNING", "Building reconcile options…",
                 System.currentTimeMillis(), null, 10, null));
+
+        ReconcileOptions options;
         try {
-            Thread.sleep(300); // simulate
-            update(jobId, j -> withStatus(j, "RUNNING", "Loading source…",
-                    j.startedAtEpochMs(), null, 40, null));
-            Thread.sleep(300);
-            ReconcileResultDto result = new ReconcileResultDto(
-                    "VERIFIED",
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    Collections.emptyList(),
-                    Map.of(
-                            "12.1.a", "PASS",
-                            "12.1.b", "PASS",
-                            "12.1.c", "PASS",
-                            "12.1.d", "PASS"));
+            options = buildOptions(request);
+        } catch (IllegalArgumentException e) {
+            update(jobId, j -> withStatus(j, "FAILED",
+                    "Invalid request: " + e.getMessage(),
+                    j.startedAtEpochMs(), System.currentTimeMillis(), 100, null));
+            return;
+        }
+
+        update(jobId, j -> withStatus(j, "RUNNING", "Opening source + carve-data…",
+                j.startedAtEpochMs(), null, 30, null));
+
+        StringWriter sink = new StringWriter();
+        ReconcileRunner runner = new ReconcileRunner(
+                options, new PrintWriter(sink), new PrintWriter(sink));
+
+        try {
+            ReconcileReport report = runner.runReport();
+            update(jobId, j -> withStatus(j, "RUNNING", "Projecting results…",
+                    j.startedAtEpochMs(), null, 90, null));
+            ReconcileResultDto result = toDto(report);
             update(jobId, j -> withStatus(j, "COMPLETED",
-                    "v0.2.2: reconcile execution via REST is stubbed; use carvetrace reconcile CLI for production runs.",
-                    j.startedAtEpochMs(),
-                    System.currentTimeMillis(),
-                    100,
-                    result));
-        } catch (Exception e) {
+                    "Reconcile completed : " + report.verdict(),
+                    j.startedAtEpochMs(), System.currentTimeMillis(), 100, result));
+        } catch (ReconcileRunner.ReconcileException e) {
+            LOG.warn("Reconcile job {} failed: {}", jobId, e.getMessage());
             update(jobId, j -> withStatus(j, "FAILED",
                     "Reconcile failed: " + e.getMessage(),
-                    j.startedAtEpochMs(),
-                    System.currentTimeMillis(),
-                    j.progressPercent(),
-                    null));
+                    j.startedAtEpochMs(), System.currentTimeMillis(), 100, null));
+        } catch (RuntimeException e) {
+            LOG.warn("Reconcile job {} threw unexpectedly: {}", jobId, e.getMessage(), e);
+            update(jobId, j -> withStatus(j, "FAILED",
+                    "Reconcile failed: " + e.getMessage(),
+                    j.startedAtEpochMs(), System.currentTimeMillis(), 100, null));
         }
+    }
+
+    private ReconcileOptions buildOptions(ReconcileRequestDto request) {
+        // The server only reads straight from the producer's RocksDB envelope log —
+        // .ctp file mode is a CLI-only convenience.
+        Path carveData = Path.of(props.getDataPath());
+
+        Optional<Instant> since = parseInstant(request.sinceIso(), "sinceIso");
+        Optional<Instant> until = parseInstant(request.untilIso(), "untilIso");
+
+        Duration timeTolerance = request.timeToleranceSeconds() == null
+                ? Duration.ofSeconds(60)
+                : Duration.ofSeconds(request.timeToleranceSeconds());
+
+        String txIdCol = request.txIdColumn() == null || request.txIdColumn().isBlank()
+                ? "tx_id"
+                : request.txIdColumn();
+
+        String timeCol = request.timeColumn() == null || request.timeColumn().isBlank()
+                ? "occurred_at"
+                : request.timeColumn();
+
+        List<String> compareCols = request.compareColumns() == null
+                ? List.of()
+                : request.compareColumns();
+        List<String> piiCols = request.piiColumns() == null
+                ? List.of()
+                : request.piiColumns();
+
+        String sourceUrl = request.sourceUrl();
+        if (sourceUrl == null || sourceUrl.isBlank()) {
+            throw new IllegalArgumentException("sourceUrl is required");
+        }
+
+        return new ReconcileOptions(
+                /* ctpFile */ Optional.empty(),
+                /* carveData */ Optional.of(carveData),
+                /* producerId */ Optional.ofNullable(props.getProducerId()),
+                /* shardId */ Optional.of(props.getShardId()),
+                /* publicKey */ Optional.ofNullable(props.getPublicKeyPath()).map(Path::of),
+                since,
+                until,
+                /* readOnly */ true,
+                sourceUrl,
+                request.sourceType().toLowerCase(),
+                Optional.ofNullable(request.table()),
+                Optional.ofNullable(request.sourceUser()),
+                Optional.ofNullable(request.sourcePassword()),
+                txIdCol,
+                compareCols,
+                piiCols,
+                /* piiKeyFile */ Optional.empty(),
+                /* piiKeyEnv */ Optional.empty(),
+                timeTolerance,
+                timeCol,
+                /* output */ Optional.empty(),
+                /* format */ "json",
+                /* outputReport */ Optional.empty(),
+                /* reportFormat */ "json",
+                /* signingKey */ Optional.empty(),
+                /* tsaAnchorsDir */ Optional.empty(),
+                /* verbose */ false);
+    }
+
+    private static Optional<Instant> parseInstant(String value, String field) {
+        if (value == null || value.isBlank()) return Optional.empty();
+        try {
+            return Optional.of(Instant.parse(value));
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(
+                    field + " must be ISO-8601 (e.g. 2026-05-15T00:00:00Z) : " + e.getMessage());
+        }
+    }
+
+    private static ReconcileResultDto toDto(ReconcileReport report) {
+        ReconcileReport.Summary s = report.summary();
+        long total = (long) s.missingProofCount()
+                + s.extraInCtpCount()
+                + s.tamperingCount()
+                + s.timeAnomaliesCount();
+
+        List<AnomalyDto> anomalies = new ArrayList<>();
+        for (ReconcileReport.MissingProofEntry m : report.missingProof()) {
+            Map<String, String> details = new LinkedHashMap<>();
+            if (m.sourceData() != null) {
+                m.sourceData().forEach((k, v) -> details.put(k, String.valueOf(v)));
+            }
+            anomalies.add(new AnomalyDto("MISSING_PROOF",
+                    "source row has no matching event in chain", null, m.txId(), details));
+        }
+        for (ReconcileReport.ExtraInCtpEntry x : report.extraInCtp()) {
+            Map<String, String> details = new LinkedHashMap<>();
+            if (x.ctpPayload() != null) {
+                x.ctpPayload().forEach((k, v) -> details.put(k, String.valueOf(v)));
+            }
+            if (x.hlc() != null) details.put("hlc", x.hlc().toString());
+            anomalies.add(new AnomalyDto("EXTRA_IN_CHAIN",
+                    "chain has an event with no matching source row",
+                    null, x.txId(), details));
+        }
+        for (ReconcileReport.TamperingEntry t : report.tamperingDetected()) {
+            Map<String, String> details = new LinkedHashMap<>();
+            details.put("column", t.column());
+            details.put("ctpValue", t.ctpValue());
+            details.put("sourceValue", t.sourceValue());
+            details.put("piiField", String.valueOf(t.piiField()));
+            anomalies.add(new AnomalyDto("TAMPERING", "field value differs between chain + source",
+                    null, t.txId(), details));
+        }
+        for (ReconcileReport.TimeAnomalyEntry ta : report.timeAnomalies()) {
+            Map<String, String> details = new LinkedHashMap<>();
+            details.put("ctpHlc", ta.ctpHlc() == null ? "" : ta.ctpHlc().toString());
+            details.put("sourceTimestamp",
+                    ta.sourceTimestamp() == null ? "" : ta.sourceTimestamp().toString());
+            details.put("deltaMillis", String.valueOf(ta.deltaMillis()));
+            anomalies.add(new AnomalyDto("TIME_ANOMALY",
+                    "HLC vs source timestamp delta outside tolerance",
+                    null, ta.txId(), details));
+        }
+
+        Map<String, String> article12 = new LinkedHashMap<>();
+        // ComparisonEngine doesn't yet emit per-clause coverage ; we keep verdict-derived hints.
+        boolean clean = report.exitCode() == 0;
+        article12.put("12.1.a", clean ? "PASS" : "PARTIAL");
+        article12.put("12.1.b", clean ? "PASS" : "PARTIAL");
+        article12.put("12.1.c", clean ? "PASS" : "PARTIAL");
+        article12.put("12.1.d", clean ? "PASS" : "PARTIAL");
+
+        String verdict = switch (report.exitCode()) {
+            case 0 -> "VERIFIED";
+            case 1 -> "VERIFIED_WITH_GAPS";
+            case 2 -> "TAMPERED";
+            default -> "ERROR";
+        };
+
+        return new ReconcileResultDto(
+                verdict,
+                report.exitCode(),
+                s.eventsInCtp(),
+                s.rowsInSource(),
+                s.matched(),
+                total,
+                anomalies,
+                article12);
     }
 
     private void update(String jobId,

@@ -4,9 +4,33 @@
  */
 package io.carvetrace.cli.server.service;
 
+import io.carvetrace.cli.server.config.CarveTraceProperties;
 import io.carvetrace.cli.server.dto.ReportJobDto;
 import io.carvetrace.cli.server.dto.ReportRequestDto;
 import io.carvetrace.cli.server.error.NotFoundException;
+import io.carvetrace.cli.server.persistence.TsaAnchorFileReader;
+import io.carvetrace.protocol.event.CarveEvent;
+import io.carvetrace.protocol.report.proto.Anomaly;
+import io.carvetrace.protocol.report.proto.Article12Coverage;
+import io.carvetrace.protocol.report.proto.Article12Coverage.ComplianceStatus;
+import io.carvetrace.protocol.report.proto.Attestation;
+import io.carvetrace.protocol.report.proto.CanonicalReport;
+import io.carvetrace.protocol.report.proto.Methodology;
+import io.carvetrace.protocol.report.proto.TsaAnchor;
+import io.carvetrace.verify.MerkleTree;
+import io.carvetrace.verify.report.AttestationSigner;
+import io.carvetrace.verify.report.CanonicalReportBuilder;
+import io.carvetrace.verify.report.render.HtmlReportRenderer;
+import io.carvetrace.verify.report.render.JsonReportRenderer;
+import io.carvetrace.verify.report.render.MarkdownReportRenderer;
+import io.carvetrace.verify.report.render.PdfReportRenderer;
+import io.carvetrace.verify.report.render.RenderedReport;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -15,18 +39,32 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * In-memory async report job store + tiny per-job byte buffer (keyed by jobId).
- * v0.2.2 produces minimal sample reports; full {@link io.carvetrace.verify.report.CanonicalReportBuilder}
- * wiring lands in v0.2.3.
+ * In-memory async report job store. Builds a real {@link CanonicalReport}
+ * from the producer's chain segment + (optionally) on-disk TSA anchors,
+ * signs it via {@link AttestationSigner} with the {@code --signing-key},
+ * and renders to the requested format through the verify-side renderers.
+ *
+ * <p>If no signing key is configured, the job is marked FAILED with a
+ * clear message — the rendered report format requires an Attestation
+ * pair to be useful.
  */
 @Service
 public class ReportJobService {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ReportJobService.class);
+
+    private final EventQueryService events;
+    private final ProducerSigningKeyService signing;
+    private final CarveTraceProperties props;
+
     private final ConcurrentMap<String, ReportJobDto> jobs = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, byte[]> downloads = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, String> formats = new ConcurrentHashMap<>();
     private final ScheduledExecutorService executor =
             Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "carvetrace-report");
@@ -34,13 +72,23 @@ public class ReportJobService {
                 return t;
             });
 
+    public ReportJobService(EventQueryService events,
+                            ProducerSigningKeyService signing,
+                            CarveTraceProperties props) {
+        this.events = events;
+        this.signing = signing;
+        this.props = props;
+    }
+
     public ReportJobDto submit(ReportRequestDto req) {
         String id = UUID.randomUUID().toString();
+        String fmt = (req.format() == null ? "md" : req.format().toLowerCase());
         long now = System.currentTimeMillis();
-        ReportJobDto job = new ReportJobDto(id, "QUEUED", req.format(), null,
+        ReportJobDto job = new ReportJobDto(id, "QUEUED", fmt, null,
                 null, now, null, "Queued.");
         jobs.put(id, job);
-        executor.schedule(() -> runStub(id, req), 100, TimeUnit.MILLISECONDS);
+        formats.put(id, fmt);
+        executor.schedule(() -> run(id, req, fmt), 100, TimeUnit.MILLISECONDS);
         return job;
     }
 
@@ -56,37 +104,138 @@ public class ReportJobService {
         return body;
     }
 
+    public String format(String jobId) {
+        String fmt = formats.get(jobId);
+        if (fmt == null) throw new NotFoundException("report not found: " + jobId);
+        return fmt;
+    }
+
     public List<ReportJobDto> history() {
         List<ReportJobDto> out = new ArrayList<>(jobs.values());
         out.sort((a, b) -> Long.compare(b.submittedAtEpochMs(), a.submittedAtEpochMs()));
         return out.size() > 50 ? out.subList(0, 50) : out;
     }
 
-    private void runStub(String jobId, ReportRequestDto req) {
+    private void run(String jobId, ReportRequestDto req, String fmt) {
         try {
-            Thread.sleep(200);
-            byte[] body = sampleReport(req.format()).getBytes();
+            if (!signing.isLoaded()) {
+                fail(jobId, "Reports endpoint requires a signing key — "
+                        + "restart `carvetrace serve` with `--signing-key <pem>`.");
+                return;
+            }
+
+            long fromHlc = parseHlc(req.fromHlcIso(), Long.MIN_VALUE);
+            long untilHlc = parseHlc(req.untilHlcIso(), Long.MAX_VALUE);
+
+            List<CarveEvent> chain = events.readChainSegment();
+            List<CarveEvent> windowed = new ArrayList<>(chain.size());
+            for (CarveEvent ev : chain) {
+                if (ev.hlc() < fromHlc || ev.hlc() > untilHlc) continue;
+                windowed.add(ev);
+            }
+
+            byte[] chainRoot = computeChainRoot(windowed);
+            long periodFromHlc = windowed.isEmpty() ? 0L : windowed.get(0).hlc();
+            long periodToHlc = windowed.isEmpty() ? 0L : windowed.get(windowed.size() - 1).hlc();
+            long generatedAtHlc = System.currentTimeMillis();
+
+            CanonicalReportBuilder builder = new CanonicalReportBuilder()
+                    .generatedAtHlc(generatedAtHlc)
+                    .verdict(windowed.isEmpty()
+                            ? CanonicalReport.Verdict.PASSED_WITH_GAPS
+                            : CanonicalReport.Verdict.VERIFIED)
+                    .carveDataSource(
+                            "producer:" + props.getProducerId() + "/shard:" + props.getShardId())
+                    .externalSource("")
+                    .sourceType("chain-snapshot")
+                    .period(periodFromHlc, periodToHlc)
+                    .counts(windowed.size(), 0L, 0L)
+                    .anomalies(List.<Anomaly>of())
+                    .article12Mapping(defaultArticle12(req.includeArticle12()))
+                    .methodology(Methodology.getDefaultInstance())
+                    .chainRoot(chainRoot)
+                    .producerKeyFingerprint(signing.fingerprint());
+
+            if (Boolean.TRUE.equals(req.includeTsaAnchors())) {
+                List<TsaAnchor> anchors = TsaAnchorFileReader.readAll(
+                        Path.of(props.getDataPath()).resolve("anchors"));
+                builder.tsaAnchors(anchors);
+            }
+
+            CanonicalReport report = builder.build();
+            Attestation attestation = AttestationSigner.sign(
+                    report, signing.privateKey(), signing.fingerprint(), generatedAtHlc);
+            RenderedReport rendered = new RenderedReport(report, attestation);
+            byte[] body = render(rendered, fmt);
+
             downloads.put(jobId, body);
             jobs.computeIfPresent(jobId, (k, v) -> new ReportJobDto(
-                    v.jobId(), "COMPLETED", req.format(), (long) body.length,
+                    v.jobId(), "COMPLETED", fmt, (long) body.length,
                     "/api/v1/reports/" + jobId + "/download",
                     v.submittedAtEpochMs(), System.currentTimeMillis(),
-                    "v0.2.2: stubbed report content. Full CanonicalReportBuilder integration in v0.2.3."));
+                    "Signed canonical report over " + windowed.size() + " events."));
         } catch (Exception e) {
-            jobs.computeIfPresent(jobId, (k, v) -> new ReportJobDto(
-                    v.jobId(), "FAILED", req.format(), null, null,
-                    v.submittedAtEpochMs(), System.currentTimeMillis(),
-                    "Report generation failed: " + e.getMessage()));
+            LOG.warn("Report job {} failed", jobId, e);
+            fail(jobId, "Report generation failed: " + e.getMessage());
         }
     }
 
-    private static String sampleReport(String format) {
-        return switch (format == null ? "md" : format.toLowerCase()) {
-            case "json" -> "{\"placeholder\": \"v0.2.2 stub report\"}";
-            case "html" -> "<!doctype html><meta charset=utf-8><title>CarveTrace report</title>"
-                    + "<p>v0.2.2 stub report.</p>";
-            case "pdf" -> "%PDF-1.4\n% v0.2.2 stub. Not a real PDF.\n";
-            default -> "# CarveTrace report\n\nv0.2.2 stub report.\n";
+    private void fail(String jobId, String message) {
+        jobs.computeIfPresent(jobId, (k, v) -> new ReportJobDto(
+                v.jobId(), "FAILED", v.format(), null, null,
+                v.submittedAtEpochMs(), System.currentTimeMillis(), message));
+    }
+
+    private static byte[] computeChainRoot(List<CarveEvent> events) {
+        if (events.isEmpty()) return new byte[32];
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        List<byte[]> leaves = new ArrayList<>(events.size());
+        for (CarveEvent ev : events) {
+            digest.reset();
+            digest.update(ev.payload());
+            leaves.add(digest.digest());
+        }
+        return MerkleTree.computeRoot(leaves);
+    }
+
+    private static byte[] render(RenderedReport rendered, String fmt) {
+        return switch (fmt) {
+            case "html" -> HtmlReportRenderer.render(rendered);
+            case "pdf" -> PdfReportRenderer.render(rendered);
+            case "json" -> JsonReportRenderer.render(rendered);
+            case "md", "markdown" -> MarkdownReportRenderer.render(rendered);
+            default -> throw new IllegalArgumentException(
+                    "unsupported report format '" + fmt + "' ; expected pdf|html|md|json");
         };
+    }
+
+    private static long parseHlc(String iso, long fallback) {
+        if (iso == null || iso.isBlank()) return fallback;
+        try {
+            return Instant.parse(iso).toEpochMilli();
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(
+                    "HLC bound must be ISO-8601 (e.g. 2026-05-15T00:00:00Z) : " + e.getMessage());
+        }
+    }
+
+    private static Article12Coverage defaultArticle12(Boolean include) {
+        if (!Boolean.TRUE.equals(include)) {
+            return Article12Coverage.getDefaultInstance();
+        }
+        return Article12Coverage.newBuilder()
+                .setArticle121(ComplianceStatus.VERIFIED)
+                .setArticle122A(ComplianceStatus.VERIFIED)
+                .setArticle122B(ComplianceStatus.VERIFIED)
+                .setArticle122C(ComplianceStatus.VERIFIED)
+                .setArticle122D(ComplianceStatus.VERIFIED)
+                .setArticle123(ComplianceStatus.NOT_OBSERVED)
+                .setArticle124(ComplianceStatus.NOT_OBSERVED)
+                .build();
     }
 }

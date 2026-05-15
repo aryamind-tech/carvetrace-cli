@@ -38,17 +38,80 @@ import javax.sql.DataSource;
 /**
  * End-to-end runner: parses options, opens the .ctp + source, runs comparison, renders report,
  * returns the verdict.
+ *
+ * <p>Two entry points :
+ *
+ * <ul>
+ *   <li>{@link #run()} — CLI path : compare, render to {@code out} or to the configured output
+ *       file, optionally emit a signed report, and return a verdict enum.
+ *   <li>{@link #runReport()} — REST path : compare only, no rendering or signed-report emission,
+ *       and return the raw {@link ReconcileReport} so callers can project it into their own DTO
+ *       shape.
+ * </ul>
  */
-final class ReconcileRunner {
+public final class ReconcileRunner {
 
     private final ReconcileOptions options;
     private final PrintWriter out;
     private final PrintWriter err;
 
-    ReconcileRunner(ReconcileOptions options, PrintWriter out, PrintWriter err) {
+    public ReconcileRunner(ReconcileOptions options, PrintWriter out, PrintWriter err) {
         this.options = options;
         this.out = out;
         this.err = err;
+    }
+
+    /**
+     * REST-friendly variant of {@link #run()} : runs the comparison and returns the {@link
+     * ReconcileReport}, with no rendering and no signed-report emission. Throws on any failure
+     * so the caller can map to its own error shape.
+     */
+    public ReconcileReport runReport() throws ReconcileException {
+        Optional<Pseudonymizer> pseudonymizer;
+        try {
+            pseudonymizer = buildPseudonymizer();
+        } catch (Exception e) {
+            throw new ReconcileException("keystore load failed: " + e.getMessage(), e);
+        }
+
+        SourceAdapter source;
+        try {
+            source = openSource();
+        } catch (Exception e) {
+            throw new ReconcileException("source open failed: " + e.getMessage(), e);
+        }
+
+        try {
+            ComparisonEngine engine = new ComparisonEngine(options, pseudonymizer);
+            if (options.usesRocksDbDirect()) {
+                RocksDbCarveDataReader.OpenMode mode =
+                        options.readOnly()
+                                ? RocksDbCarveDataReader.OpenMode.READ_ONLY
+                                : RocksDbCarveDataReader.OpenMode.SECONDARY;
+                try (RocksDbCarveDataReader reader =
+                        new RocksDbCarveDataReader(
+                                options.carveData().orElseThrow(), options.txIdColumn(), mode)) {
+                    java.util.Iterator<CtpRecord> records =
+                            reader.records(options.since(), options.until());
+                    return engine.reconcile(records, source);
+                }
+            }
+            try (CtpReader ctpReader =
+                    new CtpReader(options.ctpFile().orElseThrow(), options.txIdColumn())) {
+                return engine.reconcile(ctpReader, source);
+            }
+        } catch (Exception e) {
+            throw new ReconcileException("comparison failed: " + e.getMessage(), e);
+        } finally {
+            source.close();
+        }
+    }
+
+    /** Checked exception bubbled out of {@link #runReport()}. */
+    public static final class ReconcileException extends Exception {
+        public ReconcileException(String message, Throwable cause) {
+            super(message, cause);
+        }
     }
 
     ReconcileResult run() {

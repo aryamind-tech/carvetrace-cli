@@ -43,10 +43,25 @@ public class ProveEventController {
     @GetMapping("/{jobId}/download")
     public ResponseEntity<byte[]> download(@PathVariable String jobId) {
         byte[] body = service.download(jobId);
+        String fmt = service.format(jobId);
+        String extension = switch (fmt) {
+            case "pdf" -> "pdf";
+            case "html" -> "html";
+            case "md", "markdown" -> "md";
+            case "json" -> "json";
+            default -> "bin";
+        };
+        MediaType mediaType = switch (fmt) {
+            case "pdf" -> MediaType.APPLICATION_PDF;
+            case "html" -> MediaType.TEXT_HTML;
+            case "md", "markdown" -> MediaType.parseMediaType("text/markdown");
+            case "json" -> MediaType.APPLICATION_JSON;
+            default -> MediaType.APPLICATION_OCTET_STREAM;
+        };
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"spotlight-" + jobId + ".md\"")
-                .contentType(MediaType.parseMediaType("text/markdown"))
+                        "attachment; filename=\"spotlight-" + jobId + "." + extension + "\"")
+                .contentType(mediaType)
                 .body(body);
     }
 }

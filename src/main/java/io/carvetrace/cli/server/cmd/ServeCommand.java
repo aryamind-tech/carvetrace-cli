@@ -50,6 +50,16 @@ public final class ServeCommand implements Callable<Integer> {
             description = "Optional path to the producer PEM public key (for verify endpoint).")
     Path publicKeyPath;
 
+    @Option(names = "--signing-key",
+            description = "Optional path to the producer PEM private key (PKCS#8). "
+                    + "Required for the reports endpoint to emit signed canonical reports.")
+    Path signingKeyPath;
+
+    @Option(names = "--tsa-provider", arity = "0..*",
+            description = "TSA provider in 'name=url' form (repeatable). Required for the manual "
+                    + "anchor trigger; without it /anchors/manual returns FAILED.")
+    java.util.List<String> tsaProviders = new java.util.ArrayList<>();
+
     @Override
     public Integer call() throws Exception {
         Map<String, Object> props = new HashMap<>();
@@ -60,6 +70,16 @@ public final class ServeCommand implements Callable<Integer> {
         props.put("carvetrace.shard-id", shardId);
         if (publicKeyPath != null) {
             props.put("carvetrace.public-key-path", publicKeyPath.toAbsolutePath().toString());
+        }
+        if (signingKeyPath != null) {
+            props.put("carvetrace.signing-key-path", signingKeyPath.toAbsolutePath().toString());
+        }
+        if (tsaProviders != null && !tsaProviders.isEmpty()) {
+            // Spring binds carvetrace.tsa-providers[0..N] from a List property
+            // on CarveTraceProperties.
+            for (int i = 0; i < tsaProviders.size(); i++) {
+                props.put("carvetrace.tsa-providers[" + i + "]", tsaProviders.get(i));
+            }
         }
         // Quiet Spring Boot's banner; the CLI is the user surface.
         props.put("spring.main.banner-mode", "off");

@@ -4,6 +4,8 @@
  */
 package io.carvetrace.cli.server.config;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +24,8 @@ public class CarveTraceProperties {
     private String producerId = "default";
     private int shardId = 0;
     private String publicKeyPath;
+    private String signingKeyPath;
+    private List<String> tsaProviders = new ArrayList<>();
 
     public String getDataPath() { return dataPath; }
     public void setDataPath(String dataPath) { this.dataPath = dataPath; }
@@ -34,4 +38,10 @@ public class CarveTraceProperties {
 
     public String getPublicKeyPath() { return publicKeyPath; }
     public void setPublicKeyPath(String publicKeyPath) { this.publicKeyPath = publicKeyPath; }
+
+    public String getSigningKeyPath() { return signingKeyPath; }
+    public void setSigningKeyPath(String signingKeyPath) { this.signingKeyPath = signingKeyPath; }
+
+    public List<String> getTsaProviders() { return tsaProviders; }
+    public void setTsaProviders(List<String> tsaProviders) { this.tsaProviders = tsaProviders; }
 }
