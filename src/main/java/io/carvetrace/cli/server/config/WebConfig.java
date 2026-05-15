@@ -41,8 +41,7 @@ public class WebConfig implements WebMvcConfigurer {
             // Never SPA-route server endpoints. Without this guard the
             // WelcomePageHandlerMapping returns index.html for /actuator/**.
             if (resourcePath.startsWith("api/")
-                    || resourcePath.startsWith("actuator/")
-                    || resourcePath.startsWith("ws/")) {
+                    || resourcePath.startsWith("actuator/")) {
                 return null;
             }
             Resource requested = location.createRelative(resourcePath);

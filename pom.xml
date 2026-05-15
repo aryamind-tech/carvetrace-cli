@@ -139,16 +139,11 @@
 
     <dependencies>
         <!-- v0.2.2 — embedded Spring Boot server for the `carvetrace serve` command.
-             Spring web + websocket + validation. Activated only when ServeCommand runs;
-             other CLI subcommands don't touch Spring code at all. -->
+             Spring web + validation. Activated only when ServeCommand runs ; other
+             CLI subcommands don't touch Spring code at all. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
-            <version>3.2.5</version>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-websocket</artifactId>
             <version>3.2.5</version>
         </dependency>
         <dependency>

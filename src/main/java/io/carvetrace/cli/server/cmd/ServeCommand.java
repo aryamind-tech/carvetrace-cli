@@ -91,6 +91,10 @@ public final class ServeCommand implements Callable<Integer> {
         // Expose the actuator endpoints the dashboard polls.
         props.put("management.endpoints.web.exposure.include", "health,info,prometheus,carvetrace");
         props.put("management.endpoint.health.access", "read-only");
+        // v0.2.2 — make the prometheus endpoint explicit (enabled by default when
+        // micrometer-registry-prometheus is on the classpath, but pinning the access
+        // level makes the contract obvious).
+        props.put("management.endpoint.prometheus.access", "read-only");
 
         SpringApplication app = new SpringApplication(ServerApplication.class);
         app.setDefaultProperties(props);
