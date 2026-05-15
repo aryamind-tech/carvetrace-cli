@@ -15,6 +15,9 @@ import io.carvetrace.verify.report.render.RenderedReportParser;
 import io.carvetrace.verify.spotlight.SpotlightProofVerifier;
 import io.carvetrace.verify.spotlight.render.SpotlightRenderers;
 import io.carvetrace.verify.tsa.TsaAnchorVerifier;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.Timer;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,6 +67,57 @@ public final class VerifyCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        // v0.2.1 — Micrometer wrap. The verdict tag is set after we know the outcome;
+        // we time the whole call() body and tag with the detected format.
+        Timer.Sample sample = Timer.start();
+        String detectedFormat = "unknown";
+        int rc;
+        try {
+            rc = callInternal();
+            detectedFormat = guessFormat(file);
+        } catch (RuntimeException e) {
+            sample.stop(Timer.builder("carvetrace_verify_duration_seconds")
+                    .tag("format", "error").register(Metrics.globalRegistry));
+            Counter.builder("carvetrace_verify_operations_total")
+                    .tag("format", "error").tag("verdict", "ERROR")
+                    .register(Metrics.globalRegistry).increment();
+            throw e;
+        }
+        sample.stop(Timer.builder("carvetrace_verify_duration_seconds")
+                .description("Latency of carvetrace verify")
+                .tag("format", detectedFormat)
+                .publishPercentileHistogram()
+                .register(Metrics.globalRegistry));
+        Counter.builder("carvetrace_verify_operations_total")
+                .description("verify operations by format + verdict")
+                .tag("format", detectedFormat)
+                .tag("verdict", verdictForExitCode(rc))
+                .register(Metrics.globalRegistry)
+                .increment();
+        return rc;
+    }
+
+    private static String verdictForExitCode(int rc) {
+        return switch (rc) {
+            case 0 -> "VERIFIED";
+            case 1 -> "VERIFIED_WITH_WARNINGS";
+            case 2 -> "FAILED";
+            default -> "ERROR";
+        };
+    }
+
+    private static String guessFormat(Path p) {
+        if (p == null) return "unknown";
+        String n = p.getFileName().toString().toLowerCase();
+        if (n.endsWith(".pdf")) return "pdf";
+        if (n.endsWith(".html") || n.endsWith(".htm")) return "html";
+        if (n.endsWith(".md") || n.endsWith(".markdown")) return "md";
+        if (n.endsWith(".json")) return "json";
+        if (n.endsWith(".ctp")) return "ctp";
+        return "unknown";
+    }
+
+    private Integer callInternal() {
         PrintWriter out = spec.commandLine().getOut();
         PrintWriter err = spec.commandLine().getErr();
         if (!Files.isRegularFile(file)) {
