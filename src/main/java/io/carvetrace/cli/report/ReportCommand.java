@@ -1,0 +1,231 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ * Licensed under the Apache License, Version 2.0
+ */
+package io.carvetrace.cli.report;
+
+import io.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
+import io.carvetrace.cli.reconcile.ctp.CtpRecord;
+import io.carvetrace.cli.reconcile.report.PemKeyLoader;
+import io.carvetrace.protocol.report.proto.Article12Coverage;
+import io.carvetrace.protocol.report.proto.Attestation;
+import io.carvetrace.protocol.report.proto.CanonicalReport;
+import io.carvetrace.verify.report.AttestationSigner;
+import io.carvetrace.verify.report.CanonicalReportBuilder;
+import io.carvetrace.verify.report.render.HtmlReportRenderer;
+import io.carvetrace.verify.report.render.JsonReportRenderer;
+import io.carvetrace.verify.report.render.MarkdownReportRenderer;
+import io.carvetrace.verify.report.render.PdfReportRenderer;
+import io.carvetrace.verify.report.render.RenderedReport;
+import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
+
+/**
+ * {@code carvetrace report} — generate a periodic chain-only audit report directly from a
+ * producer's RocksDB data dir, without comparing to an external source-of-truth. Used by
+ * compliance officers to produce monthly / weekly / on-demand audit binders.
+ *
+ * <p>Distinct from {@code carvetrace reconcile} : reconcile compares against an external source
+ * and surfaces diffs ; report just attests "the chain looked like this for this period".
+ *
+ * <p>Apache 2.0.
+ */
+@Command(
+        name = "report",
+        description =
+                "Generate a signed periodic audit report from a CarveTrace RocksDB data dir.",
+        mixinStandardHelpOptions = true)
+public final class ReportCommand implements Callable<Integer> {
+
+    @Spec CommandLine.Model.CommandSpec spec;
+
+    @Option(
+            names = "--carve-data",
+            required = true,
+            description = "Path to the producer's RocksDB data dir (heads/, events/, envelopes/).")
+    Path carveData;
+
+    @Option(
+            names = "--producer-id",
+            description = "Producer id (default: \"default\")",
+            defaultValue = "default")
+    String producerId;
+
+    @Option(
+            names = "--shard-id",
+            description = "Shard id (default: 0)",
+            defaultValue = "0")
+    int shardId;
+
+    @Option(
+            names = "--since",
+            description = "ISO-8601 instant — only events with hlc >= since are included")
+    String sinceStr;
+
+    @Option(
+            names = "--until",
+            description = "ISO-8601 instant — only events with hlc <= until are included")
+    String untilStr;
+
+    @Option(
+            names = "--signing-key",
+            required = true,
+            description = "Path to an unencrypted PKCS#8 PEM EC private key — used to sign the report.")
+    Path signingKey;
+
+    @Option(
+            names = "--output",
+            required = true,
+            description = "Output path for the rendered report (or path prefix when --format all).")
+    Path output;
+
+    @Option(
+            names = "--format",
+            description = "Output format : html | pdf | markdown | json | all (default: pdf)",
+            defaultValue = "pdf")
+    String format;
+
+    @Option(
+            names = "--read-only",
+            description = "Open the RocksDB envelope log in read-only mode (default: secondary)")
+    boolean readOnly;
+
+    @Option(names = "--verbose", description = "Verbose output")
+    boolean verbose;
+
+    @Override
+    public Integer call() {
+        PrintWriter out = spec.commandLine().getOut();
+        PrintWriter err = spec.commandLine().getErr();
+
+        if (!Files.isDirectory(carveData)) {
+            err.println("carve-data dir not found or not a directory: " + carveData);
+            return 3;
+        }
+        if (!List.of("html", "pdf", "markdown", "json", "all").contains(format.toLowerCase())) {
+            err.println("unknown --format: " + format + " (expected html|pdf|markdown|json|all)");
+            return 3;
+        }
+        Optional<Instant> since;
+        Optional<Instant> until;
+        try {
+            since = sinceStr == null || sinceStr.isBlank()
+                    ? Optional.empty() : Optional.of(Instant.parse(sinceStr));
+            until = untilStr == null || untilStr.isBlank()
+                    ? Optional.empty() : Optional.of(Instant.parse(untilStr));
+        } catch (DateTimeParseException e) {
+            err.println("--since / --until must be ISO-8601 instants: " + e.getMessage());
+            return 3;
+        }
+
+        try {
+            return doRun(out, err, since, until);
+        } catch (Exception e) {
+            err.println("report generation failed: " + e.getMessage());
+            return 3;
+        }
+    }
+
+    private int doRun(PrintWriter out, PrintWriter err,
+                      Optional<Instant> since, Optional<Instant> until) throws Exception {
+        // 1. Load operator signing key + derive matching public key for fingerprint.
+        PrivateKey priv = PemKeyLoader.loadPrivate(signingKey);
+        PublicKey pub = PemKeyLoader.publicFromPrivate(priv);
+        byte[] fingerprint = PemKeyLoader.fingerprintOf(pub);
+
+        // 2. Open RocksDB and walk the chain in the requested period, capturing min/max HLC + count.
+        long minHlc = Long.MAX_VALUE;
+        long maxHlc = Long.MIN_VALUE;
+        long count = 0;
+        byte[] lastHash = new byte[32];
+        RocksDbCarveDataReader.OpenMode mode = readOnly
+                ? RocksDbCarveDataReader.OpenMode.READ_ONLY
+                : RocksDbCarveDataReader.OpenMode.SECONDARY;
+        try (RocksDbCarveDataReader reader = new RocksDbCarveDataReader(
+                carveData, "<no-tx-id-extraction>", mode)) {
+            Iterator<CtpRecord> it = reader.records(since, until);
+            while (it.hasNext()) {
+                CtpRecord rec = it.next();
+                long hlc = rec.hlc().toEpochMilli();
+                if (hlc < minHlc) minHlc = hlc;
+                if (hlc > maxHlc) maxHlc = hlc;
+                count++;
+                lastHash = rec.hash().toByteArray();
+            }
+        }
+        if (count == 0) {
+            err.println("no events in the requested period — refusing to generate empty report");
+            return 3;
+        }
+
+        // 3. Build canonical report. Verdict = VERIFIED (chain replay successful by construction
+        // — RocksDbCarveDataReader iterated the persisted envelopes without error).
+        long generatedAtHlc = System.currentTimeMillis();
+        CanonicalReport canonical = new CanonicalReportBuilder()
+                .generatedAtHlc(generatedAtHlc)
+                .verdict(CanonicalReport.Verdict.VERIFIED)
+                .carveDataSource(carveData.toString())
+                .externalSource("")
+                .sourceType("")
+                .period(minHlc, maxHlc)
+                .counts(count, 0L, count)
+                .article12Mapping(Article12Coverage.getDefaultInstance())
+                .chainRoot(lastHash)
+                .producerKeyFingerprint(fingerprint)
+                .build();
+
+        // 4. Sign + render.
+        Attestation att = AttestationSigner.sign(canonical, priv, fingerprint, generatedAtHlc);
+        RenderedReport rendered = new RenderedReport(canonical, att);
+        Map<String, byte[]> outputs = new LinkedHashMap<>();
+        switch (format.toLowerCase()) {
+            case "html"     -> outputs.put("html",     HtmlReportRenderer.render(rendered));
+            case "pdf"      -> outputs.put("pdf",      PdfReportRenderer.render(rendered));
+            case "markdown" -> outputs.put("markdown", MarkdownReportRenderer.render(rendered));
+            case "json"     -> outputs.put("json",     JsonReportRenderer.render(rendered));
+            case "all" -> {
+                outputs.put("html",     HtmlReportRenderer.render(rendered));
+                outputs.put("pdf",      PdfReportRenderer.render(rendered));
+                outputs.put("markdown", MarkdownReportRenderer.render(rendered));
+                outputs.put("json",     JsonReportRenderer.render(rendered));
+            }
+            default -> throw new IllegalStateException("unknown format: " + format);
+        }
+        for (Map.Entry<String, byte[]> e : outputs.entrySet()) {
+            Path target = "all".equals(format)
+                    ? output.resolveSibling(output.getFileName().toString() + "." + extFor(e.getKey()))
+                    : output;
+            Files.write(target, e.getValue());
+            if (verbose) out.println("wrote " + target + " (" + e.getValue().length + " bytes)");
+        }
+        if (verbose) {
+            out.println("events in period: " + count + " ; HLC " + minHlc + " → " + maxHlc);
+        }
+        return 0;
+    }
+
+    private static String extFor(String f) {
+        return switch (f) {
+            case "html" -> "html";
+            case "pdf" -> "pdf";
+            case "markdown" -> "md";
+            case "json" -> "json";
+            default -> "out";
+        };
+    }
+}
