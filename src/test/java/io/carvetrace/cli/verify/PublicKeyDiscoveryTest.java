@@ -1,0 +1,66 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ * Licensed under the Apache License, Version 2.0
+ */
+package io.carvetrace.cli.verify;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class PublicKeyDiscoveryTest {
+
+    @Test
+    void finds_pem_in_same_directory_as_report(@TempDir Path tmp) throws Exception {
+        Path report = tmp.resolve("report.pdf");
+        Files.writeString(report, "%PDF-1.4");
+        Path key = tmp.resolve("producer-pubkey.pem");
+        Files.writeString(key, "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n");
+        PublicKeyDiscovery.Result r = PublicKeyDiscovery.discover(report);
+        assertTrue(r.found());
+        assertEquals(key.toAbsolutePath(), r.path().toAbsolutePath());
+    }
+
+    @Test
+    void finds_pem_in_sibling_keys_dir(@TempDir Path tmp) throws Exception {
+        Path data = tmp.resolve("data");
+        Files.createDirectories(data);
+        Path report = data.resolve("report.pdf");
+        Files.writeString(report, "%PDF-1.4");
+        Path keysDir = tmp.resolve("keys");
+        Files.createDirectories(keysDir);
+        Path key = keysDir.resolve("producer-key.pem");
+        Files.writeString(key, "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n");
+        PublicKeyDiscovery.Result r = PublicKeyDiscovery.discover(report);
+        assertTrue(r.found());
+        assertEquals(key.toAbsolutePath(), r.path().toAbsolutePath());
+    }
+
+    @Test
+    void returns_not_found_with_full_tried_list_when_nothing_present(@TempDir Path tmp) throws Exception {
+        Path report = tmp.resolve("report.pdf");
+        Files.writeString(report, "%PDF-1.4");
+        PublicKeyDiscovery.Result r = PublicKeyDiscovery.discover(report);
+        assertFalse(r.found());
+        assertNull(r.path());
+        assertFalse(r.triedLocations().isEmpty(),
+                "tried list MUST be non-empty so the verifier can surface it as a clear error");
+    }
+
+    @Test
+    void prefers_pubkey_pem_over_key_pem(@TempDir Path tmp) throws Exception {
+        Path report = tmp.resolve("r.pdf");
+        Files.writeString(report, "%PDF-1.4");
+        Path pub = tmp.resolve("producer-pubkey.pem");
+        Path priv = tmp.resolve("producer-key.pem");
+        Files.writeString(pub, "PUB");
+        Files.writeString(priv, "PRIV");
+        PublicKeyDiscovery.Result r = PublicKeyDiscovery.discover(report);
+        assertTrue(r.found());
+        assertEquals(pub.toAbsolutePath(), r.path().toAbsolutePath(),
+                "discovery MUST prefer the explicit -pubkey filename when both are present");
+    }
+}

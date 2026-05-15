@@ -105,17 +105,28 @@ public final class VerifyCommand implements Callable<Integer> {
         out.println("  Producer fingerprint: "
                 + HexFormat.of().formatHex(r.getProducerKeyFingerprint().toByteArray()));
 
-        if (publicKey == null) {
-            err.println("⚠ --public-key not supplied — cannot verify the producer's signature.");
-            err.println("  Re-run with --public-key <pem> to validate the attestation.");
-            return 1;
+        Path resolvedKeyPath = publicKey;
+        if (resolvedKeyPath == null) {
+            // v0.1.2 — auto-discover the public key via convention paths (Issue 12.7).
+            PublicKeyDiscovery.Result disc = PublicKeyDiscovery.discover(file);
+            if (!disc.found()) {
+                err.println("⚠ --public-key not supplied and no key found via auto-discovery.");
+                err.println("  Locations tried :");
+                for (Path p : disc.triedLocations()) {
+                    err.println("    - " + p);
+                }
+                err.println("  Re-run with --public-key <pem> to validate the attestation.");
+                return 1;
+            }
+            resolvedKeyPath = disc.path();
+            out.println("  Public key (auto-discovered) : " + resolvedKeyPath);
         }
 
         PublicKey pub;
         try {
-            pub = PemKeyLoader.loadPublic(publicKey);
+            pub = PemKeyLoader.loadPublic(resolvedKeyPath);
         } catch (Exception e) {
-            err.println("✗ failed to load --public-key: " + e.getMessage());
+            err.println("✗ failed to load public key: " + e.getMessage());
             return 3;
         }
 
