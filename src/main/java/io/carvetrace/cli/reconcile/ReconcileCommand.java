@@ -8,6 +8,8 @@ import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -50,9 +52,52 @@ public final class ReconcileCommand implements Callable<Integer> {
 
     @Option(
             names = "--ctp",
-            required = true,
-            description = "Path to the .ctp file produced by CarveTrace")
+            description =
+                    "v0.1 back-compat — path to a JSON-array .ctp file. Mutually exclusive with"
+                            + " --carve-data. Exactly one of --ctp / --carve-data is required.")
     Path ctpFile;
+
+    @Option(
+            names = "--carve-data",
+            description =
+                    "v0.1.1 — path to the producer's RocksDB data dir (the dir containing"
+                            + " heads/, events/, envelopes/). Reads real signed envelopes via"
+                            + " openAsSecondary (or --read-only). Mutually exclusive with --ctp.")
+    Path carveData;
+
+    @Option(
+            names = "--producer-id",
+            description = "Producer id of the chain to read (default: \"default\")",
+            defaultValue = "default")
+    String producerId;
+
+    @Option(
+            names = "--shard-id",
+            description = "Shard id within the producer (default: 0)",
+            defaultValue = "0")
+    int shardId;
+
+    @Option(
+            names = "--public-key",
+            description = "Path to the producer's PEM public key — used by Phase 2.x signature"
+                    + " verification when generating signed reports. Optional in v0.1.1 reconcile.")
+    Path publicKey;
+
+    @Option(
+            names = "--since",
+            description = "ISO-8601 instant — only events with hlc >= since are reconciled")
+    String sinceStr;
+
+    @Option(
+            names = "--until",
+            description = "ISO-8601 instant — only events with hlc <= until are reconciled")
+    String untilStr;
+
+    @Option(
+            names = "--read-only",
+            description = "Open the RocksDB envelope log in read-only mode (default: secondary)."
+                    + " READ_ONLY is faster but cannot tail a live primary writer.")
+    boolean readOnly;
 
     @Option(
             names = "--source",
@@ -136,8 +181,23 @@ public final class ReconcileCommand implements Callable<Integer> {
         PrintWriter out = spec.commandLine().getOut();
         PrintWriter err = spec.commandLine().getErr();
 
-        if (!Files.exists(ctpFile)) {
+        // Mutual exclusion : exactly one of --ctp / --carve-data
+        boolean hasCtp = ctpFile != null;
+        boolean hasCarveData = carveData != null;
+        if (hasCtp && hasCarveData) {
+            err.println("--ctp and --carve-data are mutually exclusive — pick one read mode");
+            return 3;
+        }
+        if (!hasCtp && !hasCarveData) {
+            err.println("one of --ctp or --carve-data is required");
+            return 3;
+        }
+        if (hasCtp && !Files.exists(ctpFile)) {
             err.println("ctp file not found: " + ctpFile);
+            return 3;
+        }
+        if (hasCarveData && !Files.isDirectory(carveData)) {
+            err.println("carve-data dir not found or not a directory: " + carveData);
             return 3;
         }
 
@@ -154,8 +214,28 @@ public final class ReconcileCommand implements Callable<Integer> {
             return 3;
         }
 
+        Optional<Instant> since;
+        Optional<Instant> until;
+        try {
+            since = sinceStr == null || sinceStr.isBlank()
+                    ? Optional.empty() : Optional.of(Instant.parse(sinceStr));
+            until = untilStr == null || untilStr.isBlank()
+                    ? Optional.empty() : Optional.of(Instant.parse(untilStr));
+        } catch (DateTimeParseException e) {
+            err.println("--since / --until must be ISO-8601 instants (e.g. 2026-05-15T00:00:00Z): "
+                    + e.getMessage());
+            return 3;
+        }
+
         ReconcileOptions options = new ReconcileOptions(
-                ctpFile,
+                Optional.ofNullable(ctpFile),
+                Optional.ofNullable(carveData),
+                Optional.ofNullable(producerId),
+                Optional.of(shardId),
+                Optional.ofNullable(publicKey),
+                since,
+                until,
+                readOnly,
                 source,
                 sourceType.toLowerCase(),
                 Optional.ofNullable(table),

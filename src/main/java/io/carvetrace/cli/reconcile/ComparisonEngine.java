@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,19 +63,27 @@ public final class ComparisonEngine {
         this.piiWarningEmitted = options.hasPiiColumns() && pseudonymizer.isEmpty();
     }
 
+    /** Convenience for the v0.1 .ctp path — delegates to the iterator-based form. */
     public ReconcileReport reconcile(CtpReader ctpReader, SourceAdapter source) {
+        return reconcile(ctpReader.records(), source);
+    }
+
+    /**
+     * Iterator-based reconcile : compare {@link CtpRecord}s from any source (v0.1 JSON .ctp via
+     * {@link CtpReader}, or v0.1.1 RocksDB envelope log via
+     * {@code RocksDbCarveDataReader}) against an external source-of-truth.
+     */
+    public ReconcileReport reconcile(Iterator<CtpRecord> iter, SourceAdapter source) {
         // 1. Index source records by txId
         Map<String, SourceRecord> sourceIndex = new HashMap<>();
         source.records().forEachRemaining(r -> sourceIndex.put(r.txId(), r));
         Set<String> sourceVisited = new HashSet<>();
 
-        // 2. Iterate ctp + diff
+        // 2. Iterate carve-side + diff
         int ctpCount = 0;
         List<ReconcileReport.ExtraInCtpEntry> extras = new ArrayList<>();
         List<ReconcileReport.TamperingEntry> tampering = new ArrayList<>();
         List<ReconcileReport.TimeAnomalyEntry> timeAnomalies = new ArrayList<>();
-
-        var iter = ctpReader.records();
         while (iter.hasNext()) {
             CtpRecord ctp = iter.next();
             ctpCount++;
@@ -178,10 +187,16 @@ public final class ComparisonEngine {
             result = new ReconcileResult.Passed();
         }
 
+        // ctpFile field of the report holds whichever carve-side source is in use (v0.1
+        // .ctp file path OR v0.1.1 carve-data dir path).
+        String carveSource = options.ctpFile()
+                .map(java.nio.file.Path::toString)
+                .or(() -> options.carveData().map(java.nio.file.Path::toString))
+                .orElse("<unspecified>");
         return new ReconcileReport(
                 "0.1.0",
                 Instant.now(),
-                options.ctpFile().toString(),
+                carveSource,
                 new ReconcileReport.SourceDescriptor(
                         options.sourceType(),
                         options.source(),

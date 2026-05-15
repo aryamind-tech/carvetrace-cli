@@ -41,7 +41,10 @@ class ComparisonEngineTest {
     private ReconcileOptions opts(Path ctp, List<String> compareCols, List<String> piiCols,
                                   Duration tol) {
         return new ReconcileOptions(
-                ctp, "in-memory", "json",
+                Optional.of(ctp), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false,
+                "in-memory", "json",
                 Optional.empty(), Optional.empty(), Optional.empty(),
                 "tx_id", compareCols, piiCols,
                 Optional.empty(), Optional.empty(),

@@ -4,7 +4,9 @@
  */
 package io.carvetrace.cli.reconcile;
 
+import io.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
 import io.carvetrace.cli.reconcile.ctp.CtpReader;
+import io.carvetrace.cli.reconcile.ctp.CtpRecord;
 import io.carvetrace.cli.reconcile.render.JsonReportRenderer;
 import io.carvetrace.cli.reconcile.render.MarkdownReportRenderer;
 import io.carvetrace.cli.reconcile.render.ReportRenderer;
@@ -45,7 +47,14 @@ final class ReconcileRunner {
     ReconcileResult run() {
         if (options.verbose()) {
             out.println("carvetrace reconcile");
-            out.println("  ctp:           " + options.ctpFile());
+            if (options.ctpFile().isPresent()) {
+                out.println("  ctp:           " + options.ctpFile().get());
+            } else if (options.carveData().isPresent()) {
+                out.println("  carve-data:    " + options.carveData().get());
+                out.println("  producer-id:   " + options.producerId().orElse("default"));
+                out.println("  shard-id:      " + options.shardId().orElse(0));
+                out.println("  open-mode:     " + (options.readOnly() ? "READ_ONLY" : "SECONDARY"));
+            }
             out.println("  source:        " + options.source());
             out.println("  source-type:   " + options.sourceType());
             options.table().ifPresent(t -> out.println("  table:         " + t));
@@ -81,9 +90,26 @@ final class ReconcileRunner {
         }
 
         ReconcileReport report;
-        try (CtpReader ctpReader = new CtpReader(options.ctpFile(), options.txIdColumn())) {
+        try {
             ComparisonEngine engine = new ComparisonEngine(options, pseudonymizer);
-            report = engine.reconcile(ctpReader, source);
+            if (options.usesRocksDbDirect()) {
+                RocksDbCarveDataReader.OpenMode mode = options.readOnly()
+                        ? RocksDbCarveDataReader.OpenMode.READ_ONLY
+                        : RocksDbCarveDataReader.OpenMode.SECONDARY;
+                try (RocksDbCarveDataReader reader = new RocksDbCarveDataReader(
+                        options.carveData().orElseThrow(),
+                        options.txIdColumn(),
+                        mode)) {
+                    java.util.Iterator<CtpRecord> records =
+                            reader.records(options.since(), options.until());
+                    report = engine.reconcile(records, source);
+                }
+            } else {
+                try (CtpReader ctpReader = new CtpReader(
+                        options.ctpFile().orElseThrow(), options.txIdColumn())) {
+                    report = engine.reconcile(ctpReader, source);
+                }
+            }
         } catch (Exception e) {
             err.println("reconciliation failed: " + e.getMessage());
             return new ReconcileResult.Error("comparison failed: " + e.getMessage());
