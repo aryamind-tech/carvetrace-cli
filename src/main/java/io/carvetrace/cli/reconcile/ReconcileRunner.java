@@ -8,6 +8,14 @@ import io.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
 import io.carvetrace.cli.reconcile.ctp.CtpReader;
 import io.carvetrace.cli.reconcile.ctp.CtpRecord;
 import io.carvetrace.cli.reconcile.render.JsonReportRenderer;
+import io.carvetrace.cli.reconcile.report.CanonicalReportFromReconcileAdapter;
+import io.carvetrace.cli.reconcile.report.PemKeyLoader;
+import io.carvetrace.protocol.report.proto.Attestation;
+import io.carvetrace.protocol.report.proto.CanonicalReport;
+import io.carvetrace.verify.report.AttestationSigner;
+import io.carvetrace.verify.report.render.HtmlReportRenderer;
+import io.carvetrace.verify.report.render.PdfReportRenderer;
+import io.carvetrace.verify.report.render.RenderedReport;
 import io.carvetrace.cli.reconcile.render.MarkdownReportRenderer;
 import io.carvetrace.cli.reconcile.render.ReportRenderer;
 import io.carvetrace.cli.reconcile.source.CsvSourceAdapter;
@@ -119,7 +127,7 @@ final class ReconcileRunner {
 
         // Render
         ReportRenderer renderer = "markdown".equals(options.format())
-                ? new MarkdownReportRenderer()
+                ? new io.carvetrace.cli.reconcile.render.MarkdownReportRenderer()
                 : new JsonReportRenderer();
         try {
             if (options.output().isPresent()) {
@@ -137,7 +145,85 @@ final class ReconcileRunner {
             return new ReconcileResult.Error("render failed: " + e.getMessage());
         }
 
+        // v0.1.1 — emit a signed CarveTrace report alongside the JSON/Markdown if requested.
+        if (options.outputReport().isPresent() && options.signingKey().isPresent()) {
+            try {
+                emitSignedReport(report, options.outputReport().get(),
+                        options.reportFormat(), options.signingKey().get());
+                if (options.verbose()) {
+                    out.println("signed report written : " + options.outputReport().get());
+                }
+            } catch (Exception e) {
+                err.println("failed to emit signed report: " + e.getMessage());
+                return new ReconcileResult.Error("signed-report emit failed: " + e.getMessage());
+            }
+        }
+
         return mapResult(report);
+    }
+
+    private void emitSignedReport(
+            ReconcileReport reconcileReport,
+            java.nio.file.Path outputPath,
+            String format,
+            java.nio.file.Path signingKeyPem) throws Exception {
+        java.security.PrivateKey privKey = PemKeyLoader.loadPrivate(signingKeyPem);
+        // Derive the matching public key (Q = d × G) and use ITS encoded SPKI for the
+        // fingerprint — that's what AttestationVerifier checks against. The fingerprint of the
+        // PRIVATE key would never match anything the verifier can recompute from the public key.
+        java.security.PublicKey pubKey = PemKeyLoader.publicFromPrivate(privKey);
+        byte[] producerKeyFingerprint = PemKeyLoader.fingerprintOf(pubKey);
+
+        long generatedAtHlc = System.currentTimeMillis();
+        // v0.1.1 — chain root is empty for the cli reconcile path (the operator does not yet
+        // load the producer's chain head store). Phase 4.3 wires the real chain root.
+        byte[] chainRoot = new byte[32];
+
+        CanonicalReport canonical = CanonicalReportFromReconcileAdapter.adapt(
+                reconcileReport, options, chainRoot, producerKeyFingerprint, generatedAtHlc);
+        Attestation attestation = AttestationSigner.sign(
+                canonical, privKey, producerKeyFingerprint, generatedAtHlc);
+        RenderedReport rendered = new RenderedReport(canonical, attestation);
+
+        java.util.Map<String, byte[]> outputs = new java.util.LinkedHashMap<>();
+        switch (format) {
+            case "html"     -> outputs.put("html",     HtmlReportRenderer.render(rendered));
+            case "pdf"      -> outputs.put("pdf",      PdfReportRenderer.render(rendered));
+            case "markdown" -> outputs.put("markdown",
+                    io.carvetrace.verify.report.render.MarkdownReportRenderer.render(rendered));
+            case "json"     -> outputs.put("json",
+                    io.carvetrace.verify.report.render.JsonReportRenderer.render(rendered));
+            case "all" -> {
+                outputs.put("html",     HtmlReportRenderer.render(rendered));
+                outputs.put("pdf",      PdfReportRenderer.render(rendered));
+                outputs.put("markdown",
+                        io.carvetrace.verify.report.render.MarkdownReportRenderer.render(rendered));
+                outputs.put("json",
+                        io.carvetrace.verify.report.render.JsonReportRenderer.render(rendered));
+            }
+            default -> throw new IllegalStateException("unknown report format: " + format);
+        }
+
+        for (java.util.Map.Entry<String, byte[]> e : outputs.entrySet()) {
+            java.nio.file.Path target;
+            if ("all".equals(format)) {
+                target = outputPath.resolveSibling(
+                        outputPath.getFileName().toString() + "." + extensionFor(e.getKey()));
+            } else {
+                target = outputPath;
+            }
+            java.nio.file.Files.write(target, e.getValue());
+        }
+    }
+
+    private static String extensionFor(String format) {
+        return switch (format) {
+            case "html" -> "html";
+            case "pdf"  -> "pdf";
+            case "markdown" -> "md";
+            case "json" -> "json";
+            default -> "out";
+        };
     }
 
     private ReconcileResult mapResult(ReconcileReport report) {

@@ -176,6 +176,25 @@ public final class ReconcileCommand implements Callable<Integer> {
     @Option(names = "--verbose", description = "Detailed event-by-event log")
     boolean verbose;
 
+    @Option(
+            names = "--output-report",
+            description = "Optional — also emit a signed CarveTrace report to this path. Format"
+                    + " is selected by --report-format. Requires --signing-key.")
+    Path outputReport;
+
+    @Option(
+            names = "--report-format",
+            description = "Format for --output-report : html | pdf | markdown | json | all"
+                    + " (default: pdf)",
+            defaultValue = "pdf")
+    String reportFormat;
+
+    @Option(
+            names = "--signing-key",
+            description = "Path to an unencrypted PKCS#8 PEM EC private key — used to sign the"
+                    + " --output-report attestation. Only required when --output-report is set.")
+    Path signingKey;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
@@ -212,6 +231,18 @@ public final class ReconcileCommand implements Callable<Integer> {
         if (!List.of("json", "markdown").contains(format.toLowerCase())) {
             err.println("unknown --format: " + format + " (expected json|markdown)");
             return 3;
+        }
+        if (outputReport != null) {
+            if (signingKey == null) {
+                err.println("--output-report requires --signing-key");
+                return 3;
+            }
+            if (!List.of("html", "pdf", "markdown", "json", "all")
+                    .contains(reportFormat.toLowerCase())) {
+                err.println("unknown --report-format: " + reportFormat
+                        + " (expected html|pdf|markdown|json|all)");
+                return 3;
+            }
         }
 
         Optional<Instant> since;
@@ -250,6 +281,9 @@ public final class ReconcileCommand implements Callable<Integer> {
                 timeColumn,
                 Optional.ofNullable(output),
                 format.toLowerCase(),
+                Optional.ofNullable(outputReport),
+                reportFormat.toLowerCase(),
+                Optional.ofNullable(signingKey),
                 verbose);
 
         ReconcileRunner runner = new ReconcileRunner(options, out, err);

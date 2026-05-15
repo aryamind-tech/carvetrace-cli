@@ -47,6 +47,9 @@ public record ReconcileOptions(
         String timeColumn,
         Optional<Path> output,
         String format,
+        Optional<Path> outputReport,
+        String reportFormat,
+        Optional<Path> signingKey,
         boolean verbose) {
 
     public ReconcileOptions {

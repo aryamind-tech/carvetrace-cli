@@ -48,7 +48,9 @@ class ComparisonEngineTest {
                 Optional.empty(), Optional.empty(), Optional.empty(),
                 "tx_id", compareCols, piiCols,
                 Optional.empty(), Optional.empty(),
-                tol, "created_at", Optional.empty(), "json", false);
+                tol, "created_at", Optional.empty(), "json",
+                Optional.empty(), "pdf", Optional.empty(),
+                false);
     }
 
     private Pseudonymizer p() {
