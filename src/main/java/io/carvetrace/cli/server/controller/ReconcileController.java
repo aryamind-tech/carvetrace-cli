@@ -10,6 +10,7 @@ import io.carvetrace.cli.server.service.ReconcileJobService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,16 +38,19 @@ public class ReconcileController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
+    @PreAuthorize("hasRole('OPERATOR')")
     public ReconcileJobDto submit(@Valid @RequestBody ReconcileRequestDto request) {
         return service.submit(request);
     }
 
     @GetMapping("/{jobId}")
+    @PreAuthorize("hasRole('VIEWER')")
     public ReconcileJobDto get(@PathVariable String jobId) {
         return service.get(jobId);
     }
 
     @GetMapping("/history")
+    @PreAuthorize("hasRole('VIEWER')")
     public List<ReconcileJobDto> history() {
         return service.history();
     }

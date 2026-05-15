@@ -7,6 +7,7 @@ package io.carvetrace.cli.server.controller;
 import io.carvetrace.cli.server.dto.ChainStatusDto;
 import io.carvetrace.cli.server.service.ChainStatusService;
 import java.io.IOException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/chain")
+@PreAuthorize("hasRole('VIEWER')")
 public class ChainController {
 
     private final ChainStatusService service;

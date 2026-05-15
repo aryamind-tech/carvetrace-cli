@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,17 +32,20 @@ public class AnchorController {
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('VIEWER')")
     public List<AnchorDto> list() throws IOException {
         return query.list();
     }
 
     @GetMapping("/latest")
+    @PreAuthorize("hasRole('VIEWER')")
     public AnchorDto latest() throws IOException {
         return query.latest();
     }
 
     @PostMapping("/manual")
     @ResponseStatus(HttpStatus.ACCEPTED)
+    @PreAuthorize("hasRole('ADMIN')")
     public AnchorJobDto triggerManual() {
         String id = UUID.randomUUID().toString();
         if (!manual.isAvailable()) {

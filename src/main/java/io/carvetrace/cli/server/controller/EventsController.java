@@ -10,6 +10,7 @@ import io.carvetrace.cli.server.dto.PageResultDto;
 import io.carvetrace.cli.server.service.EventQueryService;
 import java.io.IOException;
 import java.util.Optional;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/events")
+@PreAuthorize("hasRole('VIEWER')")
 public class EventsController {
 
     private final EventQueryService service;

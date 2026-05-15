@@ -13,6 +13,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,21 +34,25 @@ public class ReportController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
+    @PreAuthorize("hasRole('OPERATOR')")
     public ReportJobDto submit(@Valid @RequestBody ReportRequestDto request) {
         return service.submit(request);
     }
 
     @GetMapping("/{jobId}")
+    @PreAuthorize("hasRole('VIEWER')")
     public ReportJobDto get(@PathVariable String jobId) {
         return service.get(jobId);
     }
 
     @GetMapping("/history")
+    @PreAuthorize("hasRole('VIEWER')")
     public List<ReportJobDto> history() {
         return service.history();
     }
 
     @GetMapping("/{jobId}/download")
+    @PreAuthorize("hasRole('VIEWER')")
     public ResponseEntity<byte[]> download(@PathVariable String jobId) {
         byte[] body = service.download(jobId);
         ReportJobDto job = service.get(jobId);
