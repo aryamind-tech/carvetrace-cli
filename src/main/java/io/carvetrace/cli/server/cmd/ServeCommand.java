@@ -60,6 +60,22 @@ public final class ServeCommand implements Callable<Integer> {
                     + "anchor trigger; without it /anchors/manual returns FAILED.")
     java.util.List<String> tsaProviders = new java.util.ArrayList<>();
 
+    @Option(names = "--rbac-enabled", negatable = true,
+            description = "Enable role-based access control via reverse-proxy auth headers "
+                    + "(default: true). When false, every request is treated as ADMIN — only "
+                    + "use behind a loopback bind for local development.")
+    Boolean rbacEnabled;
+
+    @Option(names = "--rbac-header-source",
+            description = "Source of authentication headers: 'oauth2-proxy' (default), 'traefik', "
+                    + "or 'custom'.")
+    String rbacHeaderSource;
+
+    @Option(names = "--i-accept-no-auth",
+            description = "DANGEROUS — allow a non-loopback bind with RBAC disabled. "
+                    + "For short-lived testing only ; every request will be treated as ADMIN.")
+    boolean acceptNoAuth = false;
+
     @Override
     public Integer call() throws Exception {
         Map<String, Object> props = new HashMap<>();
@@ -80,6 +96,15 @@ public final class ServeCommand implements Callable<Integer> {
             for (int i = 0; i < tsaProviders.size(); i++) {
                 props.put("carvetrace.tsa-providers[" + i + "]", tsaProviders.get(i));
             }
+        }
+        // v0.2.3 — RBAC config + the StartupSecurityCheck inputs.
+        props.put("carvetrace.server-bind", bindAddress);
+        props.put("carvetrace.accept-no-auth", acceptNoAuth);
+        if (rbacEnabled != null) {
+            props.put("carvetrace.rbac.enabled", rbacEnabled);
+        }
+        if (rbacHeaderSource != null && !rbacHeaderSource.isBlank()) {
+            props.put("carvetrace.rbac.header-source", rbacHeaderSource);
         }
         // Quiet Spring Boot's banner; the CLI is the user surface.
         props.put("spring.main.banner-mode", "off");

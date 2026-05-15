@@ -27,6 +27,17 @@ public class CarveTraceProperties {
     private String signingKeyPath;
     private List<String> tsaProviders = new ArrayList<>();
 
+    /**
+     * v0.2.3 — when true, the server will start with a non-loopback bind even
+     * when RBAC is disabled. ServeCommand sets this from the explicit
+     * {@code --i-accept-no-auth} flag ; defaults to false so the safe path
+     * is the default.
+     */
+    private boolean acceptNoAuth = false;
+
+    /** Echo of {@code server.address} so {@link io.carvetrace.cli.server.auth.StartupSecurityCheck} can inspect it. */
+    private String serverBind = "127.0.0.1";
+
     public String getDataPath() { return dataPath; }
     public void setDataPath(String dataPath) { this.dataPath = dataPath; }
 
@@ -44,4 +55,10 @@ public class CarveTraceProperties {
 
     public List<String> getTsaProviders() { return tsaProviders; }
     public void setTsaProviders(List<String> tsaProviders) { this.tsaProviders = tsaProviders; }
+
+    public boolean isAcceptNoAuth() { return acceptNoAuth; }
+    public void setAcceptNoAuth(boolean acceptNoAuth) { this.acceptNoAuth = acceptNoAuth; }
+
+    public String getServerBind() { return serverBind; }
+    public void setServerBind(String serverBind) { this.serverBind = serverBind; }
 }
