@@ -1,0 +1,186 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ * Licensed under the Apache License, Version 2.0
+ */
+package io.carvetrace.cli.server.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import io.carvetrace.cli.server.auth.AuthHeaderFilter.AuthenticatedPrincipal;
+import io.carvetrace.cli.server.auth.RbacProperties.RoleMapping;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+class AuthHeaderFilterTest {
+
+    private RbacProperties props;
+    private AuditLogger audit;
+
+    @BeforeEach
+    void setUp() {
+        props = new RbacProperties();
+        Map<String, RoleMapping> mappings = new HashMap<>();
+        mappings.put("VIEWER", roles("audit-readers"));
+        mappings.put("OPERATOR", roles("ops"));
+        mappings.put("ADMIN", roles("admins"));
+        props.setRoleMappings(mappings);
+        audit = new AuditLogger();
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void oauth2_proxy_headers_populate_role_and_principal()
+            throws ServletException, IOException {
+        props.setHeaderSource("oauth2-proxy");
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.addHeader("X-Auth-Request-User", "alice@example.com");
+        req.addHeader("X-Auth-Request-Groups", "audit-readers");
+
+        runFilter(req);
+
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        assertThat(a).isNotNull();
+        assertThat(a.getName()).isEqualTo("alice@example.com");
+        assertThat(((AuthenticatedPrincipal) a.getDetails()).role()).isEqualTo(Role.VIEWER);
+        assertThat(a.getAuthorities()).anyMatch(g -> "ROLE_VIEWER".equals(g.getAuthority()));
+    }
+
+    @Test
+    void traefik_headers_resolve_through_forwarded_user_and_groups()
+            throws ServletException, IOException {
+        props.setHeaderSource("traefik");
+        MockHttpServletRequest req = req("/api/v1/reconcile");
+        req.addHeader("X-Forwarded-User", "bob@example.com");
+        req.addHeader("X-Forwarded-Groups", "compliance-readers, ops");
+
+        runFilter(req);
+
+        AuthenticatedPrincipal p = (AuthenticatedPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getDetails();
+        assertThat(p.user()).isEqualTo("bob@example.com");
+        assertThat(p.role()).isEqualTo(Role.OPERATOR);
+        assertThat(p.groups()).containsExactlyInAnyOrder("compliance-readers", "ops");
+    }
+
+    @Test
+    void custom_headers_use_configured_names()
+            throws ServletException, IOException {
+        props.setHeaderSource("custom");
+        props.setCustomUserHeader("X-User");
+        props.setCustomGroupsHeader("X-Groups");
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.addHeader("X-User", "carol@example.com");
+        req.addHeader("X-Groups", "admins");
+
+        runFilter(req);
+
+        AuthenticatedPrincipal p = (AuthenticatedPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getDetails();
+        assertThat(p.role()).isEqualTo(Role.ADMIN);
+    }
+
+    @Test
+    void missing_user_header_on_loopback_with_bypass_promotes_to_admin()
+            throws ServletException, IOException {
+        props.setAllowBypassOnLocalhost(true);
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.setRemoteAddr("127.0.0.1");
+
+        runFilter(req);
+
+        AuthenticatedPrincipal p = (AuthenticatedPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getDetails();
+        assertThat(p.user()).isEqualTo(AuthHeaderFilter.LOCAL_DEV_USER);
+        assertThat(p.role()).isEqualTo(Role.ADMIN);
+    }
+
+    @Test
+    void missing_user_header_on_public_bind_leaves_context_empty()
+            throws ServletException, IOException {
+        props.setAllowBypassOnLocalhost(true);
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.setRemoteAddr("10.0.0.5");
+
+        runFilter(req);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void authenticated_user_with_no_matching_group_clears_context()
+            throws ServletException, IOException {
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.addHeader("X-Auth-Request-User", "intruder@example.com");
+        req.addHeader("X-Auth-Request-Groups", "marketing,finance");
+
+        runFilter(req);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void disabled_rbac_treats_every_request_as_admin()
+            throws ServletException, IOException {
+        props.setEnabled(false);
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.setRemoteAddr("203.0.113.10");
+
+        runFilter(req);
+
+        AuthenticatedPrincipal p = (AuthenticatedPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getDetails();
+        assertThat(p.role()).isEqualTo(Role.ADMIN);
+    }
+
+    @Test
+    void groups_with_whitespace_trim_correctly()
+            throws ServletException, IOException {
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.addHeader("X-Auth-Request-User", "dave@example.com");
+        req.addHeader("X-Auth-Request-Groups", "  ops ,  admins  ");
+
+        runFilter(req);
+
+        AuthenticatedPrincipal p = (AuthenticatedPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getDetails();
+        // Most-privileged wins.
+        assertThat(p.role()).isEqualTo(Role.ADMIN);
+        assertThat(p.groups()).containsExactly("ops", "admins");
+    }
+
+    // ---- helpers ----
+
+    private void runFilter(MockHttpServletRequest req) throws ServletException, IOException {
+        AuthHeaderFilter filter = new AuthHeaderFilter(props, audit);
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+        filter.doFilter(req, resp, chain);
+    }
+
+    private static MockHttpServletRequest req(String uri) {
+        MockHttpServletRequest r = new MockHttpServletRequest("GET", uri);
+        r.setRemoteAddr("203.0.113.42");
+        return r;
+    }
+
+    private static RoleMapping roles(String... groups) {
+        RoleMapping m = new RoleMapping();
+        m.setGroups(List.of(groups));
+        return m;
+    }
+}

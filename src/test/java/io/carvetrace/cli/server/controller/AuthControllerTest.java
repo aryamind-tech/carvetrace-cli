@@ -1,0 +1,67 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ * Licensed under the Apache License, Version 2.0
+ */
+package io.carvetrace.cli.server.controller;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(controllers = AuthController.class)
+@AutoConfigureMockMvc(addFilters = false)
+@org.springframework.context.annotation.Import(
+        io.carvetrace.cli.server.auth.TestMethodSecurityConfig.class)
+class AuthControllerTest {
+
+    @Autowired MockMvc mvc;
+
+    @Test
+    @WithMockUser(username = "alice", roles = "ADMIN")
+    void GET_auth_me_returns_admin_permitted_operations() throws Exception {
+        mvc.perform(get("/api/v1/auth/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("alice"))
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.permittedOperations",
+                        org.hamcrest.Matchers.hasItems(
+                                "view_events", "verify_file",
+                                "run_reconcile", "generate_report", "generate_spotlight",
+                                "trigger_manual_anchor", "view_actuator")));
+    }
+
+    @Test
+    @WithMockUser(username = "bob", roles = "VIEWER")
+    void GET_auth_me_for_VIEWER_only_returns_read_permissions() throws Exception {
+        mvc.perform(get("/api/v1/auth/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("VIEWER"))
+                .andExpect(jsonPath("$.permittedOperations",
+                        org.hamcrest.Matchers.hasItem("view_events")))
+                .andExpect(jsonPath("$.permittedOperations",
+                        org.hamcrest.Matchers.not(
+                                org.hamcrest.Matchers.hasItem("run_reconcile"))))
+                .andExpect(jsonPath("$.permittedOperations",
+                        org.hamcrest.Matchers.not(
+                                org.hamcrest.Matchers.hasItem("trigger_manual_anchor"))));
+    }
+
+    @Test
+    @WithMockUser(username = "carol", roles = "OPERATOR")
+    void GET_auth_me_for_OPERATOR_includes_generation_but_not_admin_ops() throws Exception {
+        mvc.perform(get("/api/v1/auth/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("OPERATOR"))
+                .andExpect(jsonPath("$.permittedOperations",
+                        org.hamcrest.Matchers.hasItem("run_reconcile")))
+                .andExpect(jsonPath("$.permittedOperations",
+                        org.hamcrest.Matchers.not(
+                                org.hamcrest.Matchers.hasItem("trigger_manual_anchor"))));
+    }
+}

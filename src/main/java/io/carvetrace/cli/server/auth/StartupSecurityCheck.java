@@ -28,6 +28,8 @@ public class StartupSecurityCheck implements ApplicationListener<ApplicationStar
 
     private final CarveTraceProperties props;
     private final RbacProperties rbac;
+    /** Hook overridden in tests so we don't actually tear the JVM down. */
+    java.util.function.IntConsumer exitHandler = code -> System.exit(code);
 
     public StartupSecurityCheck(CarveTraceProperties props, RbacProperties rbac) {
         this.props = props;
@@ -72,6 +74,6 @@ public class StartupSecurityCheck implements ApplicationListener<ApplicationStar
         LOG.error("====================================================================");
 
         int code = SpringApplication.exit(event.getApplicationContext(), () -> 1);
-        System.exit(code == 0 ? 1 : code);
+        exitHandler.accept(code == 0 ? 1 : code);
     }
 }
