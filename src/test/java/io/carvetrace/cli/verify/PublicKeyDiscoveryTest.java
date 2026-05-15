@@ -41,13 +41,24 @@ class PublicKeyDiscoveryTest {
 
     @Test
     void returns_not_found_with_full_tried_list_when_nothing_present(@TempDir Path tmp) throws Exception {
-        Path report = tmp.resolve("report.pdf");
-        Files.writeString(report, "%PDF-1.4");
-        PublicKeyDiscovery.Result r = PublicKeyDiscovery.discover(report);
-        assertFalse(r.found());
-        assertNull(r.path());
-        assertFalse(r.triedLocations().isEmpty(),
-                "tried list MUST be non-empty so the verifier can surface it as a clear error");
+        // Override user.home so the discovery's last-resort sample-app convention path
+        // (~/carvetrace-sample/keys/producer-key.pem) doesn't accidentally match a key
+        // left by a previous test or sample run on the same machine.
+        String oldHome = System.getProperty("user.home");
+        try {
+            System.setProperty("user.home", tmp.toString());
+            Path report = tmp.resolve("report.pdf");
+            Files.writeString(report, "%PDF-1.4");
+            PublicKeyDiscovery.Result r = PublicKeyDiscovery.discover(report);
+            assertFalse(r.found(), "no convention path should resolve under a fresh tmp HOME");
+            assertNull(r.path());
+            assertFalse(r.triedLocations().isEmpty(),
+                    "tried list MUST be non-empty so the verifier can surface it as a clear error");
+        } finally {
+            if (oldHome != null) {
+                System.setProperty("user.home", oldHome);
+            }
+        }
     }
 
     @Test
