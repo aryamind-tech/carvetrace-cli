@@ -38,6 +38,13 @@ public class StartupSecurityCheck implements ApplicationListener<ApplicationStar
 
     @Override
     public void onApplicationEvent(ApplicationStartedEvent event) {
+        // v0.2.3 — surface the parsed RBAC mapping at startup so operators can
+        // sanity-check the YAML/JSON binding without having to scrape audit
+        // logs. Empty here means "you set up role-mappings but it didn't
+        // bind" — usually a typo in the property path.
+        LOG.info("StartupSecurityCheck : rbac.enabled={} header-source={} role-mappings={}",
+                rbac.isEnabled(), rbac.getHeaderSource(),
+                rbac.getRoleMappings() == null ? "(null)" : rbac.getRoleMappings());
         String bind = props.getServerBind();
         boolean loopback = bind == null
                 || bind.equals("127.0.0.1")

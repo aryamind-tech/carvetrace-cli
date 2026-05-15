@@ -4,6 +4,7 @@
  */
 package io.carvetrace.cli.server.auth;
 
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -32,6 +33,7 @@ import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity(prePostEnabled = true)
+@EnableConfigurationProperties(RbacProperties.class)
 public class AuthHeaderConfiguration {
 
     @Bean

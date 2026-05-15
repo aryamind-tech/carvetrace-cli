@@ -7,7 +7,6 @@ package io.carvetrace.cli.server.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import io.carvetrace.cli.server.auth.AuthHeaderFilter.AuthenticatedPrincipal;
-import io.carvetrace.cli.server.auth.RbacProperties.RoleMapping;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
@@ -30,10 +29,10 @@ class AuthHeaderFilterTest {
     @BeforeEach
     void setUp() {
         props = new RbacProperties();
-        Map<String, RoleMapping> mappings = new HashMap<>();
-        mappings.put("VIEWER", roles("audit-readers"));
-        mappings.put("OPERATOR", roles("ops"));
-        mappings.put("ADMIN", roles("admins"));
+        Map<String, List<String>> mappings = new HashMap<>();
+        mappings.put("VIEWER", List.of("audit-readers"));
+        mappings.put("OPERATOR", List.of("ops"));
+        mappings.put("ADMIN", List.of("admins"));
         props.setRoleMappings(mappings);
         audit = new AuditLogger();
     }
@@ -122,7 +121,7 @@ class AuthHeaderFilterTest {
     }
 
     @Test
-    void authenticated_user_with_no_matching_group_clears_context()
+    void authenticated_user_with_no_matching_group_gets_NONE_role()
             throws ServletException, IOException {
         MockHttpServletRequest req = req("/api/v1/events");
         req.addHeader("X-Auth-Request-User", "intruder@example.com");
@@ -130,7 +129,16 @@ class AuthHeaderFilterTest {
 
         runFilter(req);
 
-        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        // Authentication populated (user IS authenticated) but with no
+        // role authorities ; @PreAuthorize then fails → 403. This is the
+        // contract documented in /tmp/carvetrace-auth-shipped.md Phase 7.
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        assertThat(a).isNotNull();
+        AuthenticatedPrincipal p = (AuthenticatedPrincipal) a.getDetails();
+        assertThat(p.user()).isEqualTo("intruder@example.com");
+        assertThat(p.role()).isEqualTo(Role.NONE);
+        assertThat(a.getAuthorities()).noneMatch(g ->
+                g.getAuthority().startsWith("ROLE_"));
     }
 
     @Test
@@ -178,9 +186,4 @@ class AuthHeaderFilterTest {
         return r;
     }
 
-    private static RoleMapping roles(String... groups) {
-        RoleMapping m = new RoleMapping();
-        m.setGroups(List.of(groups));
-        return m;
-    }
 }

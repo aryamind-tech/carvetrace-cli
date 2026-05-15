@@ -90,10 +90,12 @@ public class AuthHeaderFilter extends OncePerRequestFilter {
 
         Role role = mapToRole(groups);
         if (role == Role.NONE) {
-            // Authenticated but no matching role — clear context so the
-            // authorization layer can return 403 via the standard path.
+            // Authenticated but no matching role — establish an authentication
+            // carrying NO role authorities. @PreAuthorize then fails with
+            // AccessDeniedException → 403 (the user IS authenticated, they
+            // just lack a CarveTrace role).
             audit.logDenial(user, role, request, null);
-            SecurityContextHolder.clearContext();
+            setAuthentication(user, groups, Role.NONE);
             chain.doFilter(request, response);
             return;
         }
@@ -154,7 +156,15 @@ public class AuthHeaderFilter extends OncePerRequestFilter {
 
     private static void setAuthentication(String user, List<String> groups, Role role) {
         List<GrantedAuthority> authorities = new ArrayList<>();
-        authorities.add(new SimpleGrantedAuthority(role.springAuthority()));
+        // Grant every role authority up to and including the user's resolved
+        // tier so a hasRole('VIEWER') check passes for OPERATOR + ADMIN
+        // without forcing every @PreAuthorize to encode the hierarchy. This
+        // mirrors Role.canExercise() at the Spring-Security layer.
+        for (Role r : new Role[]{Role.VIEWER, Role.OPERATOR, Role.ADMIN}) {
+            if (role.canExercise(r)) {
+                authorities.add(new SimpleGrantedAuthority(r.springAuthority()));
+            }
+        }
         // Also expose each upstream group as a raw authority so future
         // permission-aware code can target groups directly.
         for (String g : groups) authorities.add(new SimpleGrantedAuthority("GROUP_" + g));

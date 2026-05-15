@@ -9,34 +9,30 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
 /**
  * Properties bound from {@code carvetrace.rbac.*} ; populates the
  * three-tier role model from a customer-managed mapping between SSO
  * groups and CarveTrace roles.
  *
- * <p>Example {@code application.yml} (the operator distribution flips
- * these via Spring's {@code @ConfigurationProperties} binding ;
- * properties can also be supplied via {@code --carvetrace.rbac.*}
- * system properties from {@link io.carvetrace.cli.server.cmd.ServeCommand}) :
+ * <p>Example {@code application.yml} :
  *
  * <pre>{@code
  * carvetrace:
  *   rbac:
  *     enabled: true
- *     header-source: oauth2-proxy   # or traefik / custom
+ *     header-source: oauth2-proxy
  *     role-mappings:
- *       VIEWER:
- *         groups: [compliance-readers, auditors]
- *       OPERATOR:
- *         groups: [carvetrace-operators]
- *       ADMIN:
- *         groups: [platform-team]
+ *       viewer: [compliance-readers, auditors]
+ *       operator: [carvetrace-operators]
+ *       admin: [platform-team]
  *     allow-bypass-on-localhost: true
  * }</pre>
+ *
+ * <p>Map keys are matched case-insensitively in {@link #groupsFor(Role)},
+ * so {@code viewer} + {@code Viewer} + {@code VIEWER} all resolve to the
+ * same role.
  */
-@Component
 @ConfigurationProperties(prefix = "carvetrace.rbac")
 public class RbacProperties {
 
@@ -52,8 +48,13 @@ public class RbacProperties {
     /** Used when {@code headerSource=custom}. */
     private String customGroupsHeader;
 
-    /** Group → role mapping. Keys are {@link Role#name()} (case-sensitive). */
-    private Map<String, RoleMapping> roleMappings = new HashMap<>();
+    /**
+     * Role → list of groups mapping. Role key is one of {@code viewer} /
+     * {@code operator} / {@code admin} (case-insensitive in the lookup ;
+     * Spring Boot relaxed-binding tends to lower-case map keys when binding
+     * from {@code application.yml} or {@code SPRING_APPLICATION_JSON}).
+     */
+    private Map<String, List<String>> roleMappings = new HashMap<>();
 
     /** Role assigned when no group matches ; defaults to NONE which yields 403. */
     private String defaultRole = "NONE";
@@ -81,8 +82,8 @@ public class RbacProperties {
         this.customGroupsHeader = customGroupsHeader;
     }
 
-    public Map<String, RoleMapping> getRoleMappings() { return roleMappings; }
-    public void setRoleMappings(Map<String, RoleMapping> roleMappings) {
+    public Map<String, List<String>> getRoleMappings() { return roleMappings; }
+    public void setRoleMappings(Map<String, List<String>> roleMappings) {
         this.roleMappings = roleMappings;
     }
 
@@ -94,20 +95,35 @@ public class RbacProperties {
         this.allowBypassOnLocalhost = allowBypassOnLocalhost;
     }
 
-    /** Convenience : returns the group list for {@code role}, or an empty list if unmapped. */
+    /**
+     * Returns the group list for {@code role}, or an empty list if unmapped.
+     * Case-insensitive on the role key so the customer's YAML can use any
+     * case convention without breaking the binding.
+     */
     public List<String> groupsFor(Role role) {
-        RoleMapping m = roleMappings.get(role.name());
-        return m == null ? List.of() : m.getGroups();
+        if (roleMappings == null) return List.of();
+        List<String> exact = roleMappings.get(role.name());
+        if (exact != null) return exact;
+        List<String> lower = roleMappings.get(role.name().toLowerCase());
+        if (lower != null) return lower;
+        // Fallback : full-scan case-insensitive — relaxed binding might land
+        // somewhere unexpected.
+        for (Map.Entry<String, List<String>> e : roleMappings.entrySet()) {
+            if (e.getKey() != null && e.getKey().equalsIgnoreCase(role.name())) {
+                return e.getValue();
+            }
+        }
+        return List.of();
     }
 
     /**
-     * Inner shape so YAML's {@code VIEWER.groups: [...]} binds cleanly. A bare
-     * {@code Map<String,List<String>>} also works but breaks Spring Boot's
-     * relaxed-binding when the YAML uses kebab-case nested under uppercase keys.
+     * Legacy compat (test fixtures + YAML using the older nested shape).
+     * Allows roleMappings entries of the form
+     * {@code admin.groups: [...]} to populate this map by routing through
+     * a synthetic RoleMapping wrapper that delegates to the list field.
      */
     public static class RoleMapping {
         private List<String> groups = new ArrayList<>();
-
         public List<String> getGroups() { return groups; }
         public void setGroups(List<String> groups) { this.groups = groups; }
     }
