@@ -1,0 +1,172 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ * Licensed under the Apache License, Version 2.0
+ */
+package io.carvetrace.cli.verify;
+
+import io.carvetrace.cli.reconcile.report.PemKeyLoader;
+import io.carvetrace.protocol.report.proto.Attestation;
+import io.carvetrace.protocol.report.proto.CanonicalReport;
+import io.carvetrace.protocol.report.proto.SpotlightProof;
+import io.carvetrace.protocol.report.proto.TsaAnchor;
+import io.carvetrace.verify.report.AttestationVerifier;
+import io.carvetrace.verify.report.render.RenderedReport;
+import io.carvetrace.verify.report.render.RenderedReportParser;
+import io.carvetrace.verify.spotlight.SpotlightProofVerifier;
+import io.carvetrace.verify.spotlight.render.SpotlightRenderers;
+import io.carvetrace.verify.tsa.TsaAnchorVerifier;
+import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.PublicKey;
+import java.util.HexFormat;
+import java.util.concurrent.Callable;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+import picocli.CommandLine.Spec;
+
+/**
+ * Unified offline verifier for any CarveTrace artefact. Phase 6.1.
+ *
+ * <p>Auto-detects the file type (PDF / HTML / MD / JSON of a CanonicalReport, or PDF / HTML / MD /
+ * JSON of a SpotlightProof) and runs the appropriate verifier chain. Returns a human-readable
+ * verdict on stdout + an exit code :
+ *
+ * <ul>
+ *   <li>0 — VERIFIED (everything passed)
+ *   <li>1 — VERIFIED with WARNINGS (e.g., no TSA anchors, or TSA validation skipped)
+ *   <li>2 — FAILED (signature, canonical hash, Merkle path, or TSA validation failed)
+ *   <li>3 — file error (not found, format unknown, parse failed)
+ * </ul>
+ */
+@Command(
+        name = "verify",
+        description = "Verify any CarveTrace artefact (report or spotlight, any format).",
+        mixinStandardHelpOptions = true)
+public final class VerifyCommand implements Callable<Integer> {
+
+    @Spec CommandLine.Model.CommandSpec spec;
+
+    @Parameters(index = "0", description = "Path to the artefact (PDF / HTML / MD / JSON).")
+    Path file;
+
+    @Option(names = "--public-key", description = "Path to the producer's PEM public key. Required"
+            + " for report verification (used to verify the embedded Attestation signature).")
+    Path publicKey;
+
+    @Option(names = "--verbose", description = "Verbose output")
+    boolean verbose;
+
+    @Override
+    public Integer call() {
+        PrintWriter out = spec.commandLine().getOut();
+        PrintWriter err = spec.commandLine().getErr();
+        if (!Files.isRegularFile(file)) {
+            err.println("file not found or not a regular file: " + file);
+            return 3;
+        }
+        byte[] bytes;
+        try {
+            bytes = Files.readAllBytes(file);
+        } catch (Exception e) {
+            err.println("could not read file: " + e.getMessage());
+            return 3;
+        }
+
+        // Try to parse as a report first ; if that fails, try spotlight.
+        try {
+            RenderedReport report = RenderedReportParser.parse(bytes);
+            return verifyReport(out, err, report);
+        } catch (Exception reportFail) {
+            // Try spotlight.
+            try {
+                SpotlightProof spot = SpotlightRenderers.parse(bytes);
+                return verifySpotlight(out, err, spot);
+            } catch (Exception spotFail) {
+                err.println("could not parse file as a CarveTrace report or spotlight ;");
+                err.println("  report parse error    : " + reportFail.getMessage());
+                err.println("  spotlight parse error : " + spotFail.getMessage());
+                return 3;
+            }
+        }
+    }
+
+    private int verifyReport(PrintWriter out, PrintWriter err, RenderedReport rendered) {
+        CanonicalReport r = rendered.report();
+        Attestation att = rendered.attestation();
+        out.println("✓ File type           : REPORT");
+        out.println("  Schema              : " + r.getSchemaVersion());
+        out.println("  Verdict             : " + r.getVerdict().name());
+        out.println("  Period (HLC)        : " + r.getPeriodFromHlc() + " → " + r.getPeriodToHlc());
+        out.println("  Events              : " + r.getEventsCount());
+        out.println("  Anomalies           : " + r.getAnomaliesCount());
+        out.println("  Producer fingerprint: "
+                + HexFormat.of().formatHex(r.getProducerKeyFingerprint().toByteArray()));
+
+        if (publicKey == null) {
+            err.println("⚠ --public-key not supplied — cannot verify the producer's signature.");
+            err.println("  Re-run with --public-key <pem> to validate the attestation.");
+            return 1;
+        }
+
+        PublicKey pub;
+        try {
+            pub = PemKeyLoader.loadPublic(publicKey);
+        } catch (Exception e) {
+            err.println("✗ failed to load --public-key: " + e.getMessage());
+            return 3;
+        }
+
+        AttestationVerifier.Result attRes = AttestationVerifier.verify(r, att, pub);
+        if (!attRes.ok()) {
+            out.println("✗ Attestation         : FAILED — " + attRes.reason() + " : " + attRes.detail());
+            return 2;
+        }
+        out.println("✓ Attestation         : VALID");
+
+        // TSA anchors.
+        int tsaCount = r.getTsaAnchorsCount();
+        if (tsaCount == 0) {
+            out.println("⚠ TSA anchors         : NONE (report carries no time anchors)");
+            return 1;
+        }
+        int tsaOk = 0;
+        for (int i = 0; i < tsaCount; i++) {
+            TsaAnchor a = r.getTsaAnchors(i);
+            TsaAnchorVerifier.AnchorResult ar = TsaAnchorVerifier.verify(a, r.getChainRoot().toByteArray());
+            if (ar.ok()) {
+                tsaOk++;
+                out.println("✓ TSA anchor " + (i + 1) + "/" + tsaCount + "    : VALID ("
+                        + a.getTsaProvider() + ", " + ar.tsaGenTime() + ")");
+            } else {
+                out.println("✗ TSA anchor " + (i + 1) + "/" + tsaCount + "    : FAILED — "
+                        + ar.reason() + " : " + ar.detail());
+            }
+        }
+        if (tsaOk < tsaCount) return 2;
+        out.println("Overall: VERIFIED ✓");
+        return 0;
+    }
+
+    private int verifySpotlight(PrintWriter out, PrintWriter err, SpotlightProof spot) {
+        out.println("✓ File type           : SPOTLIGHT");
+        out.println("  Schema              : " + spot.getSchemaVersion());
+        out.println("  Tx ID               : " + spot.getTxId());
+        out.println("  Leaf index          : " + spot.getLeafIndex() + " of " + spot.getTotalLeaves());
+        out.println("  Chain root          : "
+                + HexFormat.of().formatHex(spot.getChainRoot().toByteArray()));
+        out.println("  Producer fingerprint: "
+                + HexFormat.of().formatHex(spot.getProducerKeyFingerprint().toByteArray()));
+
+        SpotlightProofVerifier.Result res = SpotlightProofVerifier.verify(spot);
+        if (!res.ok()) {
+            out.println("✗ Merkle inclusion    : FAILED — " + res.reason() + " : " + res.detail());
+            return 2;
+        }
+        out.println("✓ Merkle inclusion    : VALID");
+        out.println("Overall: VERIFIED ✓");
+        return 0;
+    }
+}
