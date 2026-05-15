@@ -91,9 +91,9 @@ public final class AnchorCommand implements Runnable {
         @Option(
                 names = "--node-url",
                 description =
-                        "Witness/Store admin URL. Defaults to the ONDE_NODE_URL env var if set,"
+                        "Witness/Store admin URL. Defaults to the CARVETRACE_NODE_URL env var if set,"
                                 + " else localhost:50051.",
-                defaultValue = "${env:ONDE_NODE_URL:-localhost:50051}")
+                defaultValue = "${env:CARVETRACE_NODE_URL:-localhost:50051}")
         String nodeUrl;
 
         @Override
