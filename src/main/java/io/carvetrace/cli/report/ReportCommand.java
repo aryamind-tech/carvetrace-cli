@@ -105,6 +105,12 @@ public final class ReportCommand implements Callable<Integer> {
             description = "Open the RocksDB envelope log in read-only mode (default: secondary)")
     boolean readOnly;
 
+    @Option(
+            names = "--tsa-anchors-dir",
+            description = "Optional — directory of .tsaa proto files (TSA anchors produced by"
+                    + " the carvetrace-sdk-spring-boot-starter scheduler) to embed in the report.")
+    Path tsaAnchorsDir;
+
     @Option(names = "--verbose", description = "Verbose output")
     boolean verbose;
 
@@ -176,6 +182,11 @@ public final class ReportCommand implements Callable<Integer> {
         // 3. Build canonical report. Verdict = VERIFIED (chain replay successful by construction
         // — RocksDbCarveDataReader iterated the persisted envelopes without error).
         long generatedAtHlc = System.currentTimeMillis();
+        java.util.List<io.carvetrace.protocol.report.proto.TsaAnchor> tsaAnchors =
+                tsaAnchorsDir != null
+                        ? io.carvetrace.cli.reconcile.report.CanonicalReportFromReconcileAdapter
+                                .loadAnchorsFromDir(tsaAnchorsDir)
+                        : java.util.List.of();
         CanonicalReport canonical = new CanonicalReportBuilder()
                 .generatedAtHlc(generatedAtHlc)
                 .verdict(CanonicalReport.Verdict.VERIFIED)
@@ -187,6 +198,7 @@ public final class ReportCommand implements Callable<Integer> {
                 .article12Mapping(Article12Coverage.getDefaultInstance())
                 .chainRoot(lastHash)
                 .producerKeyFingerprint(fingerprint)
+                .tsaAnchors(tsaAnchors)
                 .build();
 
         // 4. Sign + render.

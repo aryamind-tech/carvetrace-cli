@@ -195,6 +195,13 @@ public final class ReconcileCommand implements Callable<Integer> {
                     + " --output-report attestation. Only required when --output-report is set.")
     Path signingKey;
 
+    @Option(
+            names = "--tsa-anchors-dir",
+            description = "Optional — directory containing TSA anchors (.tsaa proto files,"
+                    + " produced by the carvetrace-sdk-spring-boot-starter TSA scheduler) to embed"
+                    + " in the signed report.")
+    Path tsaAnchorsDir;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
@@ -284,6 +291,7 @@ public final class ReconcileCommand implements Callable<Integer> {
                 Optional.ofNullable(outputReport),
                 reportFormat.toLowerCase(),
                 Optional.ofNullable(signingKey),
+                Optional.ofNullable(tsaAnchorsDir),
                 verbose);
 
         ReconcileRunner runner = new ReconcileRunner(options, out, err);

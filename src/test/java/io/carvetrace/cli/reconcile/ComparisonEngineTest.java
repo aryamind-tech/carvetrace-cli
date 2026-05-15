@@ -49,7 +49,7 @@ class ComparisonEngineTest {
                 "tx_id", compareCols, piiCols,
                 Optional.empty(), Optional.empty(),
                 tol, "created_at", Optional.empty(), "json",
-                Optional.empty(), "pdf", Optional.empty(),
+                Optional.empty(), "pdf", Optional.empty(), Optional.empty(),
                 false);
     }
 

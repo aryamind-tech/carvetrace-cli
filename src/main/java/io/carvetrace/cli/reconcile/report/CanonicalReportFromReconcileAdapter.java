@@ -12,10 +12,15 @@ import io.carvetrace.protocol.report.proto.Article12Coverage;
 import io.carvetrace.protocol.report.proto.CanonicalReport;
 import io.carvetrace.protocol.report.proto.FieldDiff;
 import io.carvetrace.protocol.report.proto.Methodology;
+import io.carvetrace.protocol.report.proto.TsaAnchor;
 import io.carvetrace.verify.report.CanonicalReportBuilder;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Maps the cli-side {@link ReconcileReport} (Java record) onto the protocol-side
@@ -103,6 +108,12 @@ public final class CanonicalReportFromReconcileAdapter {
                 .setTimeToleranceMs(options.timeTolerance().toMillis())
                 .build();
 
+        // Optional TSA anchors : if --tsa-anchors-dir is supplied, load every .tsaa proto from
+        // the directory and embed them in the report. The Phase 4.4 verifier will validate each.
+        List<TsaAnchor> tsaAnchors = options.tsaAnchorsDir()
+                .map(CanonicalReportFromReconcileAdapter::loadAnchorsFromDir)
+                .orElse(List.of());
+
         return new CanonicalReportBuilder()
                 .generatedAtHlc(generatedAtHlc)
                 .verdict(verdict)
@@ -117,7 +128,29 @@ public final class CanonicalReportFromReconcileAdapter {
                 .methodology(methodology)
                 .chainRoot(chainRoot)
                 .producerKeyFingerprint(producerKeyFingerprint)
+                .tsaAnchors(tsaAnchors)
                 .build();
+    }
+
+    /** Read every .tsaa file in {@code dir} and parse as TsaAnchor protos. Sorted by hlc. */
+    public static List<TsaAnchor> loadAnchorsFromDir(Path dir) {
+        List<TsaAnchor> out = new ArrayList<>();
+        if (!Files.isDirectory(dir)) return out;
+        try (Stream<Path> walk = Files.list(dir)) {
+            for (Path p : walk
+                    .filter(p -> p.getFileName().toString().endsWith(".tsaa"))
+                    .toList()) {
+                try {
+                    out.add(TsaAnchor.parseFrom(Files.readAllBytes(p)));
+                } catch (Exception ignored) {
+                    // skip malformed file
+                }
+            }
+        } catch (IOException ignored) {
+            // directory unreadable — return whatever we collected so far
+        }
+        out.sort((a, b) -> Long.compare(a.getAnchorTimeHlc(), b.getAnchorTimeHlc()));
+        return out;
     }
 
     private static String safe(String s) {

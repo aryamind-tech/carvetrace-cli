@@ -50,6 +50,7 @@ public record ReconcileOptions(
         Optional<Path> outputReport,
         String reportFormat,
         Optional<Path> signingKey,
+        Optional<Path> tsaAnchorsDir,
         boolean verbose) {
 
     public ReconcileOptions {
