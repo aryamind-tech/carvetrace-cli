@@ -1,3 +1,4 @@
 io.carvetrace.cli.retention.RetentionSubcommand
 io.carvetrace.cli.reconcile.ReconcileSubcommand
 io.carvetrace.cli.report.ReportSubcommand
+io.carvetrace.cli.spotlight.SpotlightSubcommand
