@@ -8,14 +8,14 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.witness;
+package com.carvetrace.cli.witness;
 
-import io.carvetrace.store.crypto.KeyManager;
-import io.carvetrace.store.producer.ProducerContext;
-import io.carvetrace.store.witness.WitnessRunner;
-import io.carvetrace.store.witness.analysis.AnalysisFlag;
-import io.carvetrace.verify.spec.CtpWitnessProof;
-import io.carvetrace.verify.spec.SchemaRegistry;
+import com.carvetrace.store.crypto.KeyManager;
+import com.carvetrace.store.producer.ProducerContext;
+import com.carvetrace.store.witness.WitnessRunner;
+import com.carvetrace.store.witness.analysis.AnalysisFlag;
+import com.carvetrace.verify.spec.CtpWitnessProof;
+import com.carvetrace.verify.spec.SchemaRegistry;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;

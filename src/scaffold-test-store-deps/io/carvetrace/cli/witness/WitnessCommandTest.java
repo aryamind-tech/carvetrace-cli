@@ -8,7 +8,7 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.witness;
+package com.carvetrace.cli.witness;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Unit-level coverage for the {@code witness} subcommand. The end-to-end CLI flow ({@code
  * execute("witness", ...)} → produce a real {@code .ctp}) is exercised under {@link
- * io.carvetrace.store.witness.NativeProofGeneratorTest} (proof shape) and {@link
- * io.carvetrace.store.witness.CarvetraceStoreEventSourceTest} (storage adapter). This test focuses on the
+ * com.carvetrace.store.witness.NativeProofGeneratorTest} (proof shape) and {@link
+ * com.carvetrace.store.witness.CarvetraceStoreEventSourceTest} (storage adapter). This test focuses on the
  * CLI-only surface: ISO date parsing, defaults, public-key file resolution helper.
  */
 class WitnessCommandTest {

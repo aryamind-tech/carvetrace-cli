@@ -8,14 +8,14 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.tag;
+package com.carvetrace.cli.tag;
 
-import io.carvetrace.protocol.event.EventHash;
-import io.carvetrace.protocol.tag.CarveTag;
-import io.carvetrace.protocol.tag.TagAlreadyExistsException;
-import io.carvetrace.store.crypto.KeyManager;
-import io.carvetrace.store.producer.ProducerContext;
-import io.carvetrace.store.tag.TagRegistry;
+import com.carvetrace.protocol.event.EventHash;
+import com.carvetrace.protocol.tag.CarveTag;
+import com.carvetrace.protocol.tag.TagAlreadyExistsException;
+import com.carvetrace.store.crypto.KeyManager;
+import com.carvetrace.store.producer.ProducerContext;
+import com.carvetrace.store.tag.TagRegistry;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.file.Files;

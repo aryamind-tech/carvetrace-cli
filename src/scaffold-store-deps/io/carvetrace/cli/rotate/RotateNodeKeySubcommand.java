@@ -8,9 +8,9 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.rotate;
+package com.carvetrace.cli.rotate;
 
-import io.carvetrace.cli.spi.CarveSubcommand;
+import com.carvetrace.cli.spi.CarveSubcommand;
 
 /** ServiceLoader entry point for {@code carvetrace rotate-node-key} (D46.5, prompt 09.10). */
 public final class RotateNodeKeySubcommand implements CarveSubcommand {

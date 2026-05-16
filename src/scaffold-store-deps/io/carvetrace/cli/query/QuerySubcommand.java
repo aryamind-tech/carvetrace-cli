@@ -8,13 +8,13 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.query;
+package com.carvetrace.cli.query;
 
-import io.carvetrace.cli.spi.CarveSubcommand;
+import com.carvetrace.cli.spi.CarveSubcommand;
 
 /**
  * ServiceLoader entry point for the {@code carvetrace query} subcommand (D45.4 / D45.7, prompt 09.09).
- * Registered in {@code META-INF/services/io.carvetrace.cli.spi.CarveSubcommand}.
+ * Registered in {@code META-INF/services/com.carvetrace.cli.spi.CarveSubcommand}.
  */
 public final class QuerySubcommand implements CarveSubcommand {
 

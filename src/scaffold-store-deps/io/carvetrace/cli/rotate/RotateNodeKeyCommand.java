@@ -8,15 +8,15 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.rotate;
+package com.carvetrace.cli.rotate;
 
-import io.carvetrace.protocol.time.HybridLogicalClock;
-import io.carvetrace.store.crypto.KeyManager;
-import io.carvetrace.store.crypto.TlsConfig;
-import io.carvetrace.store.internal.crypto.NodeCertManager;
-import io.carvetrace.store.internal.crypto.NodeIdentity;
-import io.carvetrace.store.internal.crypto.NodeTrustLog;
-import io.carvetrace.store.internal.crypto.NodeTrustStore;
+import com.carvetrace.protocol.time.HybridLogicalClock;
+import com.carvetrace.store.crypto.KeyManager;
+import com.carvetrace.store.crypto.TlsConfig;
+import com.carvetrace.store.internal.crypto.NodeCertManager;
+import com.carvetrace.store.internal.crypto.NodeIdentity;
+import com.carvetrace.store.internal.crypto.NodeTrustLog;
+import com.carvetrace.store.internal.crypto.NodeTrustStore;
 import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.security.KeyPair;

@@ -5,7 +5,7 @@
                              https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>io.carvetrace</groupId>
+    <groupId>com.carvetrace</groupId>
     <artifactId>carvetrace-cli</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <packaging>jar</packaging>
@@ -54,7 +54,7 @@
         <carvetrace.binary.name>carvetrace</carvetrace.binary.name>
 
         <!-- Entry point. -->
-        <carvetrace.cli.main-class>io.carvetrace.cli.CarveTraceCli</carvetrace.cli.main-class>
+        <carvetrace.cli.main-class>com.carvetrace.cli.CarveTraceCli</carvetrace.cli.main-class>
 
         <!-- Library versions. -->
         <picocli.version>4.7.6</picocli.version>
@@ -211,18 +211,18 @@
         </dependency>
 
         <dependency>
-            <groupId>ma.aryamind.carvetrace</groupId>
+            <groupId>com.carvetrace</groupId>
             <artifactId>carvetrace-sdk-java-core</artifactId>
             <version>0.1.0-SNAPSHOT</version>
         </dependency>
 
         <dependency>
-            <groupId>ma.aryamind.carvetrace</groupId>
+            <groupId>com.carvetrace</groupId>
             <artifactId>carvetrace-verify</artifactId>
             <version>0.1.0-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
-                    <groupId>io.carvetrace</groupId>
+                    <groupId>com.carvetrace</groupId>
                     <artifactId>store-server</artifactId>
                 </exclusion>
             </exclusions>
@@ -231,7 +231,7 @@
         <!-- v0.1.1 — RocksDB-direct reconcile reads envelopes via the adapter's
              CarveEventEnvelopeCodec + opens the data dir in secondary / readonly mode. -->
         <dependency>
-            <groupId>ma.aryamind.carvetrace</groupId>
+            <groupId>com.carvetrace</groupId>
             <artifactId>carvetrace-sdk-adapter-rocksdb</artifactId>
             <version>0.1.0-SNAPSHOT</version>
         </dependency>
@@ -256,7 +256,7 @@
              transitively, all of which the tag subcommand needs to open
              a tags chain and load the signing key. -->
         <dependency>
-            <groupId>ma.aryamind.carvetrace</groupId>
+            <groupId>com.carvetrace</groupId>
             <artifactId>carvetrace-protocol</artifactId>
             <version>${carvetrace-protocol.version}</version>
         </dependency>

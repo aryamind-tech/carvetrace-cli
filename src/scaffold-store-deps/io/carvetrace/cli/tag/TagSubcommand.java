@@ -8,13 +8,13 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.tag;
+package com.carvetrace.cli.tag;
 
-import io.carvetrace.cli.spi.CarveSubcommand;
+import com.carvetrace.cli.spi.CarveSubcommand;
 
 /**
  * ServiceLoader entry point for the {@code tag} subcommand. Registered in {@code
- * META-INF/services/io.carvetrace.cli.spi.CarveSubcommand}.
+ * META-INF/services/com.carvetrace.cli.spi.CarveSubcommand}.
  */
 public final class TagSubcommand implements CarveSubcommand {
 

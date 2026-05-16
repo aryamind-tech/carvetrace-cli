@@ -8,12 +8,12 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.query;
+package com.carvetrace.cli.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.carvetrace.store.internal.index.IndexManager;
-import io.carvetrace.store.internal.index.RocksDbIndex;
+import com.carvetrace.store.internal.index.IndexManager;
+import com.carvetrace.store.internal.index.RocksDbIndex;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;

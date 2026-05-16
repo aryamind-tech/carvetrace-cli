@@ -8,12 +8,12 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.anchor;
+package com.carvetrace.cli.anchor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.carvetrace.cli.CarvetraceCli;
-import io.carvetrace.protocol.lifecycle.ExternalTimeAnchorCodec;
+import com.carvetrace.cli.CarvetraceCli;
+import com.carvetrace.protocol.lifecycle.ExternalTimeAnchorCodec;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;

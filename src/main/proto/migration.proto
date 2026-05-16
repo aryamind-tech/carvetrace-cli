@@ -16,9 +16,9 @@ syntax = "proto3";
 // /carvetrace/migrations/{producerId} acquired by the source before it transitions
 // out of IDLE. Lock release happens on COMPLETE or FAILED.
 
-package io.carvetrace.proto.migration;
+package com.carvetrace.proto.migration;
 
-option java_package = "io.carvetrace.proto.migration";
+option java_package = "com.carvetrace.proto.migration";
 option java_multiple_files = true;
 option java_outer_classname = "MigrationProto";
 
@@ -55,7 +55,7 @@ message MigrationProgress {
     int64  events_transferred = 3;
     int64  generation_after   = 4;  // populated on COMPLETE; otherwise 0
 
-    // Mirrors io.carvetrace.server.migration.MigrationState. PROGRESS_ prefix avoids
+    // Mirrors com.carvetrace.server.migration.MigrationState. PROGRESS_ prefix avoids
     // colliding with proto-internal reserved names like UNSPECIFIED.
     enum State {
         STATE_UNSPECIFIED = 0;

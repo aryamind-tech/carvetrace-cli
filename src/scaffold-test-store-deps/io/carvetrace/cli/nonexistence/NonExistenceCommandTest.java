@@ -8,24 +8,24 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.nonexistence;
+package com.carvetrace.cli.nonexistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.google.protobuf.ByteString;
-import io.carvetrace.cli.CarvetraceCli;
-import io.carvetrace.protocol.chain.HashComputer;
-import io.carvetrace.protocol.codec.CarveEventCodec;
-import io.carvetrace.protocol.event.EventHash;
-import io.carvetrace.protocol.event.CarveEvent;
-import io.carvetrace.verify.gen.CtpFileWriter;
-import io.carvetrace.verify.spec.ChainProof;
-import io.carvetrace.verify.spec.CtpWitnessProof;
-import io.carvetrace.verify.spec.ProducerIdentity;
-import io.carvetrace.verify.spec.ProofSubject;
-import io.carvetrace.verify.spec.SchemaRegistry;
-import io.carvetrace.verify.spec.VerificationResult;
-import io.carvetrace.verify.spec.VerificationStatus;
+import com.carvetrace.cli.CarvetraceCli;
+import com.carvetrace.protocol.chain.HashComputer;
+import com.carvetrace.protocol.codec.CarveEventCodec;
+import com.carvetrace.protocol.event.EventHash;
+import com.carvetrace.protocol.event.CarveEvent;
+import com.carvetrace.verify.gen.CtpFileWriter;
+import com.carvetrace.verify.spec.ChainProof;
+import com.carvetrace.verify.spec.CtpWitnessProof;
+import com.carvetrace.verify.spec.ProducerIdentity;
+import com.carvetrace.verify.spec.ProofSubject;
+import com.carvetrace.verify.spec.SchemaRegistry;
+import com.carvetrace.verify.spec.VerificationResult;
+import com.carvetrace.verify.spec.VerificationStatus;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;

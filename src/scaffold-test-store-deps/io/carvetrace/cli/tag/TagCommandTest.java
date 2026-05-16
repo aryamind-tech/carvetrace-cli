@@ -8,14 +8,14 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.tag;
+package com.carvetrace.cli.tag;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.carvetrace.cli.CarvetraceCli;
-import io.carvetrace.protocol.event.CarveEvent;
-import io.carvetrace.store.crypto.KeyManager;
-import io.carvetrace.store.producer.ProducerContext;
+import com.carvetrace.cli.CarvetraceCli;
+import com.carvetrace.protocol.event.CarveEvent;
+import com.carvetrace.store.crypto.KeyManager;
+import com.carvetrace.store.producer.ProducerContext;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;

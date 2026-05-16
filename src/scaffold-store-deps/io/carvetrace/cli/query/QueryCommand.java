@@ -8,11 +8,11 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.query;
+package com.carvetrace.cli.query;
 
-import io.carvetrace.store.internal.index.RocksDbIndex;
-import io.carvetrace.store.query.QueryBuilder;
-import io.carvetrace.store.query.QueryResult;
+import com.carvetrace.store.internal.index.RocksDbIndex;
+import com.carvetrace.store.query.QueryBuilder;
+import com.carvetrace.store.query.QueryResult;
 import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.util.HexFormat;

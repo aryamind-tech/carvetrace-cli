@@ -8,13 +8,13 @@
  * Unauthorized copying, distribution, modification, or use of this
  * file, via any medium, is strictly prohibited.
  */
-package io.carvetrace.cli.witness;
+package com.carvetrace.cli.witness;
 
-import io.carvetrace.cli.spi.CarveSubcommand;
+import com.carvetrace.cli.spi.CarveSubcommand;
 
 /**
  * ServiceLoader entry point for the {@code witness} subcommand. Registered in {@code
- * META-INF/services/io.carvetrace.cli.spi.CarveSubcommand}.
+ * META-INF/services/com.carvetrace.cli.spi.CarveSubcommand}.
  */
 public final class WitnessSubcommand implements CarveSubcommand {
 
