@@ -1,0 +1,90 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ * Licensed under the Apache License, Version 2.0
+ */
+package com.carvetrace.cli.server.service;
+
+import com.carvetrace.cli.server.config.CarveTraceProperties;
+import com.carvetrace.cli.server.dto.IntegrityResultDto;
+import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
+import com.carvetrace.protocol.event.CarveEvent;
+import com.carvetrace.protocol.event.EventHash;
+import com.carvetrace.verify.chain.ChainVerificationResult;
+import com.carvetrace.verify.chain.ChainVerifier;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Iterator;
+import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.stereotype.Service;
+
+/**
+ * Server-side counterpart to the starter's {@code ChainIntegrityChecker}. Opens the envelope log
+ * via {@link EnvelopeLogReader}, walks it via {@link ChainVerifier}, and caches the last result in
+ * memory.
+ *
+ * <p>The CLI server does not depend on the {@code carvetrace-sdk-spring-boot-starter}, so this
+ * service is a parallel — not shared — implementation. They both depend on the same
+ * {@link ChainVerifier} from {@code carvetrace-verify}.
+ */
+@Service
+public class IntegrityService {
+
+    private final CarveTraceProperties props;
+    private final AtomicReference<IntegrityResultDto> last =
+            new AtomicReference<>(IntegrityResultDto.pending());
+
+    public IntegrityService(CarveTraceProperties props) {
+        this.props = props;
+    }
+
+    public IntegrityResultDto last() {
+        return last.get();
+    }
+
+    public IntegrityResultDto runCheck() {
+        Instant startedAt = Instant.now();
+        long start = System.nanoTime();
+        try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
+            Iterator<CarveEvent> it = reader.iterator();
+            ChainVerificationResult vr = ChainVerifier.verify(it, EventHash.GENESIS);
+            Duration d = Duration.ofNanos(System.nanoTime() - start);
+            if (vr instanceof ChainVerificationResult.Verified v) {
+                IntegrityResultDto r =
+                        new IntegrityResultDto(
+                                "PASS",
+                                startedAt,
+                                v.eventCount(),
+                                d.toMillis(),
+                                -1,
+                                null);
+                last.set(r);
+                return r;
+            }
+            ChainVerificationResult.Failed f = (ChainVerificationResult.Failed) vr;
+            IntegrityResultDto r =
+                    new IntegrityResultDto(
+                            "FAIL",
+                            startedAt,
+                            f.eventIndex(),
+                            d.toMillis(),
+                            f.eventIndex(),
+                            f.reason());
+            last.set(r);
+            return r;
+        } catch (IOException | RuntimeException e) {
+            Duration d = Duration.ofNanos(System.nanoTime() - start);
+            IntegrityResultDto r =
+                    new IntegrityResultDto(
+                            "ERROR",
+                            startedAt,
+                            0,
+                            d.toMillis(),
+                            -1,
+                            e.getClass().getSimpleName() + ": " + e.getMessage());
+            last.set(r);
+            return r;
+        }
+    }
+}

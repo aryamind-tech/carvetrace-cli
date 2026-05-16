@@ -78,12 +78,14 @@ public class AuthController {
             ops.add("view_reports");
             ops.add("view_anchors");
             ops.add("view_settings");
+            ops.add("view_integrity");
             ops.add("verify_file");
         }
         if (role.canExercise(Role.OPERATOR)) {
             ops.add("run_reconcile");
             ops.add("generate_report");
             ops.add("generate_spotlight");
+            ops.add("run_integrity_check");
         }
         if (role.canExercise(Role.ADMIN)) {
             ops.add("trigger_manual_anchor");
