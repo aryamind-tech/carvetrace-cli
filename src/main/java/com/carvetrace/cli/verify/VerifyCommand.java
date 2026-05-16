@@ -179,7 +179,8 @@ public final class VerifyCommand implements Callable<Integer> {
                     err.println("    - " + p);
                 }
                 err.println("  Re-run with --public-key <pem> to validate the attestation.");
-                return 1;
+                // v0.2.9 — input error (no key supplied), not a verification result.
+                return 3;
             }
             resolvedKeyPath = disc.path();
             out.println("  Public key (auto-discovered) : " + resolvedKeyPath);
