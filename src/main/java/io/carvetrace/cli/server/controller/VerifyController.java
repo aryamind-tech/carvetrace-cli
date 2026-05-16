@@ -4,6 +4,8 @@
  */
 package io.carvetrace.cli.server.controller;
 
+import io.carvetrace.cli.server.auth.AuditLogger;
+import io.carvetrace.cli.server.auth.AuthContext;
 import io.carvetrace.cli.server.dto.VerifyResultDto;
 import io.carvetrace.cli.server.service.VerifyApiService;
 import java.io.IOException;
@@ -28,14 +30,53 @@ import org.springframework.web.multipart.MultipartFile;
 public class VerifyController {
 
     private final VerifyApiService service;
+    private final AuditLogger audit;
 
-    public VerifyController(VerifyApiService service) {
+    public VerifyController(VerifyApiService service, AuditLogger audit) {
         this.service = service;
+        this.audit = audit;
     }
 
     @PostMapping
     public VerifyResultDto verifyMultipart(@RequestParam("file") MultipartFile file)
             throws IOException {
-        return service.verify(file.getOriginalFilename(), file.getBytes());
+        String filename = file.getOriginalFilename();
+        try {
+            VerifyResultDto result = service.verify(filename, file.getBytes());
+            // v0.2.3 audit-fix B.1 : record the verdict as a distinct audit
+            // operation so compliance reviews can filter on outcome without
+            // re-parsing the access log. Target = SHA-256 of the uploaded
+            // bytes (stable per file).
+            audit.logOperation(
+                    AuthContext.currentUser(),
+                    AuthContext.currentRole(),
+                    "VERIFY_COMPLETED",
+                    result.fileSha256(),
+                    auditOutcomeFor(result.result()));
+            return result;
+        } catch (RuntimeException e) {
+            audit.logOperation(
+                    AuthContext.currentUser(),
+                    AuthContext.currentRole(),
+                    "VERIFY_COMPLETED",
+                    filename == null ? "(no-filename)" : filename,
+                    "FAILED:" + e.getMessage());
+            throw e;
+        }
+    }
+
+    /**
+     * Maps the verifier's verdict string to a stable audit-outcome verb so
+     * the audit pipeline can filter by VERIFIED / WARNINGS / FAILED.
+     */
+    private static String auditOutcomeFor(String verdict) {
+        if (verdict == null) return "FAILED";
+        return switch (verdict) {
+            case "VERIFIED" -> "VERIFIED";
+            case "VERIFIED_WITH_WARNINGS" -> "WARNINGS";
+            case "FAILED" -> "FAILED";
+            case "ERROR" -> "FAILED";
+            default -> "FAILED:" + verdict;
+        };
     }
 }

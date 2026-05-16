@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.carvetrace.cli.server.auth.AuditLogger;
 import io.carvetrace.cli.server.dto.VerifyResultDto;
 import io.carvetrace.cli.server.service.VerifyApiService;
 import java.util.List;
@@ -28,6 +29,7 @@ class VerifyControllerTest {
 
     @Autowired MockMvc mvc;
     @MockBean VerifyApiService service;
+    @MockBean AuditLogger audit;
 
     @Test
     void POST_verify_returns_service_verdict() throws Exception {
