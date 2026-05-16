@@ -8,10 +8,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.carvetrace.cli.server.auth.AuthProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -22,10 +24,12 @@ import org.springframework.test.web.servlet.MockMvc;
 class AuthControllerTest {
 
     @Autowired MockMvc mvc;
+    @MockBean AuthProperties authProps;
 
     @Test
     @WithMockUser(username = "alice", roles = "ADMIN")
     void GET_auth_me_returns_admin_permitted_operations() throws Exception {
+        org.mockito.Mockito.when(authProps.getSignInUrl()).thenReturn("/oauth2/sign_in");
         mvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("alice"))
@@ -46,6 +50,7 @@ class AuthControllerTest {
     @Test
     @WithMockUser(username = "bob", roles = "VIEWER")
     void GET_auth_me_for_VIEWER_only_returns_read_permissions() throws Exception {
+        org.mockito.Mockito.when(authProps.getSignInUrl()).thenReturn("/oauth2/sign_in");
         mvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("VIEWER"))
@@ -68,6 +73,7 @@ class AuthControllerTest {
     @Test
     @WithMockUser(username = "carol", roles = "OPERATOR")
     void GET_auth_me_for_OPERATOR_includes_generation_but_not_admin_ops() throws Exception {
+        org.mockito.Mockito.when(authProps.getSignInUrl()).thenReturn("/oauth2/sign_in");
         mvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("OPERATOR"))
@@ -80,5 +86,25 @@ class AuthControllerTest {
                                 "$.permittedOperations",
                                 org.hamcrest.Matchers.not(
                                         org.hamcrest.Matchers.hasItem("trigger_manual_anchor"))));
+    }
+
+    /** AUDIT.FIX G.2 : signInUrl default ships as /oauth2/sign_in for backward-compat. */
+    @Test
+    @WithMockUser(username = "alice", roles = "ADMIN")
+    void me_returns_default_sign_in_url() throws Exception {
+        org.mockito.Mockito.when(authProps.getSignInUrl()).thenReturn("/oauth2/sign_in");
+        mvc.perform(get("/api/v1/auth/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.signInUrl").value("/oauth2/sign_in"));
+    }
+
+    /** AUDIT.FIX G.2 : operator can override signInUrl via carvetrace.auth.sign-in-url. */
+    @Test
+    @WithMockUser(username = "alice", roles = "ADMIN")
+    void me_returns_configured_sign_in_url() throws Exception {
+        org.mockito.Mockito.when(authProps.getSignInUrl()).thenReturn("/authelia/");
+        mvc.perform(get("/api/v1/auth/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.signInUrl").value("/authelia/"));
     }
 }

@@ -5,6 +5,7 @@
 package io.carvetrace.cli.server.controller;
 
 import io.carvetrace.cli.server.auth.AuthHeaderFilter.AuthenticatedPrincipal;
+import io.carvetrace.cli.server.auth.AuthProperties;
 import io.carvetrace.cli.server.auth.Role;
 import io.carvetrace.cli.server.dto.CurrentUserDto;
 import java.util.ArrayList;
@@ -18,12 +19,18 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Authentication introspection — the SPA polls {@code /api/v1/auth/me} on mount to learn which
- * buttons to render. Always returns 200 when the request reached the controller (the filter chain
- * ensures we have an authenticated principal here).
+ * buttons to render + which URL to redirect to on 401. Always returns 200 when the request
+ * reached the controller (the filter chain ensures we have an authenticated principal here).
  */
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
+
+    private final AuthProperties authProps;
+
+    public AuthController(AuthProperties authProps) {
+        this.authProps = authProps;
+    }
 
     @GetMapping("/me")
     public CurrentUserDto me() {
@@ -31,7 +38,11 @@ public class AuthController {
         Role role = extractRole(auth);
         List<String> groups = extractGroups(auth);
         return new CurrentUserDto(
-                auth == null ? "" : auth.getName(), role.name(), groups, permittedOperations(role));
+                auth == null ? "" : auth.getName(),
+                role.name(),
+                groups,
+                permittedOperations(role),
+                authProps.getSignInUrl());
     }
 
     static Role extractRole(Authentication auth) {

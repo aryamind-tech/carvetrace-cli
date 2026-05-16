@@ -31,7 +31,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity(prePostEnabled = true)
-@EnableConfigurationProperties(RbacProperties.class)
+@EnableConfigurationProperties({RbacProperties.class, AuthProperties.class})
 public class AuthHeaderConfiguration {
 
     @Bean
