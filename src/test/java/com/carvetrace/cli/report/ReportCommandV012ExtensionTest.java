@@ -201,6 +201,38 @@ class ReportCommandV012ExtensionTest {
     }
 
     @Test
+    void range_completeness_commitment_populated(@TempDir Path tmp) throws Exception {
+        CanonicalReport report = runReportAndParse(tmp);
+        // 4 events written ; range covers chain_seq 0..3.
+        assertEquals(32, report.getRangeMerkleRoot().size(), "range_merkle_root MUST be 32 bytes");
+        assertEquals(0, report.getRangeFirstSeq());
+        assertEquals(3, report.getRangeLastSeq());
+        // First event has no parent → pre_range_chain_head is the genesis sentinel (32 zero bytes).
+        assertEquals(32, report.getPreRangeChainHead().size());
+        for (byte b : report.getPreRangeChainHead().toByteArray()) {
+            assertEquals(0, b, "pre_range_chain_head for the first event MUST be genesis sentinel");
+        }
+        // Post-chain-head must equal the last manifest entry's event_hash.
+        assertEquals(report.getEventManifest(3).getEventHash(), report.getPostRangeChainHead());
+        // And the report's chain_root must equal that too (range ends at the chain head).
+        assertEquals(report.getChainRoot(), report.getPostRangeChainHead());
+    }
+
+    @Test
+    void range_completeness_verifier_passes_for_freshly_produced_report(@TempDir Path tmp)
+            throws Exception {
+        // End-to-end : the producer-emitted report must satisfy the verifier we ship.
+        CanonicalReport report = runReportAndParse(tmp);
+        com.carvetrace.verify.report.RangeCompletenessVerifier.Result res =
+                com.carvetrace.verify.report.RangeCompletenessVerifier.verify(report);
+        assertTrue(
+                res.ok(),
+                () ->
+                        "fresh report from ReportCommand must satisfy RangeCompletenessVerifier: "
+                                + res);
+    }
+
+    @Test
     void signed_v012_report_still_verifies(@TempDir Path tmp) throws Exception {
         // The signer covers SHA-256(deterministic-proto-bytes); the new fields are part of those
         // bytes, so the signature must verify even though we populate them.

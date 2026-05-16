@@ -239,6 +239,13 @@ public final class ReportCommand implements Callable<Integer> {
                         .generatedAtUtc(toUtc(generatedAtHlc))
                         .eventManifest(mo.manifest())
                         .oversightReferences(mo.oversightReferences())
+                        // v0.1.2 range-completeness commitment (USER.REPORT.UPGRADE.V2 Phase 2).
+                        .rangeCompleteness(
+                                mo.rangeMerkleRoot(),
+                                mo.rangeFirstSeq(),
+                                mo.rangeLastSeq(),
+                                mo.preRangeChainHead(),
+                                mo.postRangeChainHead())
                         .build();
 
         // 4. Sign + render.

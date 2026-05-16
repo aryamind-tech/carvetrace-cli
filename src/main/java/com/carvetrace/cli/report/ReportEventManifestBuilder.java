@@ -7,6 +7,7 @@ package com.carvetrace.cli.report;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.report.proto.EventManifestEntry;
 import com.carvetrace.protocol.report.proto.HumanOversightReference;
+import com.carvetrace.verify.MerkleTree;
 import com.google.protobuf.ByteString;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -37,15 +38,23 @@ final class ReportEventManifestBuilder {
 
     private final List<EventManifestEntry> manifest = new ArrayList<>();
     private final List<HumanOversightReference> oversight = new ArrayList<>();
+    // v0.1.2 Phase 2 range-completeness tracking : capture chain-link bounds
+    // and per-event hashes for Merkle-root recomputation.
+    private final List<byte[]> eventHashLeaves = new ArrayList<>();
+    private byte[] firstParentHash = null; // for pre_range_chain_head
+    private long firstChainSeq = 0;
+    private long lastChainSeq = 0;
+    private byte[] lastEventHash = null; // for post_range_chain_head
 
     void accept(CarveEvent event, int chainPosition) {
         byte[] payload = event.payload();
         String payloadStr = new String(payload, StandardCharsets.UTF_8);
         String eventType = classify(payloadStr);
+        byte[] eventHash = event.hash().toByteArray();
 
         EventManifestEntry.Builder b =
                 EventManifestEntry.newBuilder()
-                        .setEventHash(ByteString.copyFrom(event.hash().toByteArray()))
+                        .setEventHash(ByteString.copyFrom(eventHash))
                         .setPayloadDigest(ByteString.copyFrom(sha256(payload)))
                         .setEventType(eventType)
                         .setSchemaHash(ByteString.copyFrom(event.schemaHash()))
@@ -56,10 +65,17 @@ final class ReportEventManifestBuilder {
             b.addSignerFingerprints(ByteString.copyFrom(s));
         }
         manifest.add(b.build());
+        eventHashLeaves.add(eventHash);
+
+        if (firstParentHash == null) {
+            firstParentHash = event.parentHash().toByteArray();
+            firstChainSeq = chainPosition;
+        }
+        lastChainSeq = chainPosition;
+        lastEventHash = eventHash;
 
         if (OVERSIGHT_EVENT_TYPE.equals(eventType)) {
-            HumanOversightReference ref =
-                    parseOversight(payloadStr, event.hash().toByteArray(), event.hlc());
+            HumanOversightReference ref = parseOversight(payloadStr, eventHash, event.hlc());
             if (ref != null) {
                 oversight.add(ref);
             }
@@ -67,7 +83,18 @@ final class ReportEventManifestBuilder {
     }
 
     ManifestAndOversight build() {
-        return new ManifestAndOversight(List.copyOf(manifest), List.copyOf(oversight));
+        byte[] rangeRoot =
+                eventHashLeaves.isEmpty() ? null : MerkleTree.computeRoot(eventHashLeaves);
+        byte[] preChainHead = firstParentHash != null ? firstParentHash : new byte[32];
+        byte[] postChainHead = lastEventHash != null ? lastEventHash : new byte[32];
+        return new ManifestAndOversight(
+                List.copyOf(manifest),
+                List.copyOf(oversight),
+                rangeRoot,
+                firstChainSeq,
+                lastChainSeq,
+                preChainHead,
+                postChainHead);
     }
 
     /**
@@ -135,7 +162,16 @@ final class ReportEventManifestBuilder {
         return DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(hlcMillis));
     }
 
-    /** Output bundle from {@link #build()}. */
+    /**
+     * Output bundle from {@link #build()}. {@code rangeMerkleRoot} is {@code null} for an empty
+     * iteration ; ReportCommand must guard.
+     */
     record ManifestAndOversight(
-            List<EventManifestEntry> manifest, List<HumanOversightReference> oversightReferences) {}
+            List<EventManifestEntry> manifest,
+            List<HumanOversightReference> oversightReferences,
+            byte[] rangeMerkleRoot,
+            long rangeFirstSeq,
+            long rangeLastSeq,
+            byte[] preRangeChainHead,
+            byte[] postRangeChainHead) {}
 }
