@@ -5,3 +5,4 @@ com.carvetrace.cli.spotlight.SpotlightSubcommand
 com.carvetrace.cli.verify.VerifySubcommand
 com.carvetrace.cli.server.cmd.ServeSubcommand
 com.carvetrace.cli.integrity.IntegritySubcommand
+com.carvetrace.cli.outbox.OutboxSubcommand
