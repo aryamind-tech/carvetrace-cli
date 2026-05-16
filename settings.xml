@@ -25,6 +25,21 @@
       <password>${env.GITHUB_TOKEN_READ}</password>
     </server>
     <server>
+      <id>github-carvetrace-sdk-java-core</id>
+      <username>${env.GITHUB_ACTOR}</username>
+      <password>${env.GITHUB_TOKEN_READ}</password>
+    </server>
+    <server>
+      <id>github-carvetrace-verify</id>
+      <username>${env.GITHUB_ACTOR}</username>
+      <password>${env.GITHUB_TOKEN_READ}</password>
+    </server>
+    <server>
+      <id>github-carvetrace-sdk-adapter-rocksdb</id>
+      <username>${env.GITHUB_ACTOR}</username>
+      <password>${env.GITHUB_TOKEN_READ}</password>
+    </server>
+    <server>
       <id>github-carvetrace-store</id>
       <username>${env.GITHUB_ACTOR}</username>
       <password>${env.GITHUB_TOKEN_READ}</password>
