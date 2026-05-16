@@ -5,6 +5,7 @@
 package io.carvetrace.cli.server.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 import io.carvetrace.cli.server.config.CarveTraceProperties;
 import io.carvetrace.cli.server.dto.VerifyResultDto;
 import io.carvetrace.cli.server.testfixture.ServerTestFixture;

@@ -5,6 +5,7 @@
 package io.carvetrace.cli.server.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -68,8 +69,13 @@ class AuditLoggerTest {
 
     @Test
     void operation_log_entry_captures_operation_resource_and_outcome() {
-        new AuditLogger().logOperation("carol@example.com", Role.OPERATOR,
-                "RECONCILE_SUBMITTED", "job-abc-123", "SUCCESS");
+        new AuditLogger()
+                .logOperation(
+                        "carol@example.com",
+                        Role.OPERATOR,
+                        "RECONCILE_SUBMITTED",
+                        "job-abc-123",
+                        "SUCCESS");
 
         String msg = appender.list.get(0).getFormattedMessage();
         assertThat(msg)
@@ -89,7 +95,6 @@ class AuditLoggerTest {
         new AuditLogger().logAccess("alice@example.com", Role.VIEWER, req);
 
         // We pick the LEFTMOST hop — that's the original client.
-        assertThat(appender.list.get(0).getFormattedMessage())
-                .contains("\"ip\":\"198.51.100.7\"");
+        assertThat(appender.list.get(0).getFormattedMessage()).contains("\"ip\":\"198.51.100.7\"");
     }
 }

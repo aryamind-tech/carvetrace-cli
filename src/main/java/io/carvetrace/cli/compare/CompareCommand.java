@@ -29,8 +29,8 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code carvetrace compare} — migration verification: compare two {@code .ctp} streams for proof-level
- * equivalence (per SPEC_DECISIONS.md D30).
+ * {@code carvetrace compare} — migration verification: compare two {@code .ctp} streams for
+ * proof-level equivalence (per SPEC_DECISIONS.md D30).
  *
  * <p>Exit codes:
  *

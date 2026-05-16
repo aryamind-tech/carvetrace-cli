@@ -5,6 +5,7 @@
 package io.carvetrace.cli.reconcile.render;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import io.carvetrace.cli.reconcile.ReconcileReport;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

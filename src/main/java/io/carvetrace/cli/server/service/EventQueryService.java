@@ -26,16 +26,14 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 /**
- * Reads events from the producer's envelope log via
- * {@link EnvelopeLogReader} so the REST layer returns full chain
- * envelopes (parent hash, schema hash, fingerprint, signature, causal
- * links). Replaces the v0.2.2 stub that fell back to
- * {@code RocksDbCarveDataReader}'s reconcile-shape projection.
+ * Reads events from the producer's envelope log via {@link EnvelopeLogReader} so the REST layer
+ * returns full chain envelopes (parent hash, schema hash, fingerprint, signature, causal links).
+ * Replaces the v0.2.2 stub that fell back to {@code RocksDbCarveDataReader}'s reconcile-shape
+ * projection.
  *
- * <p>Iteration walks the envelope log in seq order; tx-id lookup walks
- * the chain in O(N) on each call (envelope payloads carry the tx-id
- * field by convention, default key {@code tx_id}). A side index lands
- * in v0.3.
+ * <p>Iteration walks the envelope log in seq order; tx-id lookup walks the chain in O(N) on each
+ * call (envelope payloads carry the tx-id field by convention, default key {@code tx_id}). A side
+ * index lands in v0.3.
  */
 @Service
 public class EventQueryService {
@@ -50,8 +48,7 @@ public class EventQueryService {
     }
 
     public PageResultDto<EventSummaryDto> page(
-            Optional<String> cursor, int limit, Optional<String> typeFilter)
-            throws IOException {
+            Optional<String> cursor, int limit, Optional<String> typeFilter) throws IOException {
         long startSeq = cursor.map(Long::parseLong).orElse(-1L);
         List<EventSummaryDto> out = new ArrayList<>();
         long nextCursor = startSeq;
@@ -63,7 +60,8 @@ public class EventQueryService {
                 seq++;
                 if (seq <= startSeq) continue;
                 String eventType = extractEventType(ev);
-                if (typeFilter.isPresent() && !typeFilter.get().isBlank()
+                if (typeFilter.isPresent()
+                        && !typeFilter.get().isBlank()
                         && !typeFilter.get().equals(eventType)) {
                     continue;
                 }
@@ -148,10 +146,15 @@ public class EventQueryService {
         try {
             Files.walk(data)
                     .filter(Files::isRegularFile)
-                    .forEach(p -> {
-                        try { total[0] += Files.size(p); } catch (IOException ignored) {}
-                    });
-        } catch (IOException ignored) {}
+                    .forEach(
+                            p -> {
+                                try {
+                                    total[0] += Files.size(p);
+                                } catch (IOException ignored) {
+                                }
+                            });
+        } catch (IOException ignored) {
+        }
         return total[0];
     }
 

@@ -17,7 +17,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Tiny predicate-DSL parser for {@code carvetrace non-existence verify --predicate "<expr>"} (D51.5).
+ * Tiny predicate-DSL parser for {@code carvetrace non-existence verify --predicate "<expr>"}
+ * (D51.5).
  *
  * <p>Grammar (intentionally small — a full parser-combinator would invite scope creep; if customer
  * queries demand more, a structured JSON predicate file becomes the right answer):

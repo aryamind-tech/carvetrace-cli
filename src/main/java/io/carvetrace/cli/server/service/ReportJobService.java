@@ -25,7 +25,6 @@ import io.carvetrace.verify.report.render.JsonReportRenderer;
 import io.carvetrace.verify.report.render.MarkdownReportRenderer;
 import io.carvetrace.verify.report.render.PdfReportRenderer;
 import io.carvetrace.verify.report.render.RenderedReport;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -44,14 +43,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * In-memory async report job store. Builds a real {@link CanonicalReport}
- * from the producer's chain segment + (optionally) on-disk TSA anchors,
- * signs it via {@link AttestationSigner} with the {@code --signing-key},
- * and renders to the requested format through the verify-side renderers.
+ * In-memory async report job store. Builds a real {@link CanonicalReport} from the producer's chain
+ * segment + (optionally) on-disk TSA anchors, signs it via {@link AttestationSigner} with the
+ * {@code --signing-key}, and renders to the requested format through the verify-side renderers.
  *
- * <p>If no signing key is configured, the job is marked FAILED with a
- * clear message — the rendered report format requires an Attestation
- * pair to be useful.
+ * <p>If no signing key is configured, the job is marked FAILED with a clear message — the rendered
+ * report format requires an Attestation pair to be useful.
  */
 @Service
 public class ReportJobService {
@@ -66,15 +63,17 @@ public class ReportJobService {
     private final ConcurrentMap<String, byte[]> downloads = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, String> formats = new ConcurrentHashMap<>();
     private final ScheduledExecutorService executor =
-            Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "carvetrace-report");
-                t.setDaemon(true);
-                return t;
-            });
+            Executors.newSingleThreadScheduledExecutor(
+                    r -> {
+                        Thread t = new Thread(r, "carvetrace-report");
+                        t.setDaemon(true);
+                        return t;
+                    });
 
-    public ReportJobService(EventQueryService events,
-                            ProducerSigningKeyService signing,
-                            CarveTraceProperties props) {
+    public ReportJobService(
+            EventQueryService events,
+            ProducerSigningKeyService signing,
+            CarveTraceProperties props) {
         this.events = events;
         this.signing = signing;
         this.props = props;
@@ -84,8 +83,7 @@ public class ReportJobService {
         String id = UUID.randomUUID().toString();
         String fmt = (req.format() == null ? "md" : req.format().toLowerCase());
         long now = System.currentTimeMillis();
-        ReportJobDto job = new ReportJobDto(id, "QUEUED", fmt, null,
-                null, now, null, "Queued.");
+        ReportJobDto job = new ReportJobDto(id, "QUEUED", fmt, null, null, now, null, "Queued.");
         jobs.put(id, job);
         formats.put(id, fmt);
         executor.schedule(() -> run(id, req, fmt), 100, TimeUnit.MILLISECONDS);
@@ -119,8 +117,10 @@ public class ReportJobService {
     private void run(String jobId, ReportRequestDto req, String fmt) {
         try {
             if (!signing.isLoaded()) {
-                fail(jobId, "Reports endpoint requires a signing key — "
-                        + "restart `carvetrace serve` with `--signing-key <pem>`.");
+                fail(
+                        jobId,
+                        "Reports endpoint requires a signing key — "
+                                + "restart `carvetrace serve` with `--signing-key <pem>`.");
                 return;
             }
 
@@ -139,41 +139,57 @@ public class ReportJobService {
             long periodToHlc = windowed.isEmpty() ? 0L : windowed.get(windowed.size() - 1).hlc();
             long generatedAtHlc = System.currentTimeMillis();
 
-            CanonicalReportBuilder builder = new CanonicalReportBuilder()
-                    .generatedAtHlc(generatedAtHlc)
-                    .verdict(windowed.isEmpty()
-                            ? CanonicalReport.Verdict.PASSED_WITH_GAPS
-                            : CanonicalReport.Verdict.VERIFIED)
-                    .carveDataSource(
-                            "producer:" + props.getProducerId() + "/shard:" + props.getShardId())
-                    .externalSource("")
-                    .sourceType("chain-snapshot")
-                    .period(periodFromHlc, periodToHlc)
-                    .counts(windowed.size(), 0L, 0L)
-                    .anomalies(List.<Anomaly>of())
-                    .article12Mapping(defaultArticle12(req.includeArticle12()))
-                    .methodology(Methodology.getDefaultInstance())
-                    .chainRoot(chainRoot)
-                    .producerKeyFingerprint(signing.fingerprint());
+            CanonicalReportBuilder builder =
+                    new CanonicalReportBuilder()
+                            .generatedAtHlc(generatedAtHlc)
+                            .verdict(
+                                    windowed.isEmpty()
+                                            ? CanonicalReport.Verdict.PASSED_WITH_GAPS
+                                            : CanonicalReport.Verdict.VERIFIED)
+                            .carveDataSource(
+                                    "producer:"
+                                            + props.getProducerId()
+                                            + "/shard:"
+                                            + props.getShardId())
+                            .externalSource("")
+                            .sourceType("chain-snapshot")
+                            .period(periodFromHlc, periodToHlc)
+                            .counts(windowed.size(), 0L, 0L)
+                            .anomalies(List.<Anomaly>of())
+                            .article12Mapping(defaultArticle12(req.includeArticle12()))
+                            .methodology(Methodology.getDefaultInstance())
+                            .chainRoot(chainRoot)
+                            .producerKeyFingerprint(signing.fingerprint());
 
             if (Boolean.TRUE.equals(req.includeTsaAnchors())) {
-                List<TsaAnchor> anchors = TsaAnchorFileReader.readAll(
-                        Path.of(props.getDataPath()).resolve("anchors"));
+                List<TsaAnchor> anchors =
+                        TsaAnchorFileReader.readAll(
+                                Path.of(props.getDataPath()).resolve("anchors"));
                 builder.tsaAnchors(anchors);
             }
 
             CanonicalReport report = builder.build();
-            Attestation attestation = AttestationSigner.sign(
-                    report, signing.privateKey(), signing.fingerprint(), generatedAtHlc);
+            Attestation attestation =
+                    AttestationSigner.sign(
+                            report, signing.privateKey(), signing.fingerprint(), generatedAtHlc);
             RenderedReport rendered = new RenderedReport(report, attestation);
             byte[] body = render(rendered, fmt);
 
             downloads.put(jobId, body);
-            jobs.computeIfPresent(jobId, (k, v) -> new ReportJobDto(
-                    v.jobId(), "COMPLETED", fmt, (long) body.length,
-                    "/api/v1/reports/" + jobId + "/download",
-                    v.submittedAtEpochMs(), System.currentTimeMillis(),
-                    "Signed canonical report over " + windowed.size() + " events."));
+            jobs.computeIfPresent(
+                    jobId,
+                    (k, v) ->
+                            new ReportJobDto(
+                                    v.jobId(),
+                                    "COMPLETED",
+                                    fmt,
+                                    (long) body.length,
+                                    "/api/v1/reports/" + jobId + "/download",
+                                    v.submittedAtEpochMs(),
+                                    System.currentTimeMillis(),
+                                    "Signed canonical report over "
+                                            + windowed.size()
+                                            + " events."));
         } catch (Exception e) {
             LOG.warn("Report job {} failed", jobId, e);
             fail(jobId, "Report generation failed: " + e.getMessage());
@@ -181,9 +197,18 @@ public class ReportJobService {
     }
 
     private void fail(String jobId, String message) {
-        jobs.computeIfPresent(jobId, (k, v) -> new ReportJobDto(
-                v.jobId(), "FAILED", v.format(), null, null,
-                v.submittedAtEpochMs(), System.currentTimeMillis(), message));
+        jobs.computeIfPresent(
+                jobId,
+                (k, v) ->
+                        new ReportJobDto(
+                                v.jobId(),
+                                "FAILED",
+                                v.format(),
+                                null,
+                                null,
+                                v.submittedAtEpochMs(),
+                                System.currentTimeMillis(),
+                                message));
     }
 
     private static byte[] computeChainRoot(List<CarveEvent> events) {
@@ -209,8 +234,9 @@ public class ReportJobService {
             case "pdf" -> PdfReportRenderer.render(rendered);
             case "json" -> JsonReportRenderer.render(rendered);
             case "md", "markdown" -> MarkdownReportRenderer.render(rendered);
-            default -> throw new IllegalArgumentException(
-                    "unsupported report format '" + fmt + "' ; expected pdf|html|md|json");
+            default ->
+                    throw new IllegalArgumentException(
+                            "unsupported report format '" + fmt + "' ; expected pdf|html|md|json");
         };
     }
 

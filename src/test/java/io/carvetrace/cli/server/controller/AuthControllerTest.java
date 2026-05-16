@@ -7,6 +7,7 @@ package io.carvetrace.cli.server.controller;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -29,11 +30,17 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.role").value("ADMIN"))
-                .andExpect(jsonPath("$.permittedOperations",
-                        org.hamcrest.Matchers.hasItems(
-                                "view_events", "verify_file",
-                                "run_reconcile", "generate_report", "generate_spotlight",
-                                "trigger_manual_anchor", "view_actuator")));
+                .andExpect(
+                        jsonPath(
+                                "$.permittedOperations",
+                                org.hamcrest.Matchers.hasItems(
+                                        "view_events",
+                                        "verify_file",
+                                        "run_reconcile",
+                                        "generate_report",
+                                        "generate_spotlight",
+                                        "trigger_manual_anchor",
+                                        "view_actuator")));
     }
 
     @Test
@@ -42,14 +49,20 @@ class AuthControllerTest {
         mvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("VIEWER"))
-                .andExpect(jsonPath("$.permittedOperations",
-                        org.hamcrest.Matchers.hasItem("view_events")))
-                .andExpect(jsonPath("$.permittedOperations",
-                        org.hamcrest.Matchers.not(
-                                org.hamcrest.Matchers.hasItem("run_reconcile"))))
-                .andExpect(jsonPath("$.permittedOperations",
-                        org.hamcrest.Matchers.not(
-                                org.hamcrest.Matchers.hasItem("trigger_manual_anchor"))));
+                .andExpect(
+                        jsonPath(
+                                "$.permittedOperations",
+                                org.hamcrest.Matchers.hasItem("view_events")))
+                .andExpect(
+                        jsonPath(
+                                "$.permittedOperations",
+                                org.hamcrest.Matchers.not(
+                                        org.hamcrest.Matchers.hasItem("run_reconcile"))))
+                .andExpect(
+                        jsonPath(
+                                "$.permittedOperations",
+                                org.hamcrest.Matchers.not(
+                                        org.hamcrest.Matchers.hasItem("trigger_manual_anchor"))));
     }
 
     @Test
@@ -58,10 +71,14 @@ class AuthControllerTest {
         mvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("OPERATOR"))
-                .andExpect(jsonPath("$.permittedOperations",
-                        org.hamcrest.Matchers.hasItem("run_reconcile")))
-                .andExpect(jsonPath("$.permittedOperations",
-                        org.hamcrest.Matchers.not(
-                                org.hamcrest.Matchers.hasItem("trigger_manual_anchor"))));
+                .andExpect(
+                        jsonPath(
+                                "$.permittedOperations",
+                                org.hamcrest.Matchers.hasItem("run_reconcile")))
+                .andExpect(
+                        jsonPath(
+                                "$.permittedOperations",
+                                org.hamcrest.Matchers.not(
+                                        org.hamcrest.Matchers.hasItem("trigger_manual_anchor"))));
     }
 }

@@ -16,13 +16,12 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
 /**
- * {@code carvetrace serve} — start the embedded web UI server on a local
- * port. Operator distribution: ship {@code carvetrace-cli.jar} unchanged,
- * customers run {@code java -jar carvetrace-cli.jar serve --carve-data /var/lib/carvetrace}.
+ * {@code carvetrace serve} — start the embedded web UI server on a local port. Operator
+ * distribution: ship {@code carvetrace-cli.jar} unchanged, customers run {@code java -jar
+ * carvetrace-cli.jar serve --carve-data /var/lib/carvetrace}.
  *
- * <p>Binds to {@code 127.0.0.1} by default — local-only access, no network
- * exposure. Pass {@code --bind 0.0.0.0} for LAN access (deliberate operator
- * choice).
+ * <p>Binds to {@code 127.0.0.1} by default — local-only access, no network exposure. Pass {@code
+ * --bind 0.0.0.0} for LAN access (deliberate operator choice).
  */
 @Command(
         name = "serve",
@@ -36,7 +35,9 @@ public final class ServeCommand implements Callable<Integer> {
     @Option(names = "--bind", description = "Bind address (default: 127.0.0.1 — local only).")
     String bindAddress = "127.0.0.1";
 
-    @Option(names = "--carve-data", required = true,
+    @Option(
+            names = "--carve-data",
+            required = true,
             description = "Path to the producer's RocksDB data directory.")
     Path carveDataPath;
 
@@ -46,34 +47,47 @@ public final class ServeCommand implements Callable<Integer> {
     @Option(names = "--shard-id", description = "Shard identifier (default: 0).")
     int shardId = 0;
 
-    @Option(names = "--public-key",
+    @Option(
+            names = "--public-key",
             description = "Optional path to the producer PEM public key (for verify endpoint).")
     Path publicKeyPath;
 
-    @Option(names = "--signing-key",
-            description = "Optional path to the producer PEM private key (PKCS#8). "
-                    + "Required for the reports endpoint to emit signed canonical reports.")
+    @Option(
+            names = "--signing-key",
+            description =
+                    "Optional path to the producer PEM private key (PKCS#8). "
+                            + "Required for the reports endpoint to emit signed canonical reports.")
     Path signingKeyPath;
 
-    @Option(names = "--tsa-provider", arity = "0..*",
-            description = "TSA provider in 'name=url' form (repeatable). Required for the manual "
-                    + "anchor trigger; without it /anchors/manual returns FAILED.")
+    @Option(
+            names = "--tsa-provider",
+            arity = "0..*",
+            description =
+                    "TSA provider in 'name=url' form (repeatable). Required for the manual "
+                            + "anchor trigger; without it /anchors/manual returns FAILED.")
     java.util.List<String> tsaProviders = new java.util.ArrayList<>();
 
-    @Option(names = "--rbac-enabled", negatable = true,
-            description = "Enable role-based access control via reverse-proxy auth headers "
-                    + "(default: true). When false, every request is treated as ADMIN — only "
-                    + "use behind a loopback bind for local development.")
+    @Option(
+            names = "--rbac-enabled",
+            negatable = true,
+            description =
+                    "Enable role-based access control via reverse-proxy auth headers "
+                            + "(default: true). When false, every request is treated as ADMIN — only "
+                            + "use behind a loopback bind for local development.")
     Boolean rbacEnabled;
 
-    @Option(names = "--rbac-header-source",
-            description = "Source of authentication headers: 'oauth2-proxy' (default), 'traefik', "
-                    + "or 'custom'.")
+    @Option(
+            names = "--rbac-header-source",
+            description =
+                    "Source of authentication headers: 'oauth2-proxy' (default), 'traefik', "
+                            + "or 'custom'.")
     String rbacHeaderSource;
 
-    @Option(names = "--i-accept-no-auth",
-            description = "DANGEROUS — allow a non-loopback bind with RBAC disabled. "
-                    + "For short-lived testing only ; every request will be treated as ADMIN.")
+    @Option(
+            names = "--i-accept-no-auth",
+            description =
+                    "DANGEROUS — allow a non-loopback bind with RBAC disabled. "
+                            + "For short-lived testing only ; every request will be treated as ADMIN.")
     boolean acceptNoAuth = false;
 
     @Override
@@ -135,12 +149,18 @@ public final class ServeCommand implements Callable<Integer> {
         // System.exit(0), which would tear down Tomcat. The shutdown hook lets
         // SIGINT / SIGTERM close the context cleanly and release the latch.
         CountDownLatch latch = new CountDownLatch(1);
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try { ctx.close(); } catch (Exception ignored) {}
-            latch.countDown();
-        }, "carvetrace-shutdown"));
+        Runtime.getRuntime()
+                .addShutdownHook(
+                        new Thread(
+                                () -> {
+                                    try {
+                                        ctx.close();
+                                    } catch (Exception ignored) {
+                                    }
+                                    latch.countDown();
+                                },
+                                "carvetrace-shutdown"));
         latch.await();
         return 0;
     }
-
 }

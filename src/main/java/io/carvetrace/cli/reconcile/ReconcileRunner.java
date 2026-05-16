@@ -63,8 +63,8 @@ public final class ReconcileRunner {
 
     /**
      * REST-friendly variant of {@link #run()} : runs the comparison and returns the {@link
-     * ReconcileReport}, with no rendering and no signed-report emission. Throws on any failure
-     * so the caller can map to its own error shape.
+     * ReconcileReport}, with no rendering and no signed-report emission. Throws on any failure so
+     * the caller can map to its own error shape.
      */
     public ReconcileReport runReport() throws ReconcileException {
         Optional<Pseudonymizer> pseudonymizer;

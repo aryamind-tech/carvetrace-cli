@@ -12,10 +12,9 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /**
- * Reads chain head + stats. Composes {@link EventQueryService} (the
- * single point that knows how to open the read-only envelope log) and
- * {@link ProducerKeyService} (for the producer fingerprint loaded at
- * startup).
+ * Reads chain head + stats. Composes {@link EventQueryService} (the single point that knows how to
+ * open the read-only envelope log) and {@link ProducerKeyService} (for the producer fingerprint
+ * loaded at startup).
  */
 @Service
 public class ChainStatusService {
@@ -24,8 +23,8 @@ public class ChainStatusService {
     private final ProducerKeyService keyService;
     private final CarveTraceProperties props;
 
-    public ChainStatusService(EventQueryService events, ProducerKeyService keyService,
-                              CarveTraceProperties props) {
+    public ChainStatusService(
+            EventQueryService events, ProducerKeyService keyService, CarveTraceProperties props) {
         this.events = events;
         this.keyService = keyService;
         this.props = props;
@@ -53,9 +52,6 @@ public class ChainStatusService {
         long lastHlc = (long) head.getOrDefault("lastHlc", -1L);
         Map<String, Long> byType = events.eventsByType();
         return new ChainStatsDto(
-                count,
-                byType,
-                firstHlc < 0 ? null : firstHlc,
-                lastHlc < 0 ? null : lastHlc);
+                count, byType, firstHlc < 0 ? null : firstHlc, lastHlc < 0 ? null : lastHlc);
     }
 }

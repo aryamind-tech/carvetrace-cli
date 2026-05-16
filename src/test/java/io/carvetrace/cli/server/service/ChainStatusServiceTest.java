@@ -5,6 +5,7 @@
 package io.carvetrace.cli.server.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 import io.carvetrace.cli.server.config.CarveTraceProperties;
 import io.carvetrace.cli.server.dto.ChainStatusDto;
 import io.carvetrace.cli.server.testfixture.ServerTestFixture;
@@ -19,9 +20,7 @@ class ChainStatusServiceTest {
     void status_returns_fingerprint_when_public_key_loaded(@TempDir Path tmp) throws Exception {
         KeyPair kp = ServerTestFixture.newKeyPair();
         Path pem = ServerTestFixture.writePublicKeyPem(tmp, kp);
-        ServerTestFixture.seedEvents(tmp, kp,
-                "{\"tx_id\":\"t-1\"}",
-                "{\"tx_id\":\"t-2\"}");
+        ServerTestFixture.seedEvents(tmp, kp, "{\"tx_id\":\"t-1\"}", "{\"tx_id\":\"t-2\"}");
 
         CarveTraceProperties props = ServerTestFixture.props(tmp, pem.toString(), null);
         ProducerKeyService key = new ProducerKeyService(props);

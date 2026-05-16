@@ -316,10 +316,11 @@ public final class ReconcileCommand implements Callable<Integer> {
         // v0.2.1 — wrap with Micrometer timer; record verdict-tagged counter after.
         Timer.Sample sample = Timer.start();
         ReconcileResult result = runner.run();
-        sample.stop(Timer.builder("carvetrace_reconcile_duration_seconds")
-                .description("Latency of a single reconcile invocation")
-                .publishPercentileHistogram()
-                .register(Metrics.globalRegistry));
+        sample.stop(
+                Timer.builder("carvetrace_reconcile_duration_seconds")
+                        .description("Latency of a single reconcile invocation")
+                        .publishPercentileHistogram()
+                        .register(Metrics.globalRegistry));
         Counter.builder("carvetrace_reconcile_runs_total")
                 .description("Reconcile runs by verdict")
                 .tag("verdict", String.valueOf(result.verdict()))

@@ -42,12 +42,20 @@ public class ReportController {
     public ReportJobDto submit(@Valid @RequestBody ReportRequestDto request) {
         try {
             ReportJobDto job = service.submit(request);
-            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
-                    "REPORT_SUBMITTED", job.jobId(), "SUCCESS");
+            audit.logOperation(
+                    AuthContext.currentUser(),
+                    AuthContext.currentRole(),
+                    "REPORT_SUBMITTED",
+                    job.jobId(),
+                    "SUCCESS");
             return job;
         } catch (RuntimeException e) {
-            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
-                    "REPORT_SUBMITTED", "request", "FAILED:" + e.getMessage());
+            audit.logOperation(
+                    AuthContext.currentUser(),
+                    AuthContext.currentRole(),
+                    "REPORT_SUBMITTED",
+                    "request",
+                    "FAILED:" + e.getMessage());
             throw e;
         }
     }
@@ -71,7 +79,8 @@ public class ReportController {
         ReportJobDto job = service.get(jobId);
         String filename = "carvetrace-report-" + jobId + "." + job.format();
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + filename + "\"")
                 .contentType(mediaTypeFor(job.format()))
                 .body(body);

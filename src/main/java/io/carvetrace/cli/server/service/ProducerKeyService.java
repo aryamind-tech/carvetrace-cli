@@ -17,10 +17,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * Loads the producer public key once at startup (from
- * {@link CarveTraceProperties#getPublicKeyPath()}) and exposes it +
- * its SHA-256 fingerprint as Spring beans so downstream services
- * (chain status, verify) share a single instance.
+ * Loads the producer public key once at startup (from {@link
+ * CarveTraceProperties#getPublicKeyPath()}) and exposes it + its SHA-256 fingerprint as Spring
+ * beans so downstream services (chain status, verify) share a single instance.
  */
 @Service
 public class ProducerKeyService {
@@ -46,18 +45,28 @@ public class ProducerKeyService {
         try {
             this.publicKey = PemKeyLoader.loadPublic(Path.of(pemPath));
             this.fingerprintHex = HEX.formatHex(KeyFingerprint.fingerprint(this.publicKey));
-            LOG.info("ProducerKeyService: loaded public key (fingerprint {}…)",
+            LOG.info(
+                    "ProducerKeyService: loaded public key (fingerprint {}…)",
                     fingerprintHex.substring(0, Math.min(12, fingerprintHex.length())));
         } catch (IOException e) {
-            LOG.warn("ProducerKeyService: failed to load public key from {}: {}", pemPath, e.getMessage());
+            LOG.warn(
+                    "ProducerKeyService: failed to load public key from {}: {}",
+                    pemPath,
+                    e.getMessage());
         }
     }
 
     /** May return {@code null} if {@code --public-key} was not provided or the load failed. */
-    public PublicKey publicKey() { return publicKey; }
+    public PublicKey publicKey() {
+        return publicKey;
+    }
 
     /** Hex SHA-256 of the public key. Empty string when no key loaded. */
-    public String fingerprintHex() { return fingerprintHex == null ? "" : fingerprintHex; }
+    public String fingerprintHex() {
+        return fingerprintHex == null ? "" : fingerprintHex;
+    }
 
-    public boolean isLoaded() { return publicKey != null; }
+    public boolean isLoaded() {
+        return publicKey != null;
+    }
 }

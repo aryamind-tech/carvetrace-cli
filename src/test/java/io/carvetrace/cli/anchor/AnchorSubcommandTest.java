@@ -6,6 +6,7 @@ package io.carvetrace.cli.anchor;
 
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+
 import org.junit.jupiter.api.Test;
 
 class AnchorSubcommandTest {

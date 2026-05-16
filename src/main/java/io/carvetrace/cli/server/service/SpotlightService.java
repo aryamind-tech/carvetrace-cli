@@ -21,14 +21,13 @@ import java.util.concurrent.ConcurrentMap;
 import org.springframework.stereotype.Service;
 
 /**
- * Builds spotlight proofs through the real {@link SpotlightProofBuilder} +
- * {@link SpotlightRenderers}. The chain segment is sourced from
- * {@link EventQueryService#readChainSegment()} so the Merkle root + path
- * are computed over the full producer log.
+ * Builds spotlight proofs through the real {@link SpotlightProofBuilder} + {@link
+ * SpotlightRenderers}. The chain segment is sourced from {@link
+ * EventQueryService#readChainSegment()} so the Merkle root + path are computed over the full
+ * producer log.
  *
- * <p>The job + download maps are in-process only (matches the rest of the
- * server's "single-tenant operator-on-device" model). v0.3 may persist
- * them to RocksDB or local FS.
+ * <p>The job + download maps are in-process only (matches the rest of the server's "single-tenant
+ * operator-on-device" model). v0.3 may persist them to RocksDB or local FS.
  */
 @Service
 public class SpotlightService {
@@ -71,27 +70,29 @@ public class SpotlightService {
         String targetHashHex = HEX.formatHex(target.hash().toByteArray());
         String txId = extractStringField(target, DEFAULT_TX_FIELD);
 
-        SpotlightProof proof = SpotlightProofBuilder.build(
-                chain,
-                targetIndex,
-                txId == null ? eventHashOrTxId : txId,
-                DEFAULT_TX_FIELD,
-                "producer:" + props.getProducerId() + "/shard:" + props.getShardId(),
-                System.currentTimeMillis());
+        SpotlightProof proof =
+                SpotlightProofBuilder.build(
+                        chain,
+                        targetIndex,
+                        txId == null ? eventHashOrTxId : txId,
+                        DEFAULT_TX_FIELD,
+                        "producer:" + props.getProducerId() + "/shard:" + props.getShardId(),
+                        System.currentTimeMillis());
 
         byte[] rendered = render(proof, fmt);
         downloads.put(id, rendered);
         formats.put(id, fmt);
 
-        SpotlightProofDto dto = new SpotlightProofDto(
-                id,
-                "COMPLETED",
-                targetHashHex,
-                txId,
-                fmt,
-                (long) rendered.length,
-                "/api/v1/prove-event/" + id + "/download",
-                null);
+        SpotlightProofDto dto =
+                new SpotlightProofDto(
+                        id,
+                        "COMPLETED",
+                        targetHashHex,
+                        txId,
+                        fmt,
+                        (long) rendered.length,
+                        "/api/v1/prove-event/" + id + "/download",
+                        null);
         jobs.put(id, dto);
         return dto;
     }
@@ -114,16 +115,23 @@ public class SpotlightService {
             case "html" -> SpotlightRenderers.renderHtml(proof);
             case "md", "markdown" -> SpotlightRenderers.renderMarkdown(proof);
             case "json" -> SpotlightRenderers.renderJson(proof);
-            default -> throw new IllegalArgumentException(
-                    "unsupported format '" + fmt + "' ; expected pdf|html|md|json");
+            default ->
+                    throw new IllegalArgumentException(
+                            "unsupported format '" + fmt + "' ; expected pdf|html|md|json");
         };
     }
 
     private static int locate(List<CarveEvent> chain, String hashOrTxId) {
         // 64-hex-char string → match by event hash. Otherwise → match by tx_id.
-        boolean looksLikeHash = hashOrTxId.length() == 64
-                && hashOrTxId.chars().allMatch(c ->
-                        (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'));
+        boolean looksLikeHash =
+                hashOrTxId.length() == 64
+                        && hashOrTxId
+                                .chars()
+                                .allMatch(
+                                        c ->
+                                                (c >= '0' && c <= '9')
+                                                        || (c >= 'a' && c <= 'f')
+                                                        || (c >= 'A' && c <= 'F'));
         for (int i = 0; i < chain.size(); i++) {
             CarveEvent ev = chain.get(i);
             if (looksLikeHash) {

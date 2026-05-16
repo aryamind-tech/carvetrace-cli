@@ -26,7 +26,8 @@ import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code carvetrace anchor} — operator-facing commands for D50 external time anchoring (prompt 09.14).
+ * {@code carvetrace anchor} — operator-facing commands for D50 external time anchoring (prompt
+ * 09.14).
  *
  * <p>Three subcommands per D50.6:
  *
@@ -42,8 +43,8 @@ import picocli.CommandLine.Spec;
  *       LifecycleSchemaHashes.EXTERNAL_TIME_ANCHOR}.
  * </ul>
  *
- * <p>Run {@code carvetrace anchor --help} for usage. The {@code verify} command is the primary operator
- * surface in v0.1.0 — it is fully self-contained and exercises the same {@code
+ * <p>Run {@code carvetrace anchor --help} for usage. The {@code verify} command is the primary
+ * operator surface in v0.1.0 — it is fully self-contained and exercises the same {@code
  * Rfc3161AnchorVerifier} code path that the standalone {@code carvetrace-verify} pipeline uses.
  */
 @Command(

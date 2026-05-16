@@ -16,21 +16,21 @@ import org.rocksdb.RocksDBException;
 import org.rocksdb.RocksIterator;
 
 /**
- * Read-only iterator over a producer's envelope log
- * ({@code dataDir/envelopes/}). Decodes each value via
- * {@link CarveEventEnvelopeCodec} to yield full {@link CarveEvent}
- * envelopes (parent hash, schema hash, producer signature, fingerprint,
- * intendedAfter — everything the chain stored at write time).
+ * Read-only iterator over a producer's envelope log ({@code dataDir/envelopes/}). Decodes each
+ * value via {@link CarveEventEnvelopeCodec} to yield full {@link CarveEvent} envelopes (parent
+ * hash, schema hash, producer signature, fingerprint, intendedAfter — everything the chain stored
+ * at write time).
  *
- * <p>This is the lightweight read-only counterpart to
- * {@code RocksDbProducerContext.events()}: it doesn't need a producer
- * keypair, it doesn't write, and it doesn't take an exclusive lock — it
- * opens via {@link RocksDB#openReadOnly}. Multiple readers can coexist
- * even while a live writer holds the primary lock.
+ * <p>This is the lightweight read-only counterpart to {@code RocksDbProducerContext.events()}: it
+ * doesn't need a producer keypair, it doesn't write, and it doesn't take an exclusive lock — it
+ * opens via {@link RocksDB#openReadOnly}. Multiple readers can coexist even while a live writer
+ * holds the primary lock.
  */
 public final class EnvelopeLogReader implements AutoCloseable {
 
-    static { RocksDB.loadLibrary(); }
+    static {
+        RocksDB.loadLibrary();
+    }
 
     private final Options options;
     private final RocksDB db;
@@ -42,13 +42,18 @@ public final class EnvelopeLogReader implements AutoCloseable {
             this.db = RocksDB.openReadOnly(options, envDir.toString());
         } catch (RocksDBException e) {
             options.close();
-            throw new IOException("no envelope log at " + envDir
-                    + " — this carve-data dir is empty or v0.1-pre-envelope", e);
+            throw new IOException(
+                    "no envelope log at "
+                            + envDir
+                            + " — this carve-data dir is empty or v0.1-pre-envelope",
+                    e);
         }
     }
 
-    /** Iterate every persisted envelope in seq order. The returned
-     *  iterator owns a RocksIterator and closes it when exhausted. */
+    /**
+     * Iterate every persisted envelope in seq order. The returned iterator owns a RocksIterator and
+     * closes it when exhausted.
+     */
     public Iterator<CarveEvent> iterator() {
         RocksIterator it = db.newIterator();
         it.seekToFirst();

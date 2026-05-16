@@ -42,8 +42,8 @@ import picocli.CommandLine.Spec;
  * </ul>
  *
  * <p>The PIN is sourced from an environment variable named on the command line (default {@code
- * CARVETRACE_PKCS11_PIN}). It is NEVER accepted on the command line so it cannot leak into shell history,
- * syslog, or process listings.
+ * CARVETRACE_PKCS11_PIN}). It is NEVER accepted on the command line so it cannot leak into shell
+ * history, syslog, or process listings.
  */
 @Command(
         name = "key",

@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import io.carvetrace.cli.server.auth.AuditLogger;
 import io.carvetrace.cli.server.dto.ReportJobDto;
 import io.carvetrace.cli.server.dto.ReportRequestDto;
@@ -32,12 +33,22 @@ class ReportControllerTest {
 
     @Test
     void POST_reports_returns_QUEUED_job() throws Exception {
-        when(service.submit(any(ReportRequestDto.class))).thenReturn(new ReportJobDto(
-                "j", "QUEUED", "json", null, null, System.currentTimeMillis(), null, "queued."));
+        when(service.submit(any(ReportRequestDto.class)))
+                .thenReturn(
+                        new ReportJobDto(
+                                "j",
+                                "QUEUED",
+                                "json",
+                                null,
+                                null,
+                                System.currentTimeMillis(),
+                                null,
+                                "queued."));
 
-        mvc.perform(post("/api/v1/reports")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"format\":\"json\"}"))
+        mvc.perform(
+                        post("/api/v1/reports")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"format\":\"json\"}"))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("QUEUED"))
                 .andExpect(jsonPath("$.format").value("json"));
@@ -45,15 +56,25 @@ class ReportControllerTest {
 
     @Test
     void GET_download_serves_with_format_aware_content_type() throws Exception {
-        when(service.get("j")).thenReturn(new ReportJobDto(
-                "j", "COMPLETED", "pdf", 100L, "/api/v1/reports/j/download",
-                1L, 2L, "done"));
+        when(service.get("j"))
+                .thenReturn(
+                        new ReportJobDto(
+                                "j",
+                                "COMPLETED",
+                                "pdf",
+                                100L,
+                                "/api/v1/reports/j/download",
+                                1L,
+                                2L,
+                                "done"));
         when(service.download("j")).thenReturn("%PDF-1.4 fake".getBytes());
 
         mvc.perform(get("/api/v1/reports/j/download"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", MediaType.APPLICATION_PDF_VALUE))
-                .andExpect(header().string("Content-Disposition",
-                        org.hamcrest.Matchers.containsString(".pdf")));
+                .andExpect(
+                        header().string(
+                                        "Content-Disposition",
+                                        org.hamcrest.Matchers.containsString(".pdf")));
     }
 }

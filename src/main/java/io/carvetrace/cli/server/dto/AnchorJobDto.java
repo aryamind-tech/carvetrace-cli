@@ -4,8 +4,4 @@
  */
 package io.carvetrace.cli.server.dto;
 
-public record AnchorJobDto(
-        String jobId,
-        String status,
-        String message,
-        AnchorDto result) {}
+public record AnchorJobDto(String jobId, String status, String message, AnchorDto result) {}

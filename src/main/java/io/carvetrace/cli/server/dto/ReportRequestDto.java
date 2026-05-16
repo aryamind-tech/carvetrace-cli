@@ -9,7 +9,7 @@ import jakarta.validation.constraints.NotBlank;
 public record ReportRequestDto(
         String fromHlcIso,
         String untilHlcIso,
-        @NotBlank String format,        // pdf / html / md / json
+        @NotBlank String format, // pdf / html / md / json
         Boolean includeArticle12,
         Boolean includeTsaAnchors,
         Boolean signed) {}

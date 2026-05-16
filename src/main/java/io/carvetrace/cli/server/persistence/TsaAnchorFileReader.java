@@ -14,22 +14,21 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * Stateless reader for the {@code dataDir/anchors/} directory used by
- * the producer's TSA scheduler to persist anchored proofs. Replaces the
- * v0.2.2 pattern of constructing a synthetic {@code TsaAnchorService}
- * with a {@code "noop"} provider just to call its {@code readAll()}
- * method — read-only enumeration doesn't need any client, supplier, or
- * scheduler.
+ * Stateless reader for the {@code dataDir/anchors/} directory used by the producer's TSA scheduler
+ * to persist anchored proofs. Replaces the v0.2.2 pattern of constructing a synthetic {@code
+ * TsaAnchorService} with a {@code "noop"} provider just to call its {@code readAll()} method —
+ * read-only enumeration doesn't need any client, supplier, or scheduler.
  */
 public final class TsaAnchorFileReader {
 
     private TsaAnchorFileReader() {}
 
-    /** Enumerate every {@code anchor-*.tsaa} file in {@code anchorsDir},
-     *  decode each, sort by anchor-time ascending. Malformed files are
-     *  silently skipped (matching the producer-side TsaAnchorService
-     *  behaviour). Returns an empty list if {@code anchorsDir} doesn't
-     *  exist or contains no anchor files. */
+    /**
+     * Enumerate every {@code anchor-*.tsaa} file in {@code anchorsDir}, decode each, sort by
+     * anchor-time ascending. Malformed files are silently skipped (matching the producer-side
+     * TsaAnchorService behaviour). Returns an empty list if {@code anchorsDir} doesn't exist or
+     * contains no anchor files.
+     */
     public static List<TsaAnchor> readAll(Path anchorsDir) throws IOException {
         if (!Files.isDirectory(anchorsDir)) return List.of();
         List<TsaAnchor> out = new ArrayList<>();

@@ -6,6 +6,7 @@ package io.carvetrace.cli.server.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.google.protobuf.ByteString;
 import io.carvetrace.cli.server.config.CarveTraceProperties;
 import io.carvetrace.cli.server.dto.AnchorDto;
@@ -32,16 +33,18 @@ class AnchorQueryServiceTest {
         Path anchorsDir = tmp.resolve("anchors");
         Files.createDirectories(anchorsDir);
 
-        TsaAnchor older = TsaAnchor.newBuilder()
-                .setAnchorTimeHlc(1_000L)
-                .setChainHeadAtAnchor(ByteString.copyFrom(new byte[32]))
-                .setTsaProvider("foo-tsa")
-                .build();
-        TsaAnchor newer = TsaAnchor.newBuilder()
-                .setAnchorTimeHlc(2_000L)
-                .setChainHeadAtAnchor(ByteString.copyFrom(new byte[32]))
-                .setTsaProvider("bar-tsa")
-                .build();
+        TsaAnchor older =
+                TsaAnchor.newBuilder()
+                        .setAnchorTimeHlc(1_000L)
+                        .setChainHeadAtAnchor(ByteString.copyFrom(new byte[32]))
+                        .setTsaProvider("foo-tsa")
+                        .build();
+        TsaAnchor newer =
+                TsaAnchor.newBuilder()
+                        .setAnchorTimeHlc(2_000L)
+                        .setChainHeadAtAnchor(ByteString.copyFrom(new byte[32]))
+                        .setTsaProvider("bar-tsa")
+                        .build();
         Files.write(anchorsDir.resolve("anchor-1000.tsaa"), older.toByteArray());
         Files.write(anchorsDir.resolve("anchor-2000.tsaa"), newer.toByteArray());
 

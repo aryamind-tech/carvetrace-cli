@@ -5,6 +5,7 @@
 package io.carvetrace.cli.reconcile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;

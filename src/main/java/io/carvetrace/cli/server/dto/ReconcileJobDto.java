@@ -6,7 +6,7 @@ package io.carvetrace.cli.server.dto;
 
 public record ReconcileJobDto(
         String jobId,
-        String status,           // QUEUED, RUNNING, COMPLETED, FAILED
+        String status, // QUEUED, RUNNING, COMPLETED, FAILED
         String message,
         long submittedAtEpochMs,
         Long startedAtEpochMs,

@@ -6,6 +6,7 @@ package io.carvetrace.cli.spotlight;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import io.carvetrace.protocol.report.proto.SpotlightProof;
 import io.carvetrace.sdk.adapter.rocksdb.RocksDbProducerContext;
 import io.carvetrace.verify.spotlight.SpotlightProofVerifier;

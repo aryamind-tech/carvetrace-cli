@@ -13,13 +13,12 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
 
 /**
- * Serves the embedded React SPA from {@code classpath:/static/} (bundled into
- * the fat JAR by {@code frontend-maven-plugin} at build time).
+ * Serves the embedded React SPA from {@code classpath:/static/} (bundled into the fat JAR by {@code
+ * frontend-maven-plugin} at build time).
  *
- * <p>The {@link SpaPathResourceResolver} falls back to {@code index.html} for
- * any path that doesn't resolve to a real static asset so client-side React
- * Router routing works: {@code /events/abc123} loads {@code index.html},
- * React Router takes over.
+ * <p>The {@link SpaPathResourceResolver} falls back to {@code index.html} for any path that doesn't
+ * resolve to a real static asset so client-side React Router routing works: {@code /events/abc123}
+ * loads {@code index.html}, React Router takes over.
  */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
@@ -36,12 +35,10 @@ public class WebConfig implements WebMvcConfigurer {
         private final Resource index = new ClassPathResource("/static/index.html");
 
         @Override
-        protected Resource getResource(String resourcePath, Resource location)
-                throws IOException {
+        protected Resource getResource(String resourcePath, Resource location) throws IOException {
             // Never SPA-route server endpoints. Without this guard the
             // WelcomePageHandlerMapping returns index.html for /actuator/**.
-            if (resourcePath.startsWith("api/")
-                    || resourcePath.startsWith("actuator/")) {
+            if (resourcePath.startsWith("api/") || resourcePath.startsWith("actuator/")) {
                 return null;
             }
             Resource requested = location.createRelative(resourcePath);

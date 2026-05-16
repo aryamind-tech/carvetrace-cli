@@ -18,11 +18,9 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 /**
- * Read-only enumeration of TSA anchors persisted under
- * {@code dataDir/anchors/}. Uses {@link TsaAnchorFileReader} — no
- * synthetic {@code TsaClient} construction (the v0.2.2 pattern that
- * built a {@code noop @ localhost:0} provider just to call
- * {@code readAll} is gone).
+ * Read-only enumeration of TSA anchors persisted under {@code dataDir/anchors/}. Uses {@link
+ * TsaAnchorFileReader} — no synthetic {@code TsaClient} construction (the v0.2.2 pattern that built
+ * a {@code noop @ localhost:0} provider just to call {@code readAll} is gone).
  */
 @Service
 public class AnchorQueryService {
@@ -41,12 +39,13 @@ public class AnchorQueryService {
         List<AnchorDto> out = new ArrayList<>(raw.size());
         long now = System.currentTimeMillis();
         for (TsaAnchor a : raw) {
-            out.add(new AnchorDto(
-                    a.getAnchorTimeHlc(),
-                    HEX.formatHex(a.getChainHeadAtAnchor().toByteArray()),
-                    a.getTsaProvider(),
-                    Math.max(0L, (now - a.getAnchorTimeHlc()) / 1000),
-                    "UNVERIFIED"));
+            out.add(
+                    new AnchorDto(
+                            a.getAnchorTimeHlc(),
+                            HEX.formatHex(a.getChainHeadAtAnchor().toByteArray()),
+                            a.getTsaProvider(),
+                            Math.max(0L, (now - a.getAnchorTimeHlc()) / 1000),
+                            "UNVERIFIED"));
         }
         out.sort(Comparator.comparingLong(AnchorDto::anchorTimeHlc).reversed());
         return out;

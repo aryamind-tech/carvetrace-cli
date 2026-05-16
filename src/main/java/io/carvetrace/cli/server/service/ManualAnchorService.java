@@ -19,14 +19,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * Manual TSA-anchor trigger : reads the current chain head, requests a
- * fresh timestamp from one of the configured providers, persists the
- * resulting {@link TsaAnchor} to {@code dataDir/anchors/}.
+ * Manual TSA-anchor trigger : reads the current chain head, requests a fresh timestamp from one of
+ * the configured providers, persists the resulting {@link TsaAnchor} to {@code dataDir/anchors/}.
  *
- * <p>Requires at least one {@code --tsa-provider name=url} on the serve
- * command. Without any providers configured, {@link #isAvailable()}
- * returns false and the controller returns a FAILED job dto with a
- * clear remediation message.
+ * <p>Requires at least one {@code --tsa-provider name=url} on the serve command. Without any
+ * providers configured, {@link #isAvailable()} returns false and the controller returns a FAILED
+ * job dto with a clear remediation message.
  */
 @Service
 public class ManualAnchorService {
@@ -48,8 +46,9 @@ public class ManualAnchorService {
     void init() {
         List<String> providers = props.getTsaProviders();
         if (providers == null || providers.isEmpty()) {
-            LOG.info("ManualAnchorService: --tsa-provider not configured ; "
-                    + "POST /anchors/manual will return FAILED.");
+            LOG.info(
+                    "ManualAnchorService: --tsa-provider not configured ; "
+                            + "POST /anchors/manual will return FAILED.");
             return;
         }
         TsaClient.Builder builder = TsaClient.builder();
@@ -57,8 +56,10 @@ public class ManualAnchorService {
         for (String spec : providers) {
             int eq = spec.indexOf('=');
             if (eq <= 0 || eq == spec.length() - 1) {
-                LOG.warn("ManualAnchorService: ignoring malformed --tsa-provider '{}' "
-                        + "(expected name=url)", spec);
+                LOG.warn(
+                        "ManualAnchorService: ignoring malformed --tsa-provider '{}' "
+                                + "(expected name=url)",
+                        spec);
                 continue;
             }
             String name = spec.substring(0, eq).trim();
@@ -67,16 +68,19 @@ public class ManualAnchorService {
             added++;
         }
         if (added == 0) {
-            LOG.warn("ManualAnchorService: all --tsa-provider values were malformed ; "
-                    + "manual anchoring disabled.");
+            LOG.warn(
+                    "ManualAnchorService: all --tsa-provider values were malformed ; "
+                            + "manual anchoring disabled.");
             return;
         }
         try {
             TsaClient client = builder.build();
             Path anchorsDir = Path.of(props.getDataPath()).resolve("anchors");
             this.anchorService = new TsaAnchorService(client, this::currentChainHead, anchorsDir);
-            LOG.info("ManualAnchorService: ready with {} TSA provider(s) ; anchors dir = {}",
-                    added, anchorsDir);
+            LOG.info(
+                    "ManualAnchorService: ready with {} TSA provider(s) ; anchors dir = {}",
+                    added,
+                    anchorsDir);
         } catch (IOException e) {
             LOG.warn("ManualAnchorService: failed to create anchors dir: {}", e.getMessage());
         }

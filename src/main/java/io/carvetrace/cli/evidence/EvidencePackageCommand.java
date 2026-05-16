@@ -35,9 +35,9 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code carvetrace evidence-package} (D53.5 / prompt 09.17) — bundle one or more {@code .ctp} proof
- * files into a single ZIP archive suitable for handoff to forensic accountants, auditors, or legal
- * counsel.
+ * {@code carvetrace evidence-package} (D53.5 / prompt 09.17) — bundle one or more {@code .ctp}
+ * proof files into a single ZIP archive suitable for handoff to forensic accountants, auditors, or
+ * legal counsel.
  *
  * <p>The output ZIP is a flat container with no custom format (D53 anti-pattern: don't introduce an
  * opaque container — operators must always be able to extract the original {@code .ctp} files

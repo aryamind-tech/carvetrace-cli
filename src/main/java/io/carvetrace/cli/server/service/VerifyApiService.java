@@ -18,10 +18,10 @@ import org.springframework.stereotype.Service;
 
 /**
  * Server-side verify operation. Three cascading attempts:
+ *
  * <ol>
- *   <li>Parse as a rendered report (PDF/HTML/MD/JSON) — if a public key
- *       was bound at startup ({@link ProducerKeyService#isLoaded()}),
- *       run the real {@link AttestationVerifier}.
+ *   <li>Parse as a rendered report (PDF/HTML/MD/JSON) — if a public key was bound at startup
+ *       ({@link ProducerKeyService#isLoaded()}), run the real {@link AttestationVerifier}.
  *   <li>Parse as raw .ctp bytes — structural-only (signature SKIP).
  *   <li>Both fail → ERROR with the file_format check failed.
  * </ol>
@@ -56,19 +56,28 @@ public class VerifyApiService {
             checks.put("header_parse", "PASS");
             checks.put("payload_hash", "PASS");
             checks.put("signature", "SKIP");
-            return new VerifyResultDto(filename, sha, format, "VERIFIED_WITH_WARNINGS",
-                    checks, null, Map.of(),
-                    List.of("v0.2.2: full signature verification of raw .ctp witness "
-                            + "proofs over the web UI is not yet wired ; use "
-                            + "`carvetrace verify --public-key` for the full check."));
+            return new VerifyResultDto(
+                    filename,
+                    sha,
+                    format,
+                    "VERIFIED_WITH_WARNINGS",
+                    checks,
+                    null,
+                    Map.of(),
+                    List.of(
+                            "v0.2.2: full signature verification of raw .ctp witness "
+                                    + "proofs over the web UI is not yet wired ; use "
+                                    + "`carvetrace verify --public-key` for the full check."));
         } catch (Exception e) {
             // 3. Both parsers failed — unambiguous error.
-            return new VerifyResultDto(filename, sha, format, "ERROR",
+            return new VerifyResultDto(
+                    filename,
+                    sha,
+                    format,
+                    "ERROR",
                     Map.of("file_format", "FAIL"),
                     new VerifyResultDto.FailureDto(
-                            "file_format",
-                            "Unrecognised file format: " + e.getMessage(),
-                            "file"),
+                            "file_format", "Unrecognised file format: " + e.getMessage(), "file"),
                     Map.of(),
                     List.of());
         }
@@ -87,11 +96,18 @@ public class VerifyApiService {
             checks.put("signature", "SKIP");
             checks.put("canonical_hash", "SKIP");
             checks.put("fingerprint", "SKIP");
-            return new VerifyResultDto(filename, sha, format,
-                    "VERIFIED_WITH_WARNINGS", checks, null, Map.of(),
-                    List.of("server was started without --public-key ; cryptographic "
-                            + "verification is skipped. Restart with `carvetrace serve "
-                            + "--public-key <pem>` to enable signature + canonical hash checks."));
+            return new VerifyResultDto(
+                    filename,
+                    sha,
+                    format,
+                    "VERIFIED_WITH_WARNINGS",
+                    checks,
+                    null,
+                    Map.of(),
+                    List.of(
+                            "server was started without --public-key ; cryptographic "
+                                    + "verification is skipped. Restart with `carvetrace serve "
+                                    + "--public-key <pem>` to enable signature + canonical hash checks."));
         }
 
         // Full verify with the bound key.
@@ -116,8 +132,8 @@ public class VerifyApiService {
         checks.put("signature", "PASS");
 
         if (result.ok()) {
-            return new VerifyResultDto(filename, sha, format, "VERIFIED",
-                    checks, null, Map.of(), List.of());
+            return new VerifyResultDto(
+                    filename, sha, format, "VERIFIED", checks, null, Map.of(), List.of());
         }
 
         String failedCheck;
@@ -149,10 +165,15 @@ public class VerifyApiService {
                 attribution = "attestation";
             }
         }
-        return new VerifyResultDto(filename, sha, format, "FAILED",
+        return new VerifyResultDto(
+                filename,
+                sha,
+                format,
+                "FAILED",
                 checks,
                 new VerifyResultDto.FailureDto(failedCheck, result.detail(), attribution),
-                Map.of(), List.of());
+                Map.of(),
+                List.of());
     }
 
     private static String detectFormat(String filename, byte[] bytes) {

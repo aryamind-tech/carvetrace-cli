@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import io.carvetrace.cli.server.dto.ChainStatusDto;
 import io.carvetrace.cli.server.service.ChainStatusService;
 import org.junit.jupiter.api.Test;
@@ -25,8 +26,10 @@ class ChainControllerTest {
 
     @Test
     void GET_chain_status_returns_dto_json() throws Exception {
-        when(service.status()).thenReturn(new ChainStatusDto(
-                "p", 0, "deadbeef", 42L, 1_700_000_000_000L, "fp", 1234L));
+        when(service.status())
+                .thenReturn(
+                        new ChainStatusDto(
+                                "p", 0, "deadbeef", 42L, 1_700_000_000_000L, "fp", 1234L));
 
         mvc.perform(get("/api/v1/chain/status"))
                 .andExpect(status().isOk())

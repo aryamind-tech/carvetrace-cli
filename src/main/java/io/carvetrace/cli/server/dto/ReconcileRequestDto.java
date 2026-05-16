@@ -8,8 +8,8 @@ import jakarta.validation.constraints.NotBlank;
 import java.util.List;
 
 public record ReconcileRequestDto(
-        @NotBlank String sourceType,            // jdbc / csv / json
-        String sourceUrl,                       // JDBC URL or file path
+        @NotBlank String sourceType, // jdbc / csv / json
+        String sourceUrl, // JDBC URL or file path
         String sourceUser,
         String sourcePassword,
         String table,

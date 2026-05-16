@@ -6,7 +6,7 @@ package io.carvetrace.cli.server.dto;
 
 public record ReportJobDto(
         String jobId,
-        String status,           // QUEUED, RUNNING, COMPLETED, FAILED
+        String status, // QUEUED, RUNNING, COMPLETED, FAILED
         String format,
         Long sizeBytes,
         String downloadUrl,

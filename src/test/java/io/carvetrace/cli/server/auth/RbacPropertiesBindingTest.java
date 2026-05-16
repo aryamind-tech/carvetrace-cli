@@ -5,32 +5,33 @@
 package io.carvetrace.cli.server.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 
 /**
- * Verifies the Map&lt;String, List&lt;String&gt;&gt; binding works for both
- * the indexed-property shape AND the SPRING_APPLICATION_JSON-equivalent
- * nested-JSON shape that the v0.2.3 deployment guide instructs operators
- * to use.
+ * Verifies the Map&lt;String, List&lt;String&gt;&gt; binding works for both the indexed-property
+ * shape AND the SPRING_APPLICATION_JSON-equivalent nested-JSON shape that the v0.2.3 deployment
+ * guide instructs operators to use.
  */
-@SpringBootTest(classes = RbacPropertiesBindingTest.Config.class,
-        properties = "spring.application.json={"
-                + "\"carvetrace\":{\"rbac\":{"
-                + "\"enabled\":true,"
-                + "\"header-source\":\"oauth2-proxy\","
-                + "\"role-mappings\":{"
-                + "\"viewer\":[\"audit-readers\"],"
-                + "\"operator\":[\"ops\"],"
-                + "\"admin\":[\"admins\"]"
-                + "}}}}")
+@SpringBootTest(
+        classes = RbacPropertiesBindingTest.Config.class,
+        properties =
+                "spring.application.json={"
+                        + "\"carvetrace\":{\"rbac\":{"
+                        + "\"enabled\":true,"
+                        + "\"header-source\":\"oauth2-proxy\","
+                        + "\"role-mappings\":{"
+                        + "\"viewer\":[\"audit-readers\"],"
+                        + "\"operator\":[\"ops\"],"
+                        + "\"admin\":[\"admins\"]"
+                        + "}}}}")
 class RbacPropertiesBindingTest {
 
     @EnableConfigurationProperties(RbacProperties.class)
-    static class Config {
-    }
+    static class Config {}
 
     @Autowired RbacProperties props;
 

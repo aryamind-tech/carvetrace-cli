@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import io.carvetrace.cli.server.dto.EventDetailDto;
 import io.carvetrace.cli.server.dto.EventSummaryDto;
 import io.carvetrace.cli.server.dto.PageResultDto;
@@ -30,8 +31,8 @@ class EventsControllerTest {
 
     @Test
     void GET_events_returns_page() throws Exception {
-        EventSummaryDto s = new EventSummaryDto(
-                "h", "p", 0L, 1L, "tx_created", "schema-h", "{...}");
+        EventSummaryDto s =
+                new EventSummaryDto("h", "p", 0L, 1L, "tx_created", "schema-h", "{...}");
         when(service.page(any(), anyInt(), any()))
                 .thenReturn(new PageResultDto<>(List.of(s), null, false));
 
@@ -43,9 +44,20 @@ class EventsControllerTest {
 
     @Test
     void GET_events_by_hash_returns_detail() throws Exception {
-        when(service.byHash("abc")).thenReturn(new EventDetailDto(
-                "abc", "p", 0L, 1L, "tx_created", "schema-h", "fp", "sig", "payload", "{...}",
-                java.util.List.of()));
+        when(service.byHash("abc"))
+                .thenReturn(
+                        new EventDetailDto(
+                                "abc",
+                                "p",
+                                0L,
+                                1L,
+                                "tx_created",
+                                "schema-h",
+                                "fp",
+                                "sig",
+                                "payload",
+                                "{...}",
+                                java.util.List.of()));
 
         mvc.perform(get("/api/v1/events/abc"))
                 .andExpect(status().isOk())

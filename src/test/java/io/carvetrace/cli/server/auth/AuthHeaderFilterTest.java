@@ -6,6 +6,7 @@ package io.carvetrace.cli.server.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+
 import io.carvetrace.cli.server.auth.AuthHeaderFilter.AuthenticatedPrincipal;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -43,8 +44,7 @@ class AuthHeaderFilterTest {
     }
 
     @Test
-    void oauth2_proxy_headers_populate_role_and_principal()
-            throws ServletException, IOException {
+    void oauth2_proxy_headers_populate_role_and_principal() throws ServletException, IOException {
         props.setHeaderSource("oauth2-proxy");
         MockHttpServletRequest req = req("/api/v1/events");
         req.addHeader("X-Auth-Request-User", "alice@example.com");
@@ -69,16 +69,16 @@ class AuthHeaderFilterTest {
 
         runFilter(req);
 
-        AuthenticatedPrincipal p = (AuthenticatedPrincipal) SecurityContextHolder.getContext()
-                .getAuthentication().getDetails();
+        AuthenticatedPrincipal p =
+                (AuthenticatedPrincipal)
+                        SecurityContextHolder.getContext().getAuthentication().getDetails();
         assertThat(p.user()).isEqualTo("bob@example.com");
         assertThat(p.role()).isEqualTo(Role.OPERATOR);
         assertThat(p.groups()).containsExactlyInAnyOrder("compliance-readers", "ops");
     }
 
     @Test
-    void custom_headers_use_configured_names()
-            throws ServletException, IOException {
+    void custom_headers_use_configured_names() throws ServletException, IOException {
         props.setHeaderSource("custom");
         props.setCustomUserHeader("X-User");
         props.setCustomGroupsHeader("X-Groups");
@@ -88,8 +88,9 @@ class AuthHeaderFilterTest {
 
         runFilter(req);
 
-        AuthenticatedPrincipal p = (AuthenticatedPrincipal) SecurityContextHolder.getContext()
-                .getAuthentication().getDetails();
+        AuthenticatedPrincipal p =
+                (AuthenticatedPrincipal)
+                        SecurityContextHolder.getContext().getAuthentication().getDetails();
         assertThat(p.role()).isEqualTo(Role.ADMIN);
     }
 
@@ -102,8 +103,9 @@ class AuthHeaderFilterTest {
 
         runFilter(req);
 
-        AuthenticatedPrincipal p = (AuthenticatedPrincipal) SecurityContextHolder.getContext()
-                .getAuthentication().getDetails();
+        AuthenticatedPrincipal p =
+                (AuthenticatedPrincipal)
+                        SecurityContextHolder.getContext().getAuthentication().getDetails();
         assertThat(p.user()).isEqualTo(AuthHeaderFilter.LOCAL_DEV_USER);
         assertThat(p.role()).isEqualTo(Role.ADMIN);
     }
@@ -137,35 +139,34 @@ class AuthHeaderFilterTest {
         AuthenticatedPrincipal p = (AuthenticatedPrincipal) a.getDetails();
         assertThat(p.user()).isEqualTo("intruder@example.com");
         assertThat(p.role()).isEqualTo(Role.NONE);
-        assertThat(a.getAuthorities()).noneMatch(g ->
-                g.getAuthority().startsWith("ROLE_"));
+        assertThat(a.getAuthorities()).noneMatch(g -> g.getAuthority().startsWith("ROLE_"));
     }
 
     @Test
-    void disabled_rbac_treats_every_request_as_admin()
-            throws ServletException, IOException {
+    void disabled_rbac_treats_every_request_as_admin() throws ServletException, IOException {
         props.setEnabled(false);
         MockHttpServletRequest req = req("/api/v1/events");
         req.setRemoteAddr("203.0.113.10");
 
         runFilter(req);
 
-        AuthenticatedPrincipal p = (AuthenticatedPrincipal) SecurityContextHolder.getContext()
-                .getAuthentication().getDetails();
+        AuthenticatedPrincipal p =
+                (AuthenticatedPrincipal)
+                        SecurityContextHolder.getContext().getAuthentication().getDetails();
         assertThat(p.role()).isEqualTo(Role.ADMIN);
     }
 
     @Test
-    void groups_with_whitespace_trim_correctly()
-            throws ServletException, IOException {
+    void groups_with_whitespace_trim_correctly() throws ServletException, IOException {
         MockHttpServletRequest req = req("/api/v1/events");
         req.addHeader("X-Auth-Request-User", "dave@example.com");
         req.addHeader("X-Auth-Request-Groups", "  ops ,  admins  ");
 
         runFilter(req);
 
-        AuthenticatedPrincipal p = (AuthenticatedPrincipal) SecurityContextHolder.getContext()
-                .getAuthentication().getDetails();
+        AuthenticatedPrincipal p =
+                (AuthenticatedPrincipal)
+                        SecurityContextHolder.getContext().getAuthentication().getDetails();
         // Most-privileged wins.
         assertThat(p.role()).isEqualTo(Role.ADMIN);
         assertThat(p.groups()).containsExactly("ops", "admins");
@@ -185,5 +186,4 @@ class AuthHeaderFilterTest {
         r.setRemoteAddr("203.0.113.42");
         return r;
     }
-
 }

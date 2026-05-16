@@ -13,11 +13,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Chain head endpoint. The v0.2.2 {@code /chain/stats} sibling was
- * removed during FIX Phase 6 — no frontend caller and the events-by-type
- * pie chart envisioned in the work order never landed; if a future page
- * needs it, {@link ChainStatusService#stats()} is still available
- * programmatically.
+ * Chain head endpoint. The v0.2.2 {@code /chain/stats} sibling was removed during FIX Phase 6 — no
+ * frontend caller and the events-by-type pie chart envisioned in the work order never landed; if a
+ * future page needs it, {@link ChainStatusService#stats()} is still available programmatically.
  */
 @RestController
 @RequestMapping("/api/v1/chain")

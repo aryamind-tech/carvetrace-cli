@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import io.carvetrace.cli.server.auth.AuditLogger;
 import io.carvetrace.cli.server.dto.SpotlightProofDto;
 import io.carvetrace.cli.server.service.SpotlightService;
@@ -32,13 +33,22 @@ class ProveEventControllerTest {
 
     @Test
     void POST_submit_by_tx_id_returns_dto() throws Exception {
-        when(service.submit(anyString(), anyString())).thenReturn(new SpotlightProofDto(
-                "job-1", "COMPLETED", "hash-abc", "tx-1", "md",
-                123L, "/api/v1/prove-event/job-1/download", null));
+        when(service.submit(anyString(), anyString()))
+                .thenReturn(
+                        new SpotlightProofDto(
+                                "job-1",
+                                "COMPLETED",
+                                "hash-abc",
+                                "tx-1",
+                                "md",
+                                123L,
+                                "/api/v1/prove-event/job-1/download",
+                                null));
 
-        mvc.perform(post("/api/v1/prove-event")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"txId\":\"tx-1\",\"format\":\"md\"}"))
+        mvc.perform(
+                        post("/api/v1/prove-event")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"txId\":\"tx-1\",\"format\":\"md\"}"))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.format").value("md"));
@@ -51,8 +61,10 @@ class ProveEventControllerTest {
 
         mvc.perform(get("/api/v1/prove-event/job-1/download"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Disposition",
-                        org.hamcrest.Matchers.containsString(".md")))
+                .andExpect(
+                        header().string(
+                                        "Content-Disposition",
+                                        org.hamcrest.Matchers.containsString(".md")))
                 .andExpect(content().contentType(MediaType.parseMediaType("text/markdown")));
     }
 }

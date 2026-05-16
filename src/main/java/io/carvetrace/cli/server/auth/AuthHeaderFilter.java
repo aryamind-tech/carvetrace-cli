@@ -22,26 +22,23 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Translates reverse-proxy authentication headers into a Spring Security
- * {@link AbstractAuthenticationToken} carrying the user's resolved
- * {@link Role}. Runs once per request, before the standard authentication
- * filter chain.
+ * Translates reverse-proxy authentication headers into a Spring Security {@link
+ * AbstractAuthenticationToken} carrying the user's resolved {@link Role}. Runs once per request,
+ * before the standard authentication filter chain.
  *
- * <p>Three header sources are supported (selected via
- * {@link RbacProperties#getHeaderSource()}) :
+ * <p>Three header sources are supported (selected via {@link RbacProperties#getHeaderSource()}) :
+ *
  * <ul>
- *   <li>{@code oauth2-proxy} — {@code X-Auth-Request-User} +
- *       {@code X-Auth-Request-Groups} (default).
- *   <li>{@code traefik} — {@code X-Forwarded-User} +
- *       {@code X-Forwarded-Groups}.
+ *   <li>{@code oauth2-proxy} — {@code X-Auth-Request-User} + {@code X-Auth-Request-Groups}
+ *       (default).
+ *   <li>{@code traefik} — {@code X-Forwarded-User} + {@code X-Forwarded-Groups}.
  *   <li>{@code custom} — operator-chosen header names.
  * </ul>
  *
- * <p>When the request arrives from loopback with no auth headers and
- * {@link RbacProperties#isAllowBypassOnLocalhost()} is true, the filter
- * auto-promotes to ADMIN to keep local development frictionless.
- * The {@link StartupSecurityCheck} guarantees this bypass cannot escape
- * onto a public bind without explicit operator opt-in.
+ * <p>When the request arrives from loopback with no auth headers and {@link
+ * RbacProperties#isAllowBypassOnLocalhost()} is true, the filter auto-promotes to ADMIN to keep
+ * local development frictionless. The {@link StartupSecurityCheck} guarantees this bypass cannot
+ * escape onto a public bind without explicit operator opt-in.
  */
 public class AuthHeaderFilter extends OncePerRequestFilter {
 
@@ -57,9 +54,8 @@ public class AuthHeaderFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request,
-                                     HttpServletResponse response,
-                                     FilterChain chain)
+    protected void doFilterInternal(
+            HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         // When RBAC is wholly disabled (operator opt-out, dev mode), treat every
         // request as ADMIN ; subsequent @PreAuthorize checks therefore always pass.
@@ -109,16 +105,21 @@ public class AuthHeaderFilter extends OncePerRequestFilter {
 
     private String extractUser(HttpServletRequest request) {
         return switch (rbac.getHeaderSource()) {
-            case "oauth2-proxy" -> firstNonBlank(
-                    request.getHeader("X-Auth-Request-User"),
-                    request.getHeader("X-Auth-Request-Email"));
-            case "traefik" -> firstNonBlank(
-                    request.getHeader("X-Forwarded-User"),
-                    request.getHeader("X-Forwarded-Email"));
-            case "custom" -> rbac.getCustomUserHeader() == null
-                    ? null : request.getHeader(rbac.getCustomUserHeader());
+            case "oauth2-proxy" ->
+                    firstNonBlank(
+                            request.getHeader("X-Auth-Request-User"),
+                            request.getHeader("X-Auth-Request-Email"));
+            case "traefik" ->
+                    firstNonBlank(
+                            request.getHeader("X-Forwarded-User"),
+                            request.getHeader("X-Forwarded-Email"));
+            case "custom" ->
+                    rbac.getCustomUserHeader() == null
+                            ? null
+                            : request.getHeader(rbac.getCustomUserHeader());
             default -> {
-                LOG.warn("Unknown header-source '{}' ; treating as unauthenticated",
+                LOG.warn(
+                        "Unknown header-source '{}' ; treating as unauthenticated",
                         rbac.getHeaderSource());
                 yield null;
             }
@@ -126,13 +127,16 @@ public class AuthHeaderFilter extends OncePerRequestFilter {
     }
 
     private List<String> extractGroups(HttpServletRequest request) {
-        String raw = switch (rbac.getHeaderSource()) {
-            case "oauth2-proxy" -> request.getHeader("X-Auth-Request-Groups");
-            case "traefik" -> request.getHeader("X-Forwarded-Groups");
-            case "custom" -> rbac.getCustomGroupsHeader() == null
-                    ? null : request.getHeader(rbac.getCustomGroupsHeader());
-            default -> null;
-        };
+        String raw =
+                switch (rbac.getHeaderSource()) {
+                    case "oauth2-proxy" -> request.getHeader("X-Auth-Request-Groups");
+                    case "traefik" -> request.getHeader("X-Forwarded-Groups");
+                    case "custom" ->
+                            rbac.getCustomGroupsHeader() == null
+                                    ? null
+                                    : request.getHeader(rbac.getCustomGroupsHeader());
+                    default -> null;
+                };
         if (raw == null || raw.isBlank()) return List.of();
         List<String> out = new ArrayList<>();
         for (String g : raw.split(",")) {
@@ -145,7 +149,7 @@ public class AuthHeaderFilter extends OncePerRequestFilter {
     // ---- role mapping (most-privileged-wins) ----
 
     Role mapToRole(List<String> groups) {
-        for (Role r : new Role[]{Role.ADMIN, Role.OPERATOR, Role.VIEWER}) {
+        for (Role r : new Role[] {Role.ADMIN, Role.OPERATOR, Role.VIEWER}) {
             List<String> mapped = rbac.groupsFor(r);
             for (String g : groups) {
                 if (mapped.contains(g)) return r;
@@ -160,7 +164,7 @@ public class AuthHeaderFilter extends OncePerRequestFilter {
         // tier so a hasRole('VIEWER') check passes for OPERATOR + ADMIN
         // without forcing every @PreAuthorize to encode the hierarchy. This
         // mirrors Role.canExercise() at the Spring-Security layer.
-        for (Role r : new Role[]{Role.VIEWER, Role.OPERATOR, Role.ADMIN}) {
+        for (Role r : new Role[] {Role.VIEWER, Role.OPERATOR, Role.ADMIN}) {
             if (role.canExercise(r)) {
                 authorities.add(new SimpleGrantedAuthority(r.springAuthority()));
             }

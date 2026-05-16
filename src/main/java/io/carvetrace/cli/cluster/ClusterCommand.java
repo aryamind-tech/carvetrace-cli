@@ -18,16 +18,16 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code carvetrace cluster join} — operator-side helper for adding a new node to an existing cluster per
- * D46.4 (prompt 09.10). v0.1.0 implements this as a guidance command rather than a network fetch:
- * the actual trust establishment happens at first mTLS handshake when both nodes have {@code
- * clusterJoinAllowed=true}; the operator pattern is to flip the flag, start the new node, verify
- * trust established, then flip the flag back.
+ * {@code carvetrace cluster join} — operator-side helper for adding a new node to an existing
+ * cluster per D46.4 (prompt 09.10). v0.1.0 implements this as a guidance command rather than a
+ * network fetch: the actual trust establishment happens at first mTLS handshake when both nodes
+ * have {@code clusterJoinAllowed=true}; the operator pattern is to flip the flag, start the new
+ * node, verify trust established, then flip the flag back.
  *
  * <p>Future versions (post-v0.1.0) may add a real RPC-driven log fetch + replay path. The substrate
- * is in place — {@link io.carvetrace.store.internal.crypto.NodeTrustLog#appendExternal} accepts pre-built
- * events from peers — but the gRPC service surface for cluster-wide trust log replication is not in
- * v0.1.0 scope.
+ * is in place — {@link io.carvetrace.store.internal.crypto.NodeTrustLog#appendExternal} accepts
+ * pre-built events from peers — but the gRPC service surface for cluster-wide trust log replication
+ * is not in v0.1.0 scope.
  */
 @Command(
         name = "cluster",
@@ -91,8 +91,8 @@ public final class ClusterCommand {
     }
 
     /**
-     * F-STORE-QUERY-ERGONOMICS item 11 — {@code carvetrace cluster status}. Prints a snapshot of the
-     * cluster registry (primary + backups), the per-node {@code NodeHealthMode} values from the
+     * F-STORE-QUERY-ERGONOMICS item 11 — {@code carvetrace cluster status}. Prints a snapshot of
+     * the cluster registry (primary + backups), the per-node {@code NodeHealthMode} values from the
      * Phi-accrual heartbeat path, and the per-producer last-replication HLC.
      *
      * <p>v0.1.x ships a guided/runbook variant — the etcd-coordination + Heartbeat RPC
@@ -164,12 +164,14 @@ public final class ClusterCommand {
                     etcd, producer);
             out.println();
             out.println("  3. Probe each node's health by running an mTLS heartbeat from your");
-            out.println("     workstation OR by reading prometheus metrics (the Carvetrace node exposes");
+            out.println(
+                    "     workstation OR by reading prometheus metrics (the Carvetrace node exposes");
             out.println("     carvetrace_node_health_mode {OPERATIONAL/READ_ONLY/FAILED} per the");
             out.println("     Phi-accrual detector).");
             out.println();
             out.println("  4. Last-replication HLC per backup:");
-            out.println("       Read the prometheus metric carvetrace_replication_last_hlc{node=...}");
+            out.println(
+                    "       Read the prometheus metric carvetrace_replication_last_hlc{node=...}");
             out.println("     or query each backup node's Heartbeat RPC directly via grpcurl.");
             out.println();
             out.println("  See carvetrace-store/docs/operations.md for the full operator runbook.");

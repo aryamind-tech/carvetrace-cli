@@ -7,6 +7,7 @@ package io.carvetrace.cli.reconcile;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import io.carvetrace.cli.reconcile.ctp.CtpReader;
 import io.carvetrace.cli.reconcile.source.SourceAdapter;
 import io.carvetrace.cli.reconcile.source.SourceRecord;

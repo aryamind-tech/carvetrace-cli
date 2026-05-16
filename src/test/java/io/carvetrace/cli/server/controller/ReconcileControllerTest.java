@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import io.carvetrace.cli.server.auth.AuditLogger;
 import io.carvetrace.cli.server.dto.ReconcileJobDto;
 import io.carvetrace.cli.server.dto.ReconcileRequestDto;
@@ -32,16 +33,23 @@ class ReconcileControllerTest {
 
     @Test
     void POST_reconcile_returns_QUEUED_job_with_202() throws Exception {
-        when(service.submit(any(ReconcileRequestDto.class))).thenReturn(new ReconcileJobDto(
-                "job-1", "QUEUED", "queued.", System.currentTimeMillis(),
-                null, null, 0, null));
+        when(service.submit(any(ReconcileRequestDto.class)))
+                .thenReturn(
+                        new ReconcileJobDto(
+                                "job-1",
+                                "QUEUED",
+                                "queued.",
+                                System.currentTimeMillis(),
+                                null,
+                                null,
+                                0,
+                                null));
 
-        String body = "{\"sourceType\":\"csv\",\"sourceUrl\":\"/tmp/source.csv\","
-                + "\"txIdColumn\":\"tx_id\",\"compareColumns\":[],\"piiColumns\":[]}";
+        String body =
+                "{\"sourceType\":\"csv\",\"sourceUrl\":\"/tmp/source.csv\","
+                        + "\"txIdColumn\":\"tx_id\",\"compareColumns\":[],\"piiColumns\":[]}";
 
-        mvc.perform(post("/api/v1/reconcile")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+        mvc.perform(post("/api/v1/reconcile").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("QUEUED"))
                 .andExpect(jsonPath("$.jobId").value("job-1"));
@@ -49,8 +57,11 @@ class ReconcileControllerTest {
 
     @Test
     void GET_history_returns_recent_jobs() throws Exception {
-        when(service.history()).thenReturn(List.of(new ReconcileJobDto(
-                "j1", "COMPLETED", "done", 1L, 2L, 3L, 100, null)));
+        when(service.history())
+                .thenReturn(
+                        List.of(
+                                new ReconcileJobDto(
+                                        "j1", "COMPLETED", "done", 1L, 2L, 3L, 100, null)));
 
         mvc.perform(get("/api/v1/reconcile/history"))
                 .andExpect(status().isOk())

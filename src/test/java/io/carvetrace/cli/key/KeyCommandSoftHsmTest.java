@@ -28,15 +28,15 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 /**
- * End-to-end {@code carvetrace key gen --pkcs11} run against SoftHSM2 (D52, 09.16). Skipped when SoftHSM2
- * is not installed (softhsm2-util on PATH AND libsofthsm2.so at one of the standard paths). Also
- * skipped when the {@code CARVETRACE_PKCS11_PIN} env var is not set, since this test cannot setenv the
- * SDK's PIN-resolution variable from inside the JVM.
+ * End-to-end {@code carvetrace key gen --pkcs11} run against SoftHSM2 (D52, 09.16). Skipped when
+ * SoftHSM2 is not installed (softhsm2-util on PATH AND libsofthsm2.so at one of the standard
+ * paths). Also skipped when the {@code CARVETRACE_PKCS11_PIN} env var is not set, since this test
+ * cannot setenv the SDK's PIN-resolution variable from inside the JVM.
  *
  * <p>If you are reading this because the test is being skipped on your machine: install SoftHSM2
  * via your package manager (apt-get install softhsm2 / brew install softhsm) and export {@code
- * CARVETRACE_PKCS11_PIN=1234} before running the build. CI images install SoftHSM2 + set the env var so
- * the real coverage runs there.
+ * CARVETRACE_PKCS11_PIN=1234} before running the build. CI images install SoftHSM2 + set the env
+ * var so the real coverage runs there.
  */
 class KeyCommandSoftHsmTest {
 

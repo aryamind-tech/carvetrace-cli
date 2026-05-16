@@ -10,9 +10,9 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * Static lookups against the current SecurityContext. Lets controllers
- * pull the resolved {@link Role} + username for audit logging without
- * dragging the full Authentication API into every method.
+ * Static lookups against the current SecurityContext. Lets controllers pull the resolved {@link
+ * Role} + username for audit logging without dragging the full Authentication API into every
+ * method.
  */
 public final class AuthContext {
 
@@ -25,7 +25,7 @@ public final class AuthContext {
         for (GrantedAuthority a : auth.getAuthorities()) {
             String n = a.getAuthority();
             if (n == null) continue;
-            for (Role r : new Role[]{Role.ADMIN, Role.OPERATOR, Role.VIEWER}) {
+            for (Role r : new Role[] {Role.ADMIN, Role.OPERATOR, Role.VIEWER}) {
                 if (n.equals(r.springAuthority())) return r;
             }
         }

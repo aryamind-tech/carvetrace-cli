@@ -22,11 +22,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Reconcile job submit + status + history. The v0.2.2
- * {@code GET /{jobId}/result} sibling was removed during FIX Phase 6 —
- * {@link ReconcileJobDto#result()} is already inlined in the
- * {@code /{jobId}} response once the job completes, so the separate
- * endpoint was unused dead weight.
+ * Reconcile job submit + status + history. The v0.2.2 {@code GET /{jobId}/result} sibling was
+ * removed during FIX Phase 6 — {@link ReconcileJobDto#result()} is already inlined in the {@code
+ * /{jobId}} response once the job completes, so the separate endpoint was unused dead weight.
  */
 @RestController
 @RequestMapping("/api/v1/reconcile")
@@ -46,12 +44,20 @@ public class ReconcileController {
     public ReconcileJobDto submit(@Valid @RequestBody ReconcileRequestDto request) {
         try {
             ReconcileJobDto job = service.submit(request);
-            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
-                    "RECONCILE_SUBMITTED", job.jobId(), "SUCCESS");
+            audit.logOperation(
+                    AuthContext.currentUser(),
+                    AuthContext.currentRole(),
+                    "RECONCILE_SUBMITTED",
+                    job.jobId(),
+                    "SUCCESS");
             return job;
         } catch (RuntimeException e) {
-            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
-                    "RECONCILE_SUBMITTED", "request", "FAILED:" + e.getMessage());
+            audit.logOperation(
+                    AuthContext.currentUser(),
+                    AuthContext.currentRole(),
+                    "RECONCILE_SUBMITTED",
+                    "request",
+                    "FAILED:" + e.getMessage());
             throw e;
         }
     }

@@ -6,6 +6,7 @@ package io.carvetrace.cli.server.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import io.carvetrace.cli.server.testfixture.ServerTestFixture;
 import io.carvetrace.protocol.event.CarveEvent;
 import java.io.IOException;
@@ -22,10 +23,8 @@ class EnvelopeLogReaderTest {
     @Test
     void iterates_seeded_envelopes_in_order(@TempDir Path tmp) throws Exception {
         KeyPair kp = ServerTestFixture.newKeyPair();
-        ServerTestFixture.seedEvents(tmp, kp,
-                "{\"tx_id\":\"t-1\"}",
-                "{\"tx_id\":\"t-2\"}",
-                "{\"tx_id\":\"t-3\"}");
+        ServerTestFixture.seedEvents(
+                tmp, kp, "{\"tx_id\":\"t-1\"}", "{\"tx_id\":\"t-2\"}", "{\"tx_id\":\"t-3\"}");
 
         List<CarveEvent> all = new ArrayList<>();
         try (EnvelopeLogReader reader = new EnvelopeLogReader(tmp)) {
@@ -42,11 +41,13 @@ class EnvelopeLogReaderTest {
 
     @Test
     void missing_envelope_log_throws_clear_ioexception(@TempDir Path tmp) {
-        assertThatThrownBy(() -> {
-            try (EnvelopeLogReader r = new EnvelopeLogReader(tmp)) {
-                r.iterator().hasNext();
-            }
-        }).isInstanceOf(IOException.class)
-          .hasMessageContaining("no envelope log");
+        assertThatThrownBy(
+                        () -> {
+                            try (EnvelopeLogReader r = new EnvelopeLogReader(tmp)) {
+                                r.iterator().hasNext();
+                            }
+                        })
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("no envelope log");
     }
 }

@@ -15,15 +15,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * Structured audit log for the embedded server (v0.2.3). Every access
- * decision and mutating operation lands in a dedicated SLF4J logger
- * named {@code AUDIT}, emitted as a single-line JSON object so a host
- * agent (Fluent Bit, Vector, etc.) can parse and ship the records to
- * the customer's SIEM.
+ * Structured audit log for the embedded server (v0.2.3). Every access decision and mutating
+ * operation lands in a dedicated SLF4J logger named {@code AUDIT}, emitted as a single-line JSON
+ * object so a host agent (Fluent Bit, Vector, etc.) can parse and ship the records to the
+ * customer's SIEM.
  *
- * <p>Records carry : timestamp, user, role, HTTP method, request URI,
- * source IP, and an outcome verb (ACCESS_GRANTED, ACCESS_DENIED,
- * SUCCESS, FAILED).
+ * <p>Records carry : timestamp, user, role, HTTP method, request URI, source IP, and an outcome
+ * verb (ACCESS_GRANTED, ACCESS_DENIED, SUCCESS, FAILED).
  */
 @Service
 public class AuditLogger {
@@ -32,20 +30,30 @@ public class AuditLogger {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public void logAccess(String user, Role role, HttpServletRequest request) {
-        emit(entry(user, role, request, request.getMethod(),
-                request.getRequestURI(), "ACCESS_GRANTED"));
+        emit(
+                entry(
+                        user,
+                        role,
+                        request,
+                        request.getMethod(),
+                        request.getRequestURI(),
+                        "ACCESS_GRANTED"));
     }
 
-    public void logDenial(String user, Role role, HttpServletRequest request,
-                          Role requiredRole) {
-        Map<String, Object> e = entry(user, role, request, request.getMethod(),
-                request.getRequestURI(),
-                requiredRole == null ? "ACCESS_DENIED" : "ACCESS_DENIED:" + requiredRole);
+    public void logDenial(String user, Role role, HttpServletRequest request, Role requiredRole) {
+        Map<String, Object> e =
+                entry(
+                        user,
+                        role,
+                        request,
+                        request.getMethod(),
+                        request.getRequestURI(),
+                        requiredRole == null ? "ACCESS_DENIED" : "ACCESS_DENIED:" + requiredRole);
         AUDIT.warn("{}", toJson(e));
     }
 
-    public void logOperation(String user, Role role, String operation,
-                             String resource, String result) {
+    public void logOperation(
+            String user, Role role, String operation, String resource, String result) {
         Map<String, Object> e = baseEntry(user, role);
         e.put("method", "OPERATION");
         e.put("uri", operation + ":" + resource);
@@ -59,8 +67,13 @@ public class AuditLogger {
         AUDIT.info("{}", toJson(e));
     }
 
-    private static Map<String, Object> entry(String user, Role role, HttpServletRequest request,
-                                              String method, String uri, String outcome) {
+    private static Map<String, Object> entry(
+            String user,
+            Role role,
+            HttpServletRequest request,
+            String method,
+            String uri,
+            String outcome) {
         Map<String, Object> e = baseEntry(user, role);
         e.put("method", method);
         e.put("uri", uri);

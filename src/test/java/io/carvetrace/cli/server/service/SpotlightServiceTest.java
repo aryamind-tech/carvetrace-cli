@@ -6,6 +6,7 @@ package io.carvetrace.cli.server.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import io.carvetrace.cli.server.config.CarveTraceProperties;
 import io.carvetrace.cli.server.dto.SpotlightProofDto;
 import io.carvetrace.cli.server.error.NotFoundException;
@@ -24,7 +25,9 @@ class SpotlightServiceTest {
     @BeforeEach
     void seed(@TempDir Path tmp) throws Exception {
         KeyPair kp = ServerTestFixture.newKeyPair();
-        ServerTestFixture.seedEvents(tmp, kp,
+        ServerTestFixture.seedEvents(
+                tmp,
+                kp,
                 "{\"tx_id\":\"t-1\",\"event_type\":\"created\"}",
                 "{\"tx_id\":\"t-2\",\"event_type\":\"updated\"}");
         props = ServerTestFixture.props(tmp, null, null);

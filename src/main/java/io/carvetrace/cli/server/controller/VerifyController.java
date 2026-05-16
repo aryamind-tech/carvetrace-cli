@@ -15,13 +15,12 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * {@code POST /api/v1/verify} accepts a multipart file upload and runs
- * real cryptographic verification via {@link VerifyApiService}.
+ * {@code POST /api/v1/verify} accepts a multipart file upload and runs real cryptographic
+ * verification via {@link VerifyApiService}.
  *
- * <p>The v0.2.2 URL-mode endpoint ({@code POST /api/v1/verify/url}) was
- * removed during FIX Phase 3.3 — no frontend caller, no use case in the
- * local-only positioning, and the always-ERROR return was misleading
- * dead code per audit finding 1.6.
+ * <p>The v0.2.2 URL-mode endpoint ({@code POST /api/v1/verify/url}) was removed during FIX Phase
+ * 3.3 — no frontend caller, no use case in the local-only positioning, and the always-ERROR return
+ * was misleading dead code per audit finding 1.6.
  */
 @RestController
 @RequestMapping("/api/v1/verify")

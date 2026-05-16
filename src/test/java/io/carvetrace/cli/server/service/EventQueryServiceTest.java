@@ -6,6 +6,7 @@ package io.carvetrace.cli.server.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import io.carvetrace.cli.server.config.CarveTraceProperties;
 import io.carvetrace.cli.server.dto.EventDetailDto;
 import io.carvetrace.cli.server.dto.EventSummaryDto;
@@ -27,7 +28,9 @@ class EventQueryServiceTest {
     @BeforeEach
     void seed(@TempDir Path tmp) throws Exception {
         KeyPair kp = ServerTestFixture.newKeyPair();
-        ServerTestFixture.seedEvents(tmp, kp,
+        ServerTestFixture.seedEvents(
+                tmp,
+                kp,
                 "{\"tx_id\":\"t-1\",\"event_type\":\"created\"}",
                 "{\"tx_id\":\"t-2\",\"event_type\":\"updated\"}",
                 "{\"tx_id\":\"t-3\",\"event_type\":\"created\"}");
@@ -53,8 +56,7 @@ class EventQueryServiceTest {
 
     @Test
     void by_hash_throws_NotFound_when_unknown() {
-        assertThatThrownBy(() -> svc.byHash("0".repeat(64)))
-                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> svc.byHash("0".repeat(64))).isInstanceOf(NotFoundException.class);
     }
 
     @Test
@@ -70,8 +72,7 @@ class EventQueryServiceTest {
         Map<String, Object> head = svc.chainHead();
         assertThat(head.get("count")).isEqualTo(3L);
         assertThat((long) head.get("firstHlc")).isGreaterThanOrEqualTo(0L);
-        assertThat((long) head.get("lastHlc"))
-                .isGreaterThanOrEqualTo((long) head.get("firstHlc"));
+        assertThat((long) head.get("lastHlc")).isGreaterThanOrEqualTo((long) head.get("firstHlc"));
         assertThat((String) head.get("lastHash")).hasSize(64);
     }
 

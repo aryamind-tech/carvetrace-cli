@@ -38,9 +38,9 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 /**
- * Round-trip test for {@code carvetrace evidence-package}: build a ZIP from a couple of synthetic .ctp
- * fixtures, then unzip and re-verify each {@code proofs/*.ctp} via the open {@link CtpVerifier} so
- * the bundling does not perturb the bytes (D53.5 acceptance).
+ * Round-trip test for {@code carvetrace evidence-package}: build a ZIP from a couple of synthetic
+ * .ctp fixtures, then unzip and re-verify each {@code proofs/*.ctp} via the open {@link
+ * CtpVerifier} so the bundling does not perturb the bytes (D53.5 acceptance).
  */
 class EvidencePackageCommandTest {
 
@@ -210,8 +210,8 @@ class EvidencePackageCommandTest {
 
     /**
      * Build a minimal valid .ctp fixture using the same algorithm as
-     * carvetrace-verify/src/test/java/io/carvetrace/verify/CtpFixture.java, but inlined here so the test
-     * doesn't need a cross-repo test-jar dependency.
+     * carvetrace-verify/src/test/java/io/carvetrace/verify/CtpFixture.java, but inlined here so the
+     * test doesn't need a cross-repo test-jar dependency.
      */
     private void writeFixture(Path target) throws Exception {
         KeyPair kp = newKeyPair();

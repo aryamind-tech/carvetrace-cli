@@ -17,9 +17,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Read-only view of effective runtime configuration. v0.2.2 adds the
- * producer key fingerprint + build provenance so the Settings page can
- * surface both binding and identity information.
+ * Read-only view of effective runtime configuration. v0.2.2 adds the producer key fingerprint +
+ * build provenance so the Settings page can surface both binding and identity information.
  */
 @RestController
 @RequestMapping("/api/v1/settings")
@@ -28,8 +27,11 @@ public class SettingsController {
     private final CarveTraceProperties props;
     private final ProducerKeyService keyService;
 
-    @Value("${server.port:8080}") int port;
-    @Value("${server.address:127.0.0.1}") String bindAddress;
+    @Value("${server.port:8080}")
+    int port;
+
+    @Value("${server.address:127.0.0.1}")
+    String bindAddress;
 
     public SettingsController(CarveTraceProperties props, ProducerKeyService keyService) {
         this.props = props;

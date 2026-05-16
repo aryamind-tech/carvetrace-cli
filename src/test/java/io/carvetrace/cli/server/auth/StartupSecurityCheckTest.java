@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+
 import io.carvetrace.cli.server.config.CarveTraceProperties;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -19,34 +20,34 @@ import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * Verifies the v0.2.3 hard rule : public bind without RBAC must refuse
- * to start unless the operator passed the explicit opt-out flag.
+ * Verifies the v0.2.3 hard rule : public bind without RBAC must refuse to start unless the operator
+ * passed the explicit opt-out flag.
  */
 class StartupSecurityCheckTest {
 
     @Test
     void loopback_bind_does_not_attempt_to_exit_when_rbac_disabled() {
-        runCheck(bind("127.0.0.1"), rbac(false), /* shouldExit = */ false);
+        runCheck(bind("127.0.0.1"), rbac(false), /* shouldExit= */ false);
     }
 
     @Test
     void public_bind_with_rbac_enabled_does_not_attempt_to_exit() {
-        runCheck(bind("0.0.0.0"), rbac(true), /* shouldExit = */ false);
+        runCheck(bind("0.0.0.0"), rbac(true), /* shouldExit= */ false);
     }
 
     @Test
     void public_bind_with_accept_no_auth_opts_out_safely() {
-        runCheck(bind("0.0.0.0", true), rbac(false), /* shouldExit = */ false);
+        runCheck(bind("0.0.0.0", true), rbac(false), /* shouldExit= */ false);
     }
 
     @Test
     void public_bind_without_rbac_or_optout_attempts_exit() {
-        runCheck(bind("0.0.0.0"), rbac(false), /* shouldExit = */ true);
+        runCheck(bind("0.0.0.0"), rbac(false), /* shouldExit= */ true);
     }
 
     @Test
     void ipv6_loopback_treated_as_loopback() {
-        runCheck(bind("::1"), rbac(false), /* shouldExit = */ false);
+        runCheck(bind("::1"), rbac(false), /* shouldExit= */ false);
     }
 
     @Test
@@ -54,8 +55,7 @@ class StartupSecurityCheckTest {
         // SpringApplication.exit returns 0 (orderly) — our check forces 1 as
         // the JVM exit code so deployment scripts can distinguish.
         AtomicInteger captured = new AtomicInteger(-1);
-        StartupSecurityCheck check = new StartupSecurityCheck(
-                bind("0.0.0.0"), rbac(false));
+        StartupSecurityCheck check = new StartupSecurityCheck(bind("0.0.0.0"), rbac(false));
         check.exitHandler = captured::set;
 
         ApplicationStartedEvent event = mock(ApplicationStartedEvent.class);
@@ -88,8 +88,8 @@ class StartupSecurityCheckTest {
         return r;
     }
 
-    private static void runCheck(CarveTraceProperties props, RbacProperties rbac,
-                                   boolean shouldExit) {
+    private static void runCheck(
+            CarveTraceProperties props, RbacProperties rbac, boolean shouldExit) {
         ApplicationStartedEvent event = mock(ApplicationStartedEvent.class);
         ConfigurableApplicationContext ctx = mock(ConfigurableApplicationContext.class);
         org.mockito.Mockito.when(event.getApplicationContext()).thenReturn(ctx);

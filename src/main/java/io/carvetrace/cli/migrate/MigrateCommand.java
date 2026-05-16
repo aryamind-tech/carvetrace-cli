@@ -10,9 +10,9 @@
  */
 package io.carvetrace.cli.migrate;
 
+import io.carvetrace.proto.migration.CarvetraceMigrationServiceGrpc;
 import io.carvetrace.proto.migration.MigrationProgress;
 import io.carvetrace.proto.migration.MigrationRequest;
-import io.carvetrace.proto.migration.CarvetraceMigrationServiceGrpc;
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.KeyValue;
@@ -197,7 +197,8 @@ public final class MigrateCommand implements Runnable {
                 throws Exception {
             ByteSequence key =
                     ByteSequence.from(
-                            ("/carvetrace/cluster/nodes/" + nodeId).getBytes(StandardCharsets.UTF_8));
+                            ("/carvetrace/cluster/nodes/" + nodeId)
+                                    .getBytes(StandardCharsets.UTF_8));
             GetResponse resp = etcd.getKVClient().get(key).get();
             if (resp.getCount() == 0) {
                 return Optional.empty();

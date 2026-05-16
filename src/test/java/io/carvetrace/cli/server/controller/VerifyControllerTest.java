@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import io.carvetrace.cli.server.dto.VerifyResultDto;
 import io.carvetrace.cli.server.service.VerifyApiService;
 import java.util.List;
@@ -30,13 +31,21 @@ class VerifyControllerTest {
 
     @Test
     void POST_verify_returns_service_verdict() throws Exception {
-        when(service.verify(anyString(), any(byte[].class))).thenReturn(new VerifyResultDto(
-                "evidence.pdf", "sha", "pdf", "VERIFIED",
-                Map.of("file_format", "PASS", "signature", "PASS"),
-                null, Map.of(), List.of()));
+        when(service.verify(anyString(), any(byte[].class)))
+                .thenReturn(
+                        new VerifyResultDto(
+                                "evidence.pdf",
+                                "sha",
+                                "pdf",
+                                "VERIFIED",
+                                Map.of("file_format", "PASS", "signature", "PASS"),
+                                null,
+                                Map.of(),
+                                List.of()));
 
-        MockMultipartFile file = new MockMultipartFile(
-                "file", "evidence.pdf", "application/pdf", "%PDF-1.4 fake".getBytes());
+        MockMultipartFile file =
+                new MockMultipartFile(
+                        "file", "evidence.pdf", "application/pdf", "%PDF-1.4 fake".getBytes());
 
         mvc.perform(multipart("/api/v1/verify").file(file))
                 .andExpect(status().isOk())

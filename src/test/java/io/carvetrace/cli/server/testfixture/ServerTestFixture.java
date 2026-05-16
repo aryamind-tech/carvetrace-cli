@@ -17,10 +17,9 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Shared test fixture for the server-side test suite : creates a temp
- * RocksDB producer context, seeds it with envelope payloads, optionally
- * writes a producer public-key PEM + private-key PEM so the verify +
- * report flows can be exercised end-to-end without any networking.
+ * Shared test fixture for the server-side test suite : creates a temp RocksDB producer context,
+ * seeds it with envelope payloads, optionally writes a producer public-key PEM + private-key PEM so
+ * the verify + report flows can be exercised end-to-end without any networking.
  */
 public final class ServerTestFixture {
 
@@ -60,11 +59,10 @@ public final class ServerTestFixture {
     }
 
     /**
-     * Seed an envelope log under {@code dataDir} with each of the given JSON
-     * payloads. Producer id = {@code "p"}, shard = 0, key pair = {@code kp}.
+     * Seed an envelope log under {@code dataDir} with each of the given JSON payloads. Producer id
+     * = {@code "p"}, shard = 0, key pair = {@code kp}.
      */
-    public static void seedEvents(Path dataDir, KeyPair kp, String... payloads)
-            throws IOException {
+    public static void seedEvents(Path dataDir, KeyPair kp, String... payloads) throws IOException {
         try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, dataDir, kp)) {
             for (String p : payloads) {
                 ctx.writeEvent(p.getBytes(StandardCharsets.UTF_8), new byte[32], List.of());
@@ -73,8 +71,8 @@ public final class ServerTestFixture {
     }
 
     /** Convenience: build a {@link CarveTraceProperties} pointing at {@code dataDir}. */
-    public static CarveTraceProperties props(Path dataDir, String publicKeyPath,
-                                              String signingKeyPath) {
+    public static CarveTraceProperties props(
+            Path dataDir, String publicKeyPath, String signingKeyPath) {
         CarveTraceProperties p = new CarveTraceProperties();
         p.setDataPath(dataDir.toAbsolutePath().toString());
         p.setProducerId("p");

@@ -5,6 +5,7 @@
 package io.carvetrace.cli.server.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 import io.carvetrace.cli.server.config.CarveTraceProperties;
 import io.carvetrace.cli.server.dto.ReportJobDto;
 import io.carvetrace.cli.server.dto.ReportRequestDto;
@@ -27,8 +28,8 @@ class ReportJobServiceTest {
         EventQueryService events = new EventQueryService(props);
 
         ReportJobService svc = new ReportJobService(events, sign, props);
-        ReportJobDto submitted = svc.submit(
-                new ReportRequestDto(null, null, "json", false, false, false));
+        ReportJobDto submitted =
+                svc.submit(new ReportRequestDto(null, null, "json", false, false, false));
 
         ReportJobDto done = awaitTerminal(svc, submitted.jobId(), 5_000);
         assertThat(done.status()).isEqualTo("FAILED");
@@ -39,7 +40,9 @@ class ReportJobServiceTest {
     void with_signing_key_produces_signed_report(@TempDir Path tmp) throws Exception {
         KeyPair kp = ServerTestFixture.newKeyPair();
         Path priv = ServerTestFixture.writePrivateKeyPem(tmp, kp);
-        ServerTestFixture.seedEvents(tmp, kp,
+        ServerTestFixture.seedEvents(
+                tmp,
+                kp,
                 "{\"tx_id\":\"t-1\",\"event_type\":\"x\"}",
                 "{\"tx_id\":\"t-2\",\"event_type\":\"x\"}");
 
@@ -49,8 +52,8 @@ class ReportJobServiceTest {
         EventQueryService events = new EventQueryService(props);
 
         ReportJobService svc = new ReportJobService(events, sign, props);
-        ReportJobDto submitted = svc.submit(
-                new ReportRequestDto(null, null, "json", true, false, true));
+        ReportJobDto submitted =
+                svc.submit(new ReportRequestDto(null, null, "json", true, false, true));
 
         ReportJobDto done = awaitTerminal(svc, submitted.jobId(), 20_000);
         assertThat(done.status()).isEqualTo("COMPLETED");

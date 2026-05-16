@@ -5,6 +5,7 @@
 package io.carvetrace.cli.verify;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import io.carvetrace.cli.reconcile.ReconcileCommand;
 import io.carvetrace.cli.spotlight.SpotlightCommand;
 import io.carvetrace.sdk.adapter.rocksdb.RocksDbProducerContext;

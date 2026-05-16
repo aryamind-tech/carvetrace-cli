@@ -29,9 +29,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * <ul>
  *   <li>400 — validation / bad request
  *   <li>401 — unauthenticated (Spring's {@link AuthenticationException})
- *   <li>403 — insufficient role ({@link AccessDeniedException} from
- *       {@code @PreAuthorize}). Detail message names the required role and
- *       the user's current role so the operator sees actionable info.
+ *   <li>403 — insufficient role ({@link AccessDeniedException} from {@code @PreAuthorize}). Detail
+ *       message names the required role and the user's current role so the operator sees actionable
+ *       info.
  *   <li>404 — {@link NotFoundException}
  *   <li>500 — IO + generic
  * </ul>
@@ -50,8 +50,11 @@ public class GlobalExceptionHandler {
         return p;
     }
 
-    @ExceptionHandler({IllegalArgumentException.class, ConstraintViolationException.class,
-            MethodArgumentNotValidException.class})
+    @ExceptionHandler({
+        IllegalArgumentException.class,
+        ConstraintViolationException.class,
+        MethodArgumentNotValidException.class
+    })
     public ProblemDetail badRequest(Exception e) {
         ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
         p.setType(URI.create(TYPE_PREFIX + "bad-request"));
@@ -65,10 +68,12 @@ public class GlobalExceptionHandler {
         Role userRole = extractRole(auth);
         Role requiredRole = inferRequiredRole(request);
 
-        String detail = requiredRole == null
-                ? "Your current role is " + userRole + " — this operation is not permitted."
-                : String.format("This operation requires the %s role. Your assigned role is %s.",
-                        requiredRole, userRole);
+        String detail =
+                requiredRole == null
+                        ? "Your current role is " + userRole + " — this operation is not permitted."
+                        : String.format(
+                                "This operation requires the %s role. Your assigned role is %s.",
+                                requiredRole, userRole);
         ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, detail);
         p.setType(URI.create(TYPE_PREFIX + "forbidden"));
         p.setTitle("Insufficient permissions");
@@ -80,9 +85,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail unauthenticated(AuthenticationException e, HttpServletRequest request) {
-        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
-                "Authentication required. Configure a reverse proxy with SSO + role group "
-                        + "claims, or run with --bind 127.0.0.1 for local-only access.");
+        ProblemDetail p =
+                ProblemDetail.forStatusAndDetail(
+                        HttpStatus.UNAUTHORIZED,
+                        "Authentication required. Configure a reverse proxy with SSO + role group "
+                                + "claims, or run with --bind 127.0.0.1 for local-only access.");
         p.setType(URI.create(TYPE_PREFIX + "unauthorized"));
         p.setTitle("Authentication required");
         p.setInstance(URI.create(request.getRequestURI()));
@@ -92,9 +99,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IOException.class)
     public ProblemDetail io(IOException e) {
         LOG.warn("IO error", e);
-        ProblemDetail p = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "I/O error reading from the chain store: " + e.getMessage());
+        ProblemDetail p =
+                ProblemDetail.forStatusAndDetail(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "I/O error reading from the chain store: " + e.getMessage());
         p.setType(URI.create(TYPE_PREFIX + "io"));
         p.setTitle("I/O error");
         return p;
@@ -103,9 +111,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ProblemDetail generic(Exception e) {
         LOG.error("Unhandled error", e);
-        ProblemDetail p = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "Server error: " + e.getClass().getSimpleName());
+        ProblemDetail p =
+                ProblemDetail.forStatusAndDetail(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "Server error: " + e.getClass().getSimpleName());
         p.setType(URI.create(TYPE_PREFIX + "internal"));
         p.setTitle("Internal server error");
         return p;
@@ -119,7 +128,7 @@ public class GlobalExceptionHandler {
         for (GrantedAuthority a : auth.getAuthorities()) {
             String n = a.getAuthority();
             if (n == null) continue;
-            for (Role r : new Role[]{Role.ADMIN, Role.OPERATOR, Role.VIEWER}) {
+            for (Role r : new Role[] {Role.ADMIN, Role.OPERATOR, Role.VIEWER}) {
                 if (n.equals(r.springAuthority())) return r;
             }
         }
@@ -127,11 +136,9 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Best-effort : map the request URI + method to the role the
-     * {@code @PreAuthorize} annotation expects. We can't easily reach the
-     * annotation metadata from here, so we replicate the mapping in one
-     * place. Kept in sync with the controller annotations by the test
-     * matrix in Phase 5.
+     * Best-effort : map the request URI + method to the role the {@code @PreAuthorize} annotation
+     * expects. We can't easily reach the annotation metadata from here, so we replicate the mapping
+     * in one place. Kept in sync with the controller annotations by the test matrix in Phase 5.
      */
     private static Role inferRequiredRole(HttpServletRequest request) {
         String uri = request.getRequestURI();
@@ -148,10 +155,10 @@ public class GlobalExceptionHandler {
 
         // OPERATOR endpoints — POST verbs on the mutation paths
         if ("POST".equalsIgnoreCase(method)) {
-            if (uri.startsWith("/api/v1/reconcile")
-                    && !uri.matches("/api/v1/reconcile/[^/]+/?.*")) return Role.OPERATOR;
-            if (uri.startsWith("/api/v1/reports")
-                    && !uri.matches("/api/v1/reports/[^/]+/?.*")) return Role.OPERATOR;
+            if (uri.startsWith("/api/v1/reconcile") && !uri.matches("/api/v1/reconcile/[^/]+/?.*"))
+                return Role.OPERATOR;
+            if (uri.startsWith("/api/v1/reports") && !uri.matches("/api/v1/reports/[^/]+/?.*"))
+                return Role.OPERATOR;
             if (uri.equals("/api/v1/prove-event")) return Role.OPERATOR;
         }
 

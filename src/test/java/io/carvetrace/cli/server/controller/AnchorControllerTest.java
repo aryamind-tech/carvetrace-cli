@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import io.carvetrace.cli.server.auth.AuditLogger;
 import io.carvetrace.cli.server.dto.AnchorDto;
 import io.carvetrace.cli.server.service.AnchorQueryService;
@@ -31,9 +32,11 @@ class AnchorControllerTest {
 
     @Test
     void GET_anchors_returns_list() throws Exception {
-        when(query.list()).thenReturn(List.of(
-                new AnchorDto(2_000L, "head-2", "tsa-b", 0L, "UNVERIFIED"),
-                new AnchorDto(1_000L, "head-1", "tsa-a", 100L, "UNVERIFIED")));
+        when(query.list())
+                .thenReturn(
+                        List.of(
+                                new AnchorDto(2_000L, "head-2", "tsa-b", 0L, "UNVERIFIED"),
+                                new AnchorDto(1_000L, "head-1", "tsa-a", 100L, "UNVERIFIED")));
 
         mvc.perform(get("/api/v1/anchors"))
                 .andExpect(status().isOk())
@@ -48,7 +51,8 @@ class AnchorControllerTest {
         mvc.perform(post("/api/v1/anchors/manual"))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("FAILED"))
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString(
-                        "--tsa-provider")));
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(org.hamcrest.Matchers.containsString("--tsa-provider")));
     }
 }

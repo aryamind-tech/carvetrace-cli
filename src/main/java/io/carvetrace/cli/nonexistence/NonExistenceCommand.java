@@ -29,8 +29,8 @@ import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code carvetrace non-existence} — operator command for D51 enumeration-based proofs of non-existence
- * (prompt 09.15).
+ * {@code carvetrace non-existence} — operator command for D51 enumeration-based proofs of
+ * non-existence (prompt 09.15).
  *
  * <p>One subcommand in v0.1.0:
  *

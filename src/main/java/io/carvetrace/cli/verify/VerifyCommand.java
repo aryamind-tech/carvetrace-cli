@@ -76,18 +76,23 @@ public final class VerifyCommand implements Callable<Integer> {
             rc = callInternal();
             detectedFormat = guessFormat(file);
         } catch (RuntimeException e) {
-            sample.stop(Timer.builder("carvetrace_verify_duration_seconds")
-                    .tag("format", "error").register(Metrics.globalRegistry));
+            sample.stop(
+                    Timer.builder("carvetrace_verify_duration_seconds")
+                            .tag("format", "error")
+                            .register(Metrics.globalRegistry));
             Counter.builder("carvetrace_verify_operations_total")
-                    .tag("format", "error").tag("verdict", "ERROR")
-                    .register(Metrics.globalRegistry).increment();
+                    .tag("format", "error")
+                    .tag("verdict", "ERROR")
+                    .register(Metrics.globalRegistry)
+                    .increment();
             throw e;
         }
-        sample.stop(Timer.builder("carvetrace_verify_duration_seconds")
-                .description("Latency of carvetrace verify")
-                .tag("format", detectedFormat)
-                .publishPercentileHistogram()
-                .register(Metrics.globalRegistry));
+        sample.stop(
+                Timer.builder("carvetrace_verify_duration_seconds")
+                        .description("Latency of carvetrace verify")
+                        .tag("format", detectedFormat)
+                        .publishPercentileHistogram()
+                        .register(Metrics.globalRegistry));
         Counter.builder("carvetrace_verify_operations_total")
                 .description("verify operations by format + verdict")
                 .tag("format", detectedFormat)

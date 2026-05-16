@@ -5,6 +5,7 @@
 package io.carvetrace.cli.server.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 import io.carvetrace.cli.server.config.CarveTraceProperties;
 import io.carvetrace.cli.server.dto.ReconcileJobDto;
 import io.carvetrace.cli.server.dto.ReconcileRequestDto;
@@ -19,10 +20,21 @@ class ReconcileJobServiceTest {
     void submit_with_missing_source_url_marks_job_FAILED(@TempDir Path tmp) throws Exception {
         CarveTraceProperties props = ServerTestFixture.props(tmp, null, null);
         ReconcileJobService svc = new ReconcileJobService(props);
-        ReconcileJobDto submitted = svc.submit(new ReconcileRequestDto(
-                "csv", null, null, null, null, "tx_id",
-                java.util.List.of(), java.util.List.of(),
-                null, null, null, null));
+        ReconcileJobDto submitted =
+                svc.submit(
+                        new ReconcileRequestDto(
+                                "csv",
+                                null,
+                                null,
+                                null,
+                                null,
+                                "tx_id",
+                                java.util.List.of(),
+                                java.util.List.of(),
+                                null,
+                                null,
+                                null,
+                                null));
 
         ReconcileJobDto done = awaitTerminal(svc, submitted.jobId(), 5_000);
         assertThat(done.status()).isEqualTo("FAILED");
@@ -33,10 +45,21 @@ class ReconcileJobServiceTest {
     void submit_with_bad_iso_marks_job_FAILED(@TempDir Path tmp) throws Exception {
         CarveTraceProperties props = ServerTestFixture.props(tmp, null, null);
         ReconcileJobService svc = new ReconcileJobService(props);
-        ReconcileJobDto submitted = svc.submit(new ReconcileRequestDto(
-                "csv", "/tmp/source.csv", null, null, null, "tx_id",
-                java.util.List.of(), java.util.List.of(),
-                "not-an-iso-instant", null, null, null));
+        ReconcileJobDto submitted =
+                svc.submit(
+                        new ReconcileRequestDto(
+                                "csv",
+                                "/tmp/source.csv",
+                                null,
+                                null,
+                                null,
+                                "tx_id",
+                                java.util.List.of(),
+                                java.util.List.of(),
+                                "not-an-iso-instant",
+                                null,
+                                null,
+                                null));
 
         ReconcileJobDto done = awaitTerminal(svc, submitted.jobId(), 5_000);
         assertThat(done.status()).isEqualTo("FAILED");

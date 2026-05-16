@@ -17,10 +17,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Authentication introspection — the SPA polls {@code /api/v1/auth/me}
- * on mount to learn which buttons to render. Always returns 200 when
- * the request reached the controller (the filter chain ensures we have
- * an authenticated principal here).
+ * Authentication introspection — the SPA polls {@code /api/v1/auth/me} on mount to learn which
+ * buttons to render. Always returns 200 when the request reached the controller (the filter chain
+ * ensures we have an authenticated principal here).
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -32,10 +31,7 @@ public class AuthController {
         Role role = extractRole(auth);
         List<String> groups = extractGroups(auth);
         return new CurrentUserDto(
-                auth == null ? "" : auth.getName(),
-                role.name(),
-                groups,
-                permittedOperations(role));
+                auth == null ? "" : auth.getName(), role.name(), groups, permittedOperations(role));
     }
 
     static Role extractRole(Authentication auth) {
@@ -46,7 +42,7 @@ public class AuthController {
         for (GrantedAuthority a : auth.getAuthorities()) {
             String name = a.getAuthority();
             if (name == null) continue;
-            for (Role r : new Role[]{Role.ADMIN, Role.OPERATOR, Role.VIEWER}) {
+            for (Role r : new Role[] {Role.ADMIN, Role.OPERATOR, Role.VIEWER}) {
                 if (name.equals(r.springAuthority())) return r;
             }
         }
@@ -60,10 +56,9 @@ public class AuthController {
     }
 
     /**
-     * Operation names mirror the ones the frontend's {@code useCanPerform}
-     * hook queries. Kept stable across versions so customer dashboards can
-     * pin to specific operation strings if they ever query the endpoint
-     * directly.
+     * Operation names mirror the ones the frontend's {@code useCanPerform} hook queries. Kept
+     * stable across versions so customer dashboards can pin to specific operation strings if they
+     * ever query the endpoint directly.
      */
     static List<String> permittedOperations(Role role) {
         List<String> ops = new ArrayList<>();

@@ -35,14 +35,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * In-memory async reconcile job store. Each submission builds a {@link
- * ReconcileOptions} from the {@link ReconcileRequestDto}, runs a real
- * {@link ReconcileRunner#runReport()} on a single-threaded executor,
- * then projects the resulting {@link ReconcileReport} into a
- * {@link ReconcileResultDto}.
+ * In-memory async reconcile job store. Each submission builds a {@link ReconcileOptions} from the
+ * {@link ReconcileRequestDto}, runs a real {@link ReconcileRunner#runReport()} on a single-threaded
+ * executor, then projects the resulting {@link ReconcileReport} into a {@link ReconcileResultDto}.
  *
- * <p>Single-tenant operator-on-device deployment ; jobs live in-process
- * until restart. History is bounded at 50 entries so memory stays flat.
+ * <p>Single-tenant operator-on-device deployment ; jobs live in-process until restart. History is
+ * bounded at 50 entries so memory stays flat.
  */
 @Service
 public class ReconcileJobService {
@@ -53,11 +51,12 @@ public class ReconcileJobService {
 
     private final ConcurrentMap<String, ReconcileJobDto> jobs = new ConcurrentHashMap<>();
     private final ScheduledExecutorService executor =
-            Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "carvetrace-reconcile");
-                t.setDaemon(true);
-                return t;
-            });
+            Executors.newSingleThreadScheduledExecutor(
+                    r -> {
+                        Thread t = new Thread(r, "carvetrace-reconcile");
+                        t.setDaemon(true);
+                        return t;
+                    });
 
     public ReconcileJobService(CarveTraceProperties props) {
         this.props = props;
@@ -66,9 +65,9 @@ public class ReconcileJobService {
     public ReconcileJobDto submit(ReconcileRequestDto request) {
         String id = UUID.randomUUID().toString();
         long now = System.currentTimeMillis();
-        ReconcileJobDto job = new ReconcileJobDto(
-                id, "QUEUED", "Job queued for execution.",
-                now, null, null, 0, null);
+        ReconcileJobDto job =
+                new ReconcileJobDto(
+                        id, "QUEUED", "Job queued for execution.", now, null, null, 0, null);
         jobs.put(id, job);
         executor.schedule(() -> runReal(id, request), 100, TimeUnit.MILLISECONDS);
         return job;
@@ -87,44 +86,103 @@ public class ReconcileJobService {
     }
 
     private void runReal(String jobId, ReconcileRequestDto request) {
-        update(jobId, j -> withStatus(j, "RUNNING", "Building reconcile options…",
-                System.currentTimeMillis(), null, 10, null));
+        update(
+                jobId,
+                j ->
+                        withStatus(
+                                j,
+                                "RUNNING",
+                                "Building reconcile options…",
+                                System.currentTimeMillis(),
+                                null,
+                                10,
+                                null));
 
         ReconcileOptions options;
         try {
             options = buildOptions(request);
         } catch (IllegalArgumentException e) {
-            update(jobId, j -> withStatus(j, "FAILED",
-                    "Invalid request: " + e.getMessage(),
-                    j.startedAtEpochMs(), System.currentTimeMillis(), 100, null));
+            update(
+                    jobId,
+                    j ->
+                            withStatus(
+                                    j,
+                                    "FAILED",
+                                    "Invalid request: " + e.getMessage(),
+                                    j.startedAtEpochMs(),
+                                    System.currentTimeMillis(),
+                                    100,
+                                    null));
             return;
         }
 
-        update(jobId, j -> withStatus(j, "RUNNING", "Opening source + carve-data…",
-                j.startedAtEpochMs(), null, 30, null));
+        update(
+                jobId,
+                j ->
+                        withStatus(
+                                j,
+                                "RUNNING",
+                                "Opening source + carve-data…",
+                                j.startedAtEpochMs(),
+                                null,
+                                30,
+                                null));
 
         StringWriter sink = new StringWriter();
-        ReconcileRunner runner = new ReconcileRunner(
-                options, new PrintWriter(sink), new PrintWriter(sink));
+        ReconcileRunner runner =
+                new ReconcileRunner(options, new PrintWriter(sink), new PrintWriter(sink));
 
         try {
             ReconcileReport report = runner.runReport();
-            update(jobId, j -> withStatus(j, "RUNNING", "Projecting results…",
-                    j.startedAtEpochMs(), null, 90, null));
+            update(
+                    jobId,
+                    j ->
+                            withStatus(
+                                    j,
+                                    "RUNNING",
+                                    "Projecting results…",
+                                    j.startedAtEpochMs(),
+                                    null,
+                                    90,
+                                    null));
             ReconcileResultDto result = toDto(report);
-            update(jobId, j -> withStatus(j, "COMPLETED",
-                    "Reconcile completed : " + report.verdict(),
-                    j.startedAtEpochMs(), System.currentTimeMillis(), 100, result));
+            update(
+                    jobId,
+                    j ->
+                            withStatus(
+                                    j,
+                                    "COMPLETED",
+                                    "Reconcile completed : " + report.verdict(),
+                                    j.startedAtEpochMs(),
+                                    System.currentTimeMillis(),
+                                    100,
+                                    result));
         } catch (ReconcileRunner.ReconcileException e) {
             LOG.warn("Reconcile job {} failed: {}", jobId, e.getMessage());
-            update(jobId, j -> withStatus(j, "FAILED",
-                    "Reconcile failed: " + e.getMessage(),
-                    j.startedAtEpochMs(), System.currentTimeMillis(), 100, null));
+            update(
+                    jobId,
+                    j ->
+                            withStatus(
+                                    j,
+                                    "FAILED",
+                                    "Reconcile failed: " + e.getMessage(),
+                                    j.startedAtEpochMs(),
+                                    System.currentTimeMillis(),
+                                    100,
+                                    null));
         } catch (RuntimeException e) {
             LOG.warn("Reconcile job {} threw unexpectedly: {}", jobId, e.getMessage(), e);
-            update(jobId, j -> withStatus(j, "FAILED",
-                    "Reconcile failed: " + e.getMessage(),
-                    j.startedAtEpochMs(), System.currentTimeMillis(), 100, null));
+            update(
+                    jobId,
+                    j ->
+                            withStatus(
+                                    j,
+                                    "FAILED",
+                                    "Reconcile failed: " + e.getMessage(),
+                                    j.startedAtEpochMs(),
+                                    System.currentTimeMillis(),
+                                    100,
+                                    null));
         }
     }
 
@@ -136,24 +194,24 @@ public class ReconcileJobService {
         Optional<Instant> since = parseInstant(request.sinceIso(), "sinceIso");
         Optional<Instant> until = parseInstant(request.untilIso(), "untilIso");
 
-        Duration timeTolerance = request.timeToleranceSeconds() == null
-                ? Duration.ofSeconds(60)
-                : Duration.ofSeconds(request.timeToleranceSeconds());
+        Duration timeTolerance =
+                request.timeToleranceSeconds() == null
+                        ? Duration.ofSeconds(60)
+                        : Duration.ofSeconds(request.timeToleranceSeconds());
 
-        String txIdCol = request.txIdColumn() == null || request.txIdColumn().isBlank()
-                ? "tx_id"
-                : request.txIdColumn();
+        String txIdCol =
+                request.txIdColumn() == null || request.txIdColumn().isBlank()
+                        ? "tx_id"
+                        : request.txIdColumn();
 
-        String timeCol = request.timeColumn() == null || request.timeColumn().isBlank()
-                ? "occurred_at"
-                : request.timeColumn();
+        String timeCol =
+                request.timeColumn() == null || request.timeColumn().isBlank()
+                        ? "occurred_at"
+                        : request.timeColumn();
 
-        List<String> compareCols = request.compareColumns() == null
-                ? List.of()
-                : request.compareColumns();
-        List<String> piiCols = request.piiColumns() == null
-                ? List.of()
-                : request.piiColumns();
+        List<String> compareCols =
+                request.compareColumns() == null ? List.of() : request.compareColumns();
+        List<String> piiCols = request.piiColumns() == null ? List.of() : request.piiColumns();
 
         String sourceUrl = request.sourceUrl();
         if (sourceUrl == null || sourceUrl.isBlank()) {
@@ -202,10 +260,11 @@ public class ReconcileJobService {
 
     private static ReconcileResultDto toDto(ReconcileReport report) {
         ReconcileReport.Summary s = report.summary();
-        long total = (long) s.missingProofCount()
-                + s.extraInCtpCount()
-                + s.tamperingCount()
-                + s.timeAnomaliesCount();
+        long total =
+                (long) s.missingProofCount()
+                        + s.extraInCtpCount()
+                        + s.tamperingCount()
+                        + s.timeAnomaliesCount();
 
         List<AnomalyDto> anomalies = new ArrayList<>();
         for (ReconcileReport.MissingProofEntry m : report.missingProof()) {
@@ -213,8 +272,13 @@ public class ReconcileJobService {
             if (m.sourceData() != null) {
                 m.sourceData().forEach((k, v) -> details.put(k, String.valueOf(v)));
             }
-            anomalies.add(new AnomalyDto("MISSING_PROOF",
-                    "source row has no matching event in chain", null, m.txId(), details));
+            anomalies.add(
+                    new AnomalyDto(
+                            "MISSING_PROOF",
+                            "source row has no matching event in chain",
+                            null,
+                            m.txId(),
+                            details));
         }
         for (ReconcileReport.ExtraInCtpEntry x : report.extraInCtp()) {
             Map<String, String> details = new LinkedHashMap<>();
@@ -222,9 +286,13 @@ public class ReconcileJobService {
                 x.ctpPayload().forEach((k, v) -> details.put(k, String.valueOf(v)));
             }
             if (x.hlc() != null) details.put("hlc", x.hlc().toString());
-            anomalies.add(new AnomalyDto("EXTRA_IN_CHAIN",
-                    "chain has an event with no matching source row",
-                    null, x.txId(), details));
+            anomalies.add(
+                    new AnomalyDto(
+                            "EXTRA_IN_CHAIN",
+                            "chain has an event with no matching source row",
+                            null,
+                            x.txId(),
+                            details));
         }
         for (ReconcileReport.TamperingEntry t : report.tamperingDetected()) {
             Map<String, String> details = new LinkedHashMap<>();
@@ -232,18 +300,28 @@ public class ReconcileJobService {
             details.put("ctpValue", t.ctpValue());
             details.put("sourceValue", t.sourceValue());
             details.put("piiField", String.valueOf(t.piiField()));
-            anomalies.add(new AnomalyDto("TAMPERING", "field value differs between chain + source",
-                    null, t.txId(), details));
+            anomalies.add(
+                    new AnomalyDto(
+                            "TAMPERING",
+                            "field value differs between chain + source",
+                            null,
+                            t.txId(),
+                            details));
         }
         for (ReconcileReport.TimeAnomalyEntry ta : report.timeAnomalies()) {
             Map<String, String> details = new LinkedHashMap<>();
             details.put("ctpHlc", ta.ctpHlc() == null ? "" : ta.ctpHlc().toString());
-            details.put("sourceTimestamp",
+            details.put(
+                    "sourceTimestamp",
                     ta.sourceTimestamp() == null ? "" : ta.sourceTimestamp().toString());
             details.put("deltaMillis", String.valueOf(ta.deltaMillis()));
-            anomalies.add(new AnomalyDto("TIME_ANOMALY",
-                    "HLC vs source timestamp delta outside tolerance",
-                    null, ta.txId(), details));
+            anomalies.add(
+                    new AnomalyDto(
+                            "TIME_ANOMALY",
+                            "HLC vs source timestamp delta outside tolerance",
+                            null,
+                            ta.txId(),
+                            details));
         }
 
         Map<String, String> article12 = new LinkedHashMap<>();
@@ -254,12 +332,13 @@ public class ReconcileJobService {
         article12.put("12.1.c", clean ? "PASS" : "PARTIAL");
         article12.put("12.1.d", clean ? "PASS" : "PARTIAL");
 
-        String verdict = switch (report.exitCode()) {
-            case 0 -> "VERIFIED";
-            case 1 -> "VERIFIED_WITH_GAPS";
-            case 2 -> "TAMPERED";
-            default -> "ERROR";
-        };
+        String verdict =
+                switch (report.exitCode()) {
+                    case 0 -> "VERIFIED";
+                    case 1 -> "VERIFIED_WITH_GAPS";
+                    case 2 -> "TAMPERED";
+                    default -> "ERROR";
+                };
 
         return new ReconcileResultDto(
                 verdict,
@@ -272,15 +351,22 @@ public class ReconcileJobService {
                 article12);
     }
 
-    private void update(String jobId,
-                        java.util.function.UnaryOperator<ReconcileJobDto> fn) {
+    private void update(String jobId, java.util.function.UnaryOperator<ReconcileJobDto> fn) {
         jobs.computeIfPresent(jobId, (k, v) -> fn.apply(v));
     }
 
-    private static ReconcileJobDto withStatus(ReconcileJobDto j, String status, String msg,
-                                              Long startedAt, Long completedAt,
-                                              Integer progress, ReconcileResultDto result) {
-        return new ReconcileJobDto(j.jobId(), status, msg,
+    private static ReconcileJobDto withStatus(
+            ReconcileJobDto j,
+            String status,
+            String msg,
+            Long startedAt,
+            Long completedAt,
+            Integer progress,
+            ReconcileResultDto result) {
+        return new ReconcileJobDto(
+                j.jobId(),
+                status,
+                msg,
                 j.submittedAtEpochMs(),
                 startedAt != null ? startedAt : j.startedAtEpochMs(),
                 completedAt != null ? completedAt : j.completedAtEpochMs(),

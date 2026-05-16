@@ -45,12 +45,20 @@ public class ProveEventController {
         String format = body.getOrDefault("format", "pdf").toLowerCase();
         try {
             SpotlightProofDto dto = service.submit(subject, format);
-            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
-                    "SPOTLIGHT_GENERATED", dto.jobId(), "SUCCESS");
+            audit.logOperation(
+                    AuthContext.currentUser(),
+                    AuthContext.currentRole(),
+                    "SPOTLIGHT_GENERATED",
+                    dto.jobId(),
+                    "SUCCESS");
             return dto;
         } catch (RuntimeException e) {
-            audit.logOperation(AuthContext.currentUser(), AuthContext.currentRole(),
-                    "SPOTLIGHT_GENERATED", subject, "FAILED:" + e.getMessage());
+            audit.logOperation(
+                    AuthContext.currentUser(),
+                    AuthContext.currentRole(),
+                    "SPOTLIGHT_GENERATED",
+                    subject,
+                    "FAILED:" + e.getMessage());
             throw e;
         }
     }
@@ -60,22 +68,25 @@ public class ProveEventController {
     public ResponseEntity<byte[]> download(@PathVariable String jobId) {
         byte[] body = service.download(jobId);
         String fmt = service.format(jobId);
-        String extension = switch (fmt) {
-            case "pdf" -> "pdf";
-            case "html" -> "html";
-            case "md", "markdown" -> "md";
-            case "json" -> "json";
-            default -> "bin";
-        };
-        MediaType mediaType = switch (fmt) {
-            case "pdf" -> MediaType.APPLICATION_PDF;
-            case "html" -> MediaType.TEXT_HTML;
-            case "md", "markdown" -> MediaType.parseMediaType("text/markdown");
-            case "json" -> MediaType.APPLICATION_JSON;
-            default -> MediaType.APPLICATION_OCTET_STREAM;
-        };
+        String extension =
+                switch (fmt) {
+                    case "pdf" -> "pdf";
+                    case "html" -> "html";
+                    case "md", "markdown" -> "md";
+                    case "json" -> "json";
+                    default -> "bin";
+                };
+        MediaType mediaType =
+                switch (fmt) {
+                    case "pdf" -> MediaType.APPLICATION_PDF;
+                    case "html" -> MediaType.TEXT_HTML;
+                    case "md", "markdown" -> MediaType.parseMediaType("text/markdown");
+                    case "json" -> MediaType.APPLICATION_JSON;
+                    default -> MediaType.APPLICATION_OCTET_STREAM;
+                };
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"spotlight-" + jobId + "." + extension + "\"")
                 .contentType(mediaType)
                 .body(body);
