@@ -5,8 +5,8 @@
 package com.carvetrace.cli.report;
 
 import com.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
-import com.carvetrace.cli.reconcile.ctp.CtpRecord;
 import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.report.ReportEventManifestBuilder.ManifestAndOversight;
 import com.carvetrace.protocol.report.proto.Article12Coverage;
 import com.carvetrace.protocol.report.proto.Attestation;
 import com.carvetrace.protocol.report.proto.CanonicalReport;
@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -65,8 +66,24 @@ public final class ReportCommand implements Callable<Integer> {
             defaultValue = "default")
     String producerId;
 
+    @Option(
+            names = "--producer-display-name",
+            description =
+                    "Human-readable producer name surfaced in the report (default: empty)."
+                            + " USER.REPORT.UPGRADE.V2 Phase 1.",
+            defaultValue = "")
+    String producerDisplayName;
+
     @Option(names = "--shard-id", description = "Shard id (default: 0)", defaultValue = "0")
     int shardId;
+
+    @Option(
+            names = "--source-name",
+            description =
+                    "Human-readable label for the carve-data source (default: derived from"
+                            + " --carve-data). USER.REPORT.UPGRADE.V2 Phase 1.",
+            defaultValue = "")
+    String sourceName;
 
     @Option(
             names = "--since",
@@ -157,32 +174,36 @@ public final class ReportCommand implements Callable<Integer> {
         PublicKey pub = PemKeyLoader.publicFromPrivate(priv);
         byte[] fingerprint = PemKeyLoader.fingerprintOf(pub);
 
-        // 2. Open RocksDB and walk the chain in the requested period, capturing min/max HLC +
-        // count.
+        // 2. Open RocksDB and walk the chain in the requested period, capturing min/max HLC,
+        // count, last-hash, AND a per-event manifest plus any human-oversight cross-references
+        // (USER.REPORT.UPGRADE.V2 Phase 1, fields 25-26).
         long minHlc = Long.MAX_VALUE;
         long maxHlc = Long.MIN_VALUE;
         long count = 0;
         byte[] lastHash = new byte[32];
+        ReportEventManifestBuilder manifestBuilder = new ReportEventManifestBuilder();
         RocksDbCarveDataReader.OpenMode mode =
                 readOnly
                         ? RocksDbCarveDataReader.OpenMode.READ_ONLY
                         : RocksDbCarveDataReader.OpenMode.SECONDARY;
         try (RocksDbCarveDataReader reader =
                 new RocksDbCarveDataReader(carveData, "<no-tx-id-extraction>", mode)) {
-            Iterator<CtpRecord> it = reader.records(since, until);
+            Iterator<RocksDbCarveDataReader.IndexedCarveEvent> it = reader.events(since, until);
             while (it.hasNext()) {
-                CtpRecord rec = it.next();
-                long hlc = rec.hlc().toEpochMilli();
+                RocksDbCarveDataReader.IndexedCarveEvent ix = it.next();
+                long hlc = ix.event().hlc();
                 if (hlc < minHlc) minHlc = hlc;
                 if (hlc > maxHlc) maxHlc = hlc;
                 count++;
-                lastHash = rec.hash().toByteArray();
+                lastHash = ix.event().hash().toByteArray();
+                manifestBuilder.accept(ix.event(), ix.chainPosition());
             }
         }
         if (count == 0) {
             err.println("no events in the requested period — refusing to generate empty report");
             return 3;
         }
+        ManifestAndOversight mo = manifestBuilder.build();
 
         // 3. Build canonical report. Verdict = VERIFIED (chain replay successful by construction
         // — RocksDbCarveDataReader iterated the persisted envelopes without error).
@@ -192,6 +213,10 @@ public final class ReportCommand implements Callable<Integer> {
                         ? com.carvetrace.cli.reconcile.report.CanonicalReportFromReconcileAdapter
                                 .loadAnchorsFromDir(tsaAnchorsDir)
                         : java.util.List.of();
+        String resolvedSourceName =
+                sourceName == null || sourceName.isBlank()
+                        ? carveData.getFileName().toString()
+                        : sourceName;
         CanonicalReport canonical =
                 new CanonicalReportBuilder()
                         .generatedAtHlc(generatedAtHlc)
@@ -205,6 +230,15 @@ public final class ReportCommand implements Callable<Integer> {
                         .chainRoot(lastHash)
                         .producerKeyFingerprint(fingerprint)
                         .tsaAnchors(tsaAnchors)
+                        // v0.1.2 additive (USER.REPORT.UPGRADE.V2 Phase 1).
+                        .producerId(producerId)
+                        .producerDisplayName(producerDisplayName)
+                        .producerShardId(shardId)
+                        .sourceName(resolvedSourceName)
+                        .periodUtc(toUtc(minHlc), toUtc(maxHlc))
+                        .generatedAtUtc(toUtc(generatedAtHlc))
+                        .eventManifest(mo.manifest())
+                        .oversightReferences(mo.oversightReferences())
                         .build();
 
         // 4. Sign + render.
@@ -247,5 +281,13 @@ public final class ReportCommand implements Callable<Integer> {
             case "json" -> "json";
             default -> "out";
         };
+    }
+
+    /**
+     * Convert an HLC (epoch-millis) to an ISO-8601 UTC string. The report-side UTC fields are
+     * purely cosmetic mirrors of the HLC fields — the HLC remains the cryptographic ground truth.
+     */
+    static String toUtc(long hlcMillis) {
+        return DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(hlcMillis));
     }
 }

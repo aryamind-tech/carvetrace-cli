@@ -126,6 +126,60 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
     }
 
     /**
+     * One {@link CarveEvent} paired with its 0-based chain position. Used by report-side callers
+     * (USER.REPORT.UPGRADE.V2 Phase 1) that need the full event for manifest construction, not the
+     * narrow {@link CtpRecord} projection used by reconcile-side comparison.
+     */
+    public record IndexedCarveEvent(CarveEvent event, int chainPosition) {}
+
+    /**
+     * Return an iterator over {@link IndexedCarveEvent}s in the requested HLC range, in chain
+     * order. Exposes the full event (payload, schemaHash, additionalSigners, signatures) so the
+     * report-side caller can build a complete EventManifestEntry per event without re-decoding.
+     */
+    public Iterator<IndexedCarveEvent> events(Optional<Instant> since, Optional<Instant> until) {
+        Objects.requireNonNull(since, "since");
+        Objects.requireNonNull(until, "until");
+        long sinceMs = since.map(Instant::toEpochMilli).orElse(Long.MIN_VALUE);
+        long untilMs = until.map(Instant::toEpochMilli).orElse(Long.MAX_VALUE);
+
+        RocksIterator it = envelopeLog.newIterator();
+        it.seekToFirst();
+        return new Iterator<IndexedCarveEvent>() {
+            int chainPosition = 0;
+            IndexedCarveEvent nextOne = advanceToNext();
+
+            private IndexedCarveEvent advanceToNext() {
+                while (it.isValid()) {
+                    byte[] envelopeBytes = it.value();
+                    CarveEvent event = CarveEventEnvelopeCodec.decode(envelopeBytes);
+                    int pos = chainPosition++;
+                    it.next();
+                    if (event.hlc() < sinceMs || event.hlc() > untilMs) {
+                        continue;
+                    }
+                    return new IndexedCarveEvent(event, pos);
+                }
+                it.close();
+                return null;
+            }
+
+            @Override
+            public boolean hasNext() {
+                return nextOne != null;
+            }
+
+            @Override
+            public IndexedCarveEvent next() {
+                if (nextOne == null) throw new NoSuchElementException();
+                IndexedCarveEvent out = nextOne;
+                nextOne = advanceToNext();
+                return out;
+            }
+        };
+    }
+
+    /**
      * Return an iterator over {@link CtpRecord}s, optionally filtered by HLC range. The HLC of an
      * event is compared as epoch-millis ; records with HLC outside {@code [since, until]}
      * (inclusive) are skipped.

@@ -18,6 +18,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -126,6 +128,15 @@ public final class CanonicalReportFromReconcileAdapter {
                         .map(CanonicalReportFromReconcileAdapter::loadAnchorsFromDir)
                         .orElse(List.of());
 
+        // USER.REPORT.UPGRADE.V2 Phase 1 partial wiring for the reconcile path :
+        // generated_at_utc is derivable from generatedAtHlc with no additional context.
+        // producer_id / producer_display_name / source_name / period_*_utc / event_manifest /
+        // oversight_references stay empty for the reconcile path in v0.1.2 because the
+        // reconcile pipeline does not surface (a) per-event detail (ComparisonEngine emits
+        // diffs by tx_id, not by event) nor (b) producer business context (ReconcileCommand
+        // has no --producer-display-name / --source-name flags today). Fully wiring the
+        // reconcile path to v0.1.2 is tracked as a follow-up — the report-only path
+        // (ReportCommand) populates everything in this work order.
         return new CanonicalReportBuilder()
                 .generatedAtHlc(generatedAtHlc)
                 .verdict(verdict)
@@ -142,6 +153,8 @@ public final class CanonicalReportFromReconcileAdapter {
                 .chainRoot(chainRoot)
                 .producerKeyFingerprint(producerKeyFingerprint)
                 .tsaAnchors(tsaAnchors)
+                .generatedAtUtc(
+                        DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(generatedAtHlc)))
                 .build();
     }
 

@@ -1,0 +1,247 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ * Licensed under the Apache License, Version 2.0
+ */
+package com.carvetrace.cli.report;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.protocol.report.proto.CanonicalReport;
+import com.carvetrace.protocol.report.proto.EventManifestEntry;
+import com.carvetrace.protocol.report.proto.HumanOversightReference;
+import com.carvetrace.sdk.adapter.rocksdb.RocksDbProducerContext;
+import com.carvetrace.verify.report.AttestationVerifier;
+import com.carvetrace.verify.report.render.RenderedReport;
+import com.carvetrace.verify.report.render.RenderedReportParser;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.security.PublicKey;
+import java.security.spec.ECGenParameterSpec;
+import java.util.Base64;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import picocli.CommandLine;
+
+/**
+ * USER.REPORT.UPGRADE.V2 Phase 1 — coverage for the v0.1.2 additive CanonicalReport fields surfaced
+ * by {@code carvetrace report}.
+ */
+class ReportCommandV012ExtensionTest {
+
+    private static int run(String... args) {
+        CommandLine cmd = new CommandLine(new ReportCommand());
+        cmd.setOut(new PrintWriter(new StringWriter()));
+        cmd.setErr(new PrintWriter(new StringWriter()));
+        return cmd.execute(args);
+    }
+
+    private static Path writePkcs8PemForNewKey(Path dir) throws Exception {
+        KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
+        g.initialize(new ECGenParameterSpec("secp256r1"));
+        KeyPair kp = g.generateKeyPair();
+        byte[] pkcs8 = kp.getPrivate().getEncoded();
+        String b64 = Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(pkcs8);
+        String pem = "-----BEGIN PRIVATE KEY-----\n" + b64 + "\n-----END PRIVATE KEY-----\n";
+        Path keyFile = dir.resolve("op.pem");
+        Files.writeString(keyFile, pem);
+        return keyFile;
+    }
+
+    private static CanonicalReport runReportAndParse(Path tmp, String... extraFlags)
+            throws Exception {
+        KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
+        g.initialize(new ECGenParameterSpec("secp256r1"));
+        KeyPair pkp = g.generateKeyPair();
+        Path carve = tmp.resolve("carve");
+        Files.createDirectories(carve);
+        try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, carve, pkp)) {
+            // 3 plain events.
+            ctx.writeEvent("a-1".getBytes(), new byte[32], List.of());
+            ctx.writeEvent("a-2".getBytes(), new byte[32], List.of());
+            ctx.writeEvent("a-3".getBytes(), new byte[32], List.of());
+            // 1 oversight-shaped event referencing the second event's hash.
+            String oversightPayload =
+                    "inference_event_hash="
+                            + hex(new byte[32])
+                            + "\n"
+                            + "reviewer_id=reviewer-x\n"
+                            + "action=APPROVE\n"
+                            + "rationale=looks good\n"
+                            + "reviewed_hlc=123\n"
+                            + "reviewer_key_fingerprint="
+                            + hex(new byte[32])
+                            + "\n"
+                            + "reviewer_signature="
+                            + hex(new byte[32])
+                            + "\n";
+            ctx.writeEvent(
+                    oversightPayload.getBytes(StandardCharsets.UTF_8), new byte[32], List.of());
+        }
+        Path opKey = writePkcs8PemForNewKey(tmp);
+        Path out = tmp.resolve("report.json");
+        String[] baseArgs = {
+            "--carve-data",
+            carve.toString(),
+            "--read-only",
+            "--signing-key",
+            opKey.toString(),
+            "--output",
+            out.toString(),
+            "--format",
+            "json"
+        };
+        String[] allArgs = new String[baseArgs.length + extraFlags.length];
+        System.arraycopy(baseArgs, 0, allArgs, 0, baseArgs.length);
+        System.arraycopy(extraFlags, 0, allArgs, baseArgs.length, extraFlags.length);
+        int rc = run(allArgs);
+        assertEquals(0, rc, "report should exit 0 on a healthy chain");
+        byte[] bytes = Files.readAllBytes(out);
+        RenderedReport r = RenderedReportParser.parse(bytes);
+        return r.report();
+    }
+
+    @Test
+    void event_manifest_reflects_real_events(@TempDir Path tmp) throws Exception {
+        CanonicalReport report = runReportAndParse(tmp);
+        // 4 events total (3 plain + 1 oversight). Manifest covers all.
+        assertEquals(4, report.getEventManifestCount(), "manifest must include every event");
+        // chain_seq is 0-based and monotonic.
+        for (int i = 0; i < 4; i++) {
+            assertEquals(
+                    i, report.getEventManifest(i).getChainSeq(), "chain_seq must equal position");
+        }
+        // event_hash must be 32 bytes and non-zero (we wrote real events).
+        EventManifestEntry first = report.getEventManifest(0);
+        assertEquals(32, first.getEventHash().size(), "event_hash must be 32 bytes");
+        assertFalse(
+                first.getEventHash().equals(com.google.protobuf.ByteString.copyFrom(new byte[32])),
+                "event_hash MUST NOT be all-zero (a real event was written)");
+        // payload_digest must be SHA-256 of the first payload "a-1".
+        byte[] expectedDigest =
+                MessageDigest.getInstance("SHA-256").digest("a-1".getBytes(StandardCharsets.UTF_8));
+        assertEquals(
+                com.google.protobuf.ByteString.copyFrom(expectedDigest),
+                first.getPayloadDigest(),
+                "payload_digest must be SHA-256 of the raw event payload");
+        // hlc_utc must be a valid ISO-8601 instant for the event hlc.
+        assertTrue(
+                first.getHlcUtc().endsWith("Z"),
+                "hlc_utc must end with Z (ISO-8601 UTC): " + first.getHlcUtc());
+    }
+
+    @Test
+    void oversight_reference_extracted_from_oversight_payload(@TempDir Path tmp) throws Exception {
+        CanonicalReport report = runReportAndParse(tmp);
+        assertEquals(
+                1,
+                report.getOversightReferencesCount(),
+                "exactly one oversight-shaped event was written");
+        HumanOversightReference ref = report.getOversightReferences(0);
+        assertEquals("APPROVE", ref.getAction());
+        assertEquals("looks good", ref.getRationale());
+        assertEquals(64, ref.getReviewerFingerprint().length(), "fingerprint hex is 64 chars");
+        assertEquals(
+                32,
+                ref.getReferencedEventHash().size(),
+                "referenced_event_hash decoded to 32 bytes");
+    }
+
+    @Test
+    void event_type_classifier_tags_oversight_events(@TempDir Path tmp) throws Exception {
+        CanonicalReport report = runReportAndParse(tmp);
+        // Last entry is the oversight event ; first 3 are plain.
+        assertEquals("", report.getEventManifest(0).getEventType());
+        assertEquals("", report.getEventManifest(1).getEventType());
+        assertEquals("", report.getEventManifest(2).getEventType());
+        assertEquals("ai.oversight.review", report.getEventManifest(3).getEventType());
+    }
+
+    @Test
+    void producer_context_flags_propagate_to_report(@TempDir Path tmp) throws Exception {
+        CanonicalReport report =
+                runReportAndParse(
+                        tmp,
+                        "--producer-id",
+                        "acme-payments",
+                        "--producer-display-name",
+                        "Acme Payments — EU Shard",
+                        "--shard-id",
+                        "7",
+                        "--source-name",
+                        "postgres-payments-prod");
+        assertEquals("acme-payments", report.getProducerId());
+        assertEquals("Acme Payments — EU Shard", report.getProducerDisplayName());
+        assertEquals(7, report.getProducerShardId());
+        assertEquals("postgres-payments-prod", report.getSourceName());
+    }
+
+    @Test
+    void source_name_defaults_to_carve_data_basename(@TempDir Path tmp) throws Exception {
+        CanonicalReport report = runReportAndParse(tmp);
+        // The fixture writes events to {tmp}/carve/, so the default source_name is "carve".
+        assertEquals("carve", report.getSourceName());
+    }
+
+    @Test
+    void utc_mirrors_are_iso8601(@TempDir Path tmp) throws Exception {
+        CanonicalReport report = runReportAndParse(tmp);
+        assertTrue(report.getPeriodFromUtc().endsWith("Z"));
+        assertTrue(report.getPeriodToUtc().endsWith("Z"));
+        assertTrue(report.getGeneratedAtUtc().endsWith("Z"));
+    }
+
+    @Test
+    void signed_v012_report_still_verifies(@TempDir Path tmp) throws Exception {
+        // The signer covers SHA-256(deterministic-proto-bytes); the new fields are part of those
+        // bytes, so the signature must verify even though we populate them.
+        KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
+        g.initialize(new ECGenParameterSpec("secp256r1"));
+        KeyPair pkp = g.generateKeyPair();
+        Path carve = tmp.resolve("carve");
+        Files.createDirectories(carve);
+        try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, carve, pkp)) {
+            ctx.writeEvent("only".getBytes(), new byte[32], List.of());
+        }
+        Path opKey = writePkcs8PemForNewKey(tmp);
+        Path out = tmp.resolve("r.pdf");
+        int rc =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--signing-key",
+                        opKey.toString(),
+                        "--output",
+                        out.toString(),
+                        "--format",
+                        "pdf",
+                        "--producer-display-name",
+                        "Display Name",
+                        "--source-name",
+                        "src-name");
+        assertEquals(0, rc);
+        RenderedReport rendered = RenderedReportParser.parse(Files.readAllBytes(out));
+        PublicKey pub = PemKeyLoader.publicFromPrivate(PemKeyLoader.loadPrivate(opKey));
+        AttestationVerifier.Result res =
+                AttestationVerifier.verify(rendered.report(), rendered.attestation(), pub);
+        assertTrue(
+                res.ok(),
+                () -> "v0.1.2 report with populated extension fields must still verify : " + res);
+    }
+
+    private static String hex(byte[] b) {
+        StringBuilder sb = new StringBuilder(b.length * 2);
+        for (byte x : b) sb.append(String.format("%02x", x & 0xff));
+        return sb.toString();
+    }
+}
