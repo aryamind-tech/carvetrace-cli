@@ -104,6 +104,41 @@ class EndpointAuthorizationTest {
         mvc.perform(get("/api/v1/events")).andExpect(status().isForbidden());
     }
 
+    /**
+     * End-to-end coverage for Bug 1 (Phase 7 fix) : an ADMIN user must be able
+     * to hit a VIEWER endpoint. The role tuple mirrors what
+     * {@link AuthHeaderFilter#setAuthentication} grants in production for an
+     * ADMIN user — ROLE_VIEWER + ROLE_OPERATOR + ROLE_ADMIN.
+     */
+    @Test
+    @WithMockUser(roles = {"VIEWER", "OPERATOR", "ADMIN"})
+    void events_list_ADMIN_200() throws Exception {
+        Mockito.when(eventQuery.page(Mockito.any(), Mockito.anyInt(), Mockito.any()))
+                .thenReturn(new PageResultDto<EventSummaryDto>(List.of(), null, false));
+        mvc.perform(get("/api/v1/events")).andExpect(status().isOk());
+    }
+
+    /** End-to-end : OPERATOR can also reach VIEWER endpoints. */
+    @Test
+    @WithMockUser(roles = {"VIEWER", "OPERATOR"})
+    void events_list_OPERATOR_200() throws Exception {
+        Mockito.when(eventQuery.page(Mockito.any(), Mockito.anyInt(), Mockito.any()))
+                .thenReturn(new PageResultDto<EventSummaryDto>(List.of(), null, false));
+        mvc.perform(get("/api/v1/events")).andExpect(status().isOk());
+    }
+
+    /**
+     * End-to-end coverage for Bug 3 (Phase 7 fix) : an authenticated user
+     * whose groups didn't map to any role has Role.NONE and zero
+     * {@code ROLE_*} authorities. {@code @PreAuthorize("hasRole('VIEWER')")}
+     * must reject with 403, not 401.
+     */
+    @Test
+    @WithNoneRole
+    void events_list_NONE_role_403() throws Exception {
+        mvc.perform(get("/api/v1/events")).andExpect(status().isForbidden());
+    }
+
     // ---- /api/v1/chain/status (VIEWER) ----
 
     @Test

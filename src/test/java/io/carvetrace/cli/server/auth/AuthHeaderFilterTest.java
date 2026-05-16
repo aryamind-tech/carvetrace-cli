@@ -172,6 +172,42 @@ class AuthHeaderFilterTest {
         assertThat(p.groups()).containsExactly("ops", "admins");
     }
 
+    /**
+     * Bug 1 (Phase 7 fix) unit-level coverage : an ADMIN user must receive
+     * the full hierarchy of ROLE_* authorities so {@code hasRole('VIEWER')}
+     * checks pass without a separate RoleHierarchy bean.
+     */
+    @Test
+    void admin_user_gets_all_role_authorities() throws ServletException, IOException {
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.addHeader("X-Auth-Request-User", "carol@example.com");
+        req.addHeader("X-Auth-Request-Groups", "admins");
+
+        runFilter(req);
+
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        assertThat(a.getAuthorities())
+                .extracting(g -> g.getAuthority())
+                .contains("ROLE_VIEWER", "ROLE_OPERATOR", "ROLE_ADMIN");
+    }
+
+    /** Bug 1 unit-level : OPERATOR also grants ROLE_VIEWER + ROLE_OPERATOR (not ROLE_ADMIN). */
+    @Test
+    void operator_user_gets_viewer_and_operator_authorities_but_not_admin()
+            throws ServletException, IOException {
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.addHeader("X-Auth-Request-User", "bob@example.com");
+        req.addHeader("X-Auth-Request-Groups", "ops");
+
+        runFilter(req);
+
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        assertThat(a.getAuthorities())
+                .extracting(g -> g.getAuthority())
+                .contains("ROLE_VIEWER", "ROLE_OPERATOR")
+                .doesNotContain("ROLE_ADMIN");
+    }
+
     // ---- helpers ----
 
     private void runFilter(MockHttpServletRequest req) throws ServletException, IOException {
