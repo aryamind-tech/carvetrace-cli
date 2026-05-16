@@ -59,8 +59,12 @@ public class AuthHeaderFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         // When RBAC is wholly disabled (operator opt-out, dev mode), treat every
         // request as ADMIN ; subsequent @PreAuthorize checks therefore always pass.
+        // v0.2.3 AUDIT.FIX B.2 : emit a marker audit entry so dev-mode access is
+        // still recorded — compliance pipelines can filter on the outcome verb.
         if (!rbac.isEnabled()) {
             setAuthentication(LOCAL_DEV_USER, List.of(), Role.ADMIN);
+            audit.logAccess("rbac-disabled", Role.ADMIN, request,
+                    "ACCESS_GRANTED_RBAC_DISABLED");
             chain.doFilter(request, response);
             return;
         }
@@ -72,6 +76,9 @@ public class AuthHeaderFilter extends OncePerRequestFilter {
             // Local-dev bypass : loopback + no auth headers + bypass-on-localhost.
             if (rbac.isAllowBypassOnLocalhost() && isLoopback(request)) {
                 setAuthentication(LOCAL_DEV_USER, List.of(), Role.ADMIN);
+                // v0.2.3 AUDIT.FIX B.2 : marker outcome so bypass access is auditable.
+                audit.logAccess(LOCAL_DEV_USER, Role.ADMIN, request,
+                        "ACCESS_GRANTED_LOCAL_BYPASS");
                 chain.doFilter(request, response);
                 return;
             }

@@ -30,6 +30,16 @@ public class AuditLogger {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public void logAccess(String user, Role role, HttpServletRequest request) {
+        logAccess(user, role, request, "ACCESS_GRANTED");
+    }
+
+    /**
+     * v0.2.3 AUDIT.FIX B.2 : overload that lets dev-mode branches emit an
+     * audit entry with a marker outcome (ACCESS_GRANTED_RBAC_DISABLED,
+     * ACCESS_GRANTED_LOCAL_BYPASS) so log analysis can filter dev access
+     * out — or audit it — without parsing principal labels.
+     */
+    public void logAccess(String user, Role role, HttpServletRequest request, String outcome) {
         emit(
                 entry(
                         user,
@@ -37,7 +47,7 @@ public class AuditLogger {
                         request,
                         request.getMethod(),
                         request.getRequestURI(),
-                        "ACCESS_GRANTED"));
+                        outcome));
     }
 
     public void logDenial(String user, Role role, HttpServletRequest request, Role requiredRole) {

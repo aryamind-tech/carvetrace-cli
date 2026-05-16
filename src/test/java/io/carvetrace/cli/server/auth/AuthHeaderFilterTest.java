@@ -35,7 +35,9 @@ class AuthHeaderFilterTest {
         mappings.put("OPERATOR", List.of("ops"));
         mappings.put("ADMIN", List.of("admins"));
         props.setRoleMappings(mappings);
-        audit = new AuditLogger();
+        // Spy so we can verify audit invocations while keeping the real
+        // implementation for the other tests.
+        audit = org.mockito.Mockito.spy(new AuditLogger());
     }
 
     @AfterEach
@@ -206,6 +208,48 @@ class AuthHeaderFilterTest {
                 .extracting(g -> g.getAuthority())
                 .contains("ROLE_VIEWER", "ROLE_OPERATOR")
                 .doesNotContain("ROLE_ADMIN");
+    }
+
+    /**
+     * AUDIT.FIX B.2 : when RBAC is disabled, the fast-path that promotes
+     * every request to ADMIN must still emit an audit entry. The outcome
+     * verb {@code ACCESS_GRANTED_RBAC_DISABLED} lets compliance pipelines
+     * filter dev access without re-parsing principal labels.
+     */
+    @Test
+    void rbac_disabled_mode_emits_audit_entry() throws ServletException, IOException {
+        props.setEnabled(false);
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.setRemoteAddr("203.0.113.10");
+
+        runFilter(req);
+
+        org.mockito.Mockito.verify(audit)
+                .logAccess(
+                        org.mockito.ArgumentMatchers.eq("rbac-disabled"),
+                        org.mockito.ArgumentMatchers.eq(Role.ADMIN),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.eq("ACCESS_GRANTED_RBAC_DISABLED"));
+    }
+
+    /**
+     * AUDIT.FIX B.2 : localhost bypass must also emit an audit entry with
+     * a distinct outcome marker.
+     */
+    @Test
+    void localhost_bypass_emits_audit_entry() throws ServletException, IOException {
+        props.setAllowBypassOnLocalhost(true);
+        MockHttpServletRequest req = req("/api/v1/events");
+        req.setRemoteAddr("127.0.0.1");
+
+        runFilter(req);
+
+        org.mockito.Mockito.verify(audit)
+                .logAccess(
+                        org.mockito.ArgumentMatchers.eq(AuthHeaderFilter.LOCAL_DEV_USER),
+                        org.mockito.ArgumentMatchers.eq(Role.ADMIN),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.eq("ACCESS_GRANTED_LOCAL_BYPASS"));
     }
 
     // ---- helpers ----
