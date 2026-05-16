@@ -7,7 +7,7 @@
     Carvetrace minimal Checkstyle ruleset.
 
     Shared verbatim across all six Carvetrace repositories: carvetrace, carvetrace-cli,
-    carvetrace-verify, carvetrace-witness, carvetrace-sdk-java, carvetrace-connect. Spotless +
+    carvetrace-verify, carvetrace-witness, carvetrace-sdk-java-core, carvetrace-connect. Spotless +
     google-java-format already enforces formatting; this file is
     intentionally tiny and only holds the rules a formatter cannot
     enforce on its own.
