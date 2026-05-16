@@ -48,12 +48,9 @@ public class StartupSecurityCheck implements ApplicationListener<ApplicationStar
                 rbac.getHeaderSource(),
                 rbac.getRoleMappings() == null ? "(null)" : rbac.getRoleMappings());
         String bind = props.getServerBind();
-        boolean loopback =
-                bind == null
-                        || bind.equals("127.0.0.1")
-                        || bind.equals("localhost")
-                        || bind.equals("::1")
-                        || bind.equals("0:0:0:0:0:0:0:1");
+        // v0.2.3 AUDIT.FIX E : single source of truth shared with AuthHeaderFilter.
+        // A null bind defaults to loopback (Spring's --server.address default).
+        boolean loopback = bind == null || LoopbackUtil.isLoopback(bind);
 
         if (loopback) {
             LOG.info(

@@ -187,12 +187,11 @@ public class AuthHeaderFilter extends OncePerRequestFilter {
     }
 
     static boolean isLoopback(HttpServletRequest request) {
-        String remote = request.getRemoteAddr();
-        if (remote == null) return false;
-        return remote.equals("127.0.0.1")
-                || remote.equals("0:0:0:0:0:0:0:1")
-                || remote.equals("::1")
-                || remote.startsWith("127.");
+        // v0.2.3 AUDIT.FIX E : delegate to LoopbackUtil so this class and
+        // StartupSecurityCheck share the same strict loopback definition.
+        // Previously this method accepted any `127.x.x.x` ; the new policy
+        // is canonical-only, matching the startup check (the safer side).
+        return LoopbackUtil.isLoopback(request.getRemoteAddr());
     }
 
     private static String firstNonBlank(String... candidates) {
