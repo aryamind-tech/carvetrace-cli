@@ -68,13 +68,11 @@ public class GlobalExceptionHandler {
         Role userRole = extractRole(auth);
         Role requiredRole = inferRequiredRole(request);
 
-        String detail =
-                requiredRole == null
-                        ? "Your current role is " + userRole + " — this operation is not permitted."
-                        : String.format(
-                                "This operation requires the %s role. Your assigned role is %s.",
-                                requiredRole, userRole);
-        ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, detail);
+        // v0.2.3 AUDIT.FIX G.1 : detail is now a generic, format-stable string ;
+        // role-specific information moves to the structured extension fields so
+        // the frontend can format / localize the message itself.
+        ProblemDetail p = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, "Insufficient permissions for this operation.");
         p.setType(URI.create(TYPE_PREFIX + "forbidden"));
         p.setTitle("Insufficient permissions");
         p.setInstance(URI.create(request.getRequestURI()));
