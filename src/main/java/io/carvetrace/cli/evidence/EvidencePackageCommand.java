@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -35,7 +35,7 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde evidence-package} (D53.5 / prompt 09.17) — bundle one or more {@code .ctp} proof
+ * {@code carvetrace evidence-package} (D53.5 / prompt 09.17) — bundle one or more {@code .ctp} proof
  * files into a single ZIP archive suitable for handoff to forensic accountants, auditors, or legal
  * counsel.
  *
@@ -139,8 +139,8 @@ public final class EvidencePackageCommand implements Callable<Integer> {
 
     @Option(
             names = "--pin-env",
-            defaultValue = "ONDE_PKCS11_PIN",
-            description = "Env var holding the PKCS#11 user PIN (default ONDE_PKCS11_PIN).")
+            defaultValue = "CARVETRACE_PKCS11_PIN",
+            description = "Env var holding the PKCS#11 user PIN (default CARVETRACE_PKCS11_PIN).")
     String pinEnv;
 
     static final String SUMMARY_HTML = "evidence_summary.html";
@@ -184,7 +184,7 @@ public final class EvidencePackageCommand implements Callable<Integer> {
                         new EvidenceSummary.RenderContext(
                                 proof.getFileName().toString(),
                                 Instant.now(),
-                                "onde-cli evidence-package",
+                                "carvetrace-cli evidence-package",
                                 bytes);
                 EvidenceSummary es = EvidenceSummary.of(report, parsed, ctx);
                 summaries.add(es);
@@ -199,7 +199,7 @@ public final class EvidencePackageCommand implements Callable<Integer> {
                         report.result().name());
             }
 
-            mb.setMeta(caseReference, custodian, "onde-cli 0.1.0", Instant.now());
+            mb.setMeta(caseReference, custodian, "carvetrace-cli 0.1.0", Instant.now());
 
             String manifestJson = mb.toJson();
             String custodyTxt = mb.toHumanText();
@@ -287,8 +287,8 @@ public final class EvidencePackageCommand implements Callable<Integer> {
     static String renderInstructions(boolean includePublicKeys) {
         StringBuilder sb = new StringBuilder(2048);
         sb.append("# Verifying this evidence package\n\n");
-        sb.append("This ZIP is an Onde Witness evidence package.")
-                .append(" Anyone with the open-source `onde-verify` tool can")
+        sb.append("This ZIP is an Carvetrace Witness evidence package.")
+                .append(" Anyone with the open-source `carvetrace-verify` tool can")
                 .append(" reproduce its conclusions independently.\n\n");
         sb.append("## Step 1 — extract the archive\n\n");
         sb.append("```bash\nunzip <this-package>.zip -d evidence/\ncd evidence/\n```\n\n");
@@ -298,7 +298,7 @@ public final class EvidencePackageCommand implements Callable<Integer> {
         sb.append("- `evidence_summary.pdf` / `.html` — combined verification result\n\n");
         sb.append("## Step 3 — independently verify each proof\n\n");
         sb.append("```bash\nfor f in proofs/*.ctp; do\n");
-        sb.append("  onde-verify \"$f\"\ndone\n```\n\n");
+        sb.append("  carvetrace-verify \"$f\"\ndone\n```\n\n");
         if (includePublicKeys) {
             sb.append("Pin a producer public key with `--public-key`:\n\n");
             sb.append(
@@ -310,7 +310,7 @@ public final class EvidencePackageCommand implements Callable<Integer> {
                 .append(" Verify with the custodian's public key:\n\n");
         sb.append("```bash\nopenssl dgst -sha256 -verify <custodian.pub.pem>")
                 .append(" -signature manifest.sig manifest.json\n```\n\n");
-        sb.append("Verifier source: https://github.com/aryamind-tech/onde-verify\n");
+        sb.append("Verifier source: https://github.com/aryamind-tech/carvetrace-verify\n");
         return sb.toString();
     }
 
@@ -431,7 +431,7 @@ public final class EvidencePackageCommand implements Callable<Integer> {
         }
 
         String toJson() {
-            // Hand-rolled JSON to avoid a Jackson dep in onde-cli for one file.
+            // Hand-rolled JSON to avoid a Jackson dep in carvetrace-cli for one file.
             StringBuilder sb = new StringBuilder();
             sb.append("{\n");
             sb.append("  \"case_reference\": ").append(jsonStr(caseRef)).append(",\n");
@@ -460,7 +460,7 @@ public final class EvidencePackageCommand implements Callable<Integer> {
 
         String toHumanText() {
             StringBuilder sb = new StringBuilder();
-            sb.append("Onde Evidence Package — Chain of Custody\n");
+            sb.append("Carvetrace Evidence Package — Chain of Custody\n");
             sb.append("=========================================\n\n");
             sb.append("Case reference: ").append(orNone(caseRef)).append('\n');
             sb.append("Custodian:      ").append(orNone(custodian)).append('\n');

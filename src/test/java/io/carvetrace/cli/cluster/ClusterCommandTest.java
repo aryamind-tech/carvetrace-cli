@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -33,7 +33,7 @@ class ClusterCommandTest {
         assertThat(runbook).contains("node-a:7000");
         assertThat(runbook).contains("clusterJoinAllowed=true");
         assertThat(runbook).contains("clusterJoinAllowed=false");
-        assertThat(runbook).contains("onde trust list-nodes");
+        assertThat(runbook).contains("carvetrace trust list-nodes");
     }
 
     @Test

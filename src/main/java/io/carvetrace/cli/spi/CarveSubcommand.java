@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -15,7 +15,7 @@ package io.carvetrace.cli.spi;
  *
  * <p>Implementations register their FQCN in {@code
  * META-INF/services/io.carvetrace.cli.spi.CarveSubcommand}. {@link #command()} returns a picocli
- * {@code @Command}-annotated object that the root {@code onde} CLI attaches via {@code
+ * {@code @Command}-annotated object that the root {@code carvetrace} CLI attaches via {@code
  * CommandLine#addSubcommand(Object)}.
  */
 public interface CarveSubcommand {

@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -27,7 +27,7 @@ import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde key} — operator-facing commands for hardware-backed key management (D52, prompt
+ * {@code carvetrace key} — operator-facing commands for hardware-backed key management (D52, prompt
  * 09.16). Two subcommands at v0.1.0:
  *
  * <ul>
@@ -42,7 +42,7 @@ import picocli.CommandLine.Spec;
  * </ul>
  *
  * <p>The PIN is sourced from an environment variable named on the command line (default {@code
- * ONDE_PKCS11_PIN}). It is NEVER accepted on the command line so it cannot leak into shell history,
+ * CARVETRACE_PKCS11_PIN}). It is NEVER accepted on the command line so it cannot leak into shell history,
  * syslog, or process listings.
  */
 @Command(
@@ -106,8 +106,8 @@ public final class KeyCommand implements Runnable {
 
         @Option(
                 names = "--pin-env",
-                description = "Env var holding the user PIN (default ONDE_PKCS11_PIN).",
-                defaultValue = "ONDE_PKCS11_PIN")
+                description = "Env var holding the user PIN (default CARVETRACE_PKCS11_PIN).",
+                defaultValue = "CARVETRACE_PKCS11_PIN")
         String pinEnv;
 
         @Override
@@ -138,7 +138,7 @@ public final class KeyCommand implements Runnable {
             name = "info",
             description =
                     "Print the public key + fingerprint for an existing PKCS#11 alias. The token"
-                            + " must store a certificate alongside the key (ondegen does that"
+                            + " must store a certificate alongside the key (carvetracegen does that"
                             + " automatically); without a cert there is no public key to read.",
             mixinStandardHelpOptions = true)
     static final class Info implements Callable<Integer> {
@@ -165,8 +165,8 @@ public final class KeyCommand implements Runnable {
 
         @Option(
                 names = "--pin-env",
-                defaultValue = "ONDE_PKCS11_PIN",
-                description = "Env var holding the user PIN (default ONDE_PKCS11_PIN).")
+                defaultValue = "CARVETRACE_PKCS11_PIN",
+                description = "Env var holding the user PIN (default CARVETRACE_PKCS11_PIN).")
         String pinEnv;
 
         @Override
@@ -187,7 +187,7 @@ public final class KeyCommand implements Runnable {
                                     + "' on slot "
                                     + slot
                                     + " has no associated public key — the token must store a"
-                                    + " certificate (created automatically by `onde key gen"
+                                    + " certificate (created automatically by `carvetrace key gen"
                                     + " --pkcs11`).");
                     return 1;
                 }

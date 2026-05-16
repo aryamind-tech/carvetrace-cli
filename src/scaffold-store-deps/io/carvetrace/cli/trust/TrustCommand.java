@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -12,10 +12,10 @@ package io.carvetrace.cli.trust;
 
 import io.carvetrace.protocol.lifecycle.NodeTrustCodec;
 import io.carvetrace.protocol.time.HybridLogicalClock;
-import io.onde.store.crypto.KeyManager;
-import io.onde.store.internal.crypto.NodeIdentity;
-import io.onde.store.internal.crypto.NodeTrustLog;
-import io.onde.store.internal.crypto.NodeTrustStore;
+import io.carvetrace.store.crypto.KeyManager;
+import io.carvetrace.store.internal.crypto.NodeIdentity;
+import io.carvetrace.store.internal.crypto.NodeTrustLog;
+import io.carvetrace.store.internal.crypto.NodeTrustStore;
 import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.security.KeyPair;
@@ -29,16 +29,16 @@ import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde trust} — inspect and manage the node-trust log (D46.7, prompt 09.10). Direct on-disk
- * access to a node's trust log + RocksDB sidecar; same offline pattern as {@code onde tag} and
- * {@code onde query}: the CLI assumes the node is offline (single-process invariant on the trust
+ * {@code carvetrace trust} — inspect and manage the node-trust log (D46.7, prompt 09.10). Direct on-disk
+ * access to a node's trust log + RocksDB sidecar; same offline pattern as {@code carvetrace tag} and
+ * {@code carvetrace query}: the CLI assumes the node is offline (single-process invariant on the trust
  * log file).
  *
  * <h2>Subcommands</h2>
  *
  * <ul>
- *   <li>{@code onde trust list-nodes} — print every entry currently in the trust store.
- *   <li>{@code onde trust revoke-node <node_id> --confirm} — operator-initiated revocation per
+ *   <li>{@code carvetrace trust list-nodes} — print every entry currently in the trust store.
+ *   <li>{@code carvetrace trust revoke-node <node_id> --confirm} — operator-initiated revocation per
  *       D46.7. Writes a {@code node.trust-revoked(reason="compromise")} event to the local
  *       node-trust chain.
  * </ul>

@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -12,7 +12,7 @@ package io.carvetrace.cli.migrate;
 
 import io.carvetrace.proto.migration.MigrationProgress;
 import io.carvetrace.proto.migration.MigrationRequest;
-import io.carvetrace.proto.migration.OndeMigrationServiceGrpc;
+import io.carvetrace.proto.migration.CarvetraceMigrationServiceGrpc;
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.KeyValue;
@@ -34,13 +34,13 @@ import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde migrate} — fenced producer-handover operations (T15, prompt 04.05).
+ * {@code carvetrace migrate} — fenced producer-handover operations (T15, prompt 04.05).
  *
  * <p>The single subcommand {@code producer} starts a migration on the source node. The CLI:
  *
  * <ol>
  *   <li>Resolves {@code --from} and {@code --to} node-ids via etcd at {@code
- *       /onde/cluster/nodes/{nodeId}}.
+ *       /carvetrace/cluster/nodes/{nodeId}}.
  *   <li>Opens a gRPC stream to the source's {@code Migrate} endpoint.
  *   <li>Prints each {@link MigrationProgress} state transition until the stream completes.
  * </ol>
@@ -74,7 +74,7 @@ public final class MigrateCommand implements Runnable {
                 names = "--producer",
                 required = true,
                 description = "Producer being migrated.",
-                defaultValue = "${env:ONDE_PRODUCER}")
+                defaultValue = "${env:CARVETRACE_PRODUCER}")
         String producerId;
 
         @Option(
@@ -92,10 +92,10 @@ public final class MigrateCommand implements Runnable {
         @Option(
                 names = "--etcd",
                 description =
-                        "etcd client endpoint(s). Repeat for multiple. Defaults to ONDE_ETCD env"
+                        "etcd client endpoint(s). Repeat for multiple. Defaults to CARVETRACE_ETCD env"
                                 + " var.",
                 split = ",",
-                defaultValue = "${env:ONDE_ETCD}")
+                defaultValue = "${env:CARVETRACE_ETCD}")
         List<String> etcdEndpoints;
 
         @Option(
@@ -111,7 +111,7 @@ public final class MigrateCommand implements Runnable {
 
             if (etcdEndpoints == null || etcdEndpoints.isEmpty()) {
                 err.println(
-                        "error: --etcd is required (or set ONDE_ETCD, e.g."
+                        "error: --etcd is required (or set CARVETRACE_ETCD, e.g."
                                 + " http://127.0.0.1:2379)");
                 return 2;
             }
@@ -128,7 +128,7 @@ public final class MigrateCommand implements Runnable {
                             "error: source node '"
                                     + fromNode
                                     + "' has no endpoint registered at"
-                                    + " /onde/cluster/nodes/"
+                                    + " /carvetrace/cluster/nodes/"
                                     + fromNode);
                     return 4;
                 }
@@ -138,7 +138,7 @@ public final class MigrateCommand implements Runnable {
                             "error: target node '"
                                     + toNode
                                     + "' has no endpoint registered at"
-                                    + " /onde/cluster/nodes/"
+                                    + " /carvetrace/cluster/nodes/"
                                     + toNode);
                     return 4;
                 }
@@ -153,8 +153,8 @@ public final class MigrateCommand implements Runnable {
                 PrintWriter out, PrintWriter err, String sourceEndpoint, String targetEndpoint) {
             ManagedChannel channel = openChannel(sourceEndpoint);
             try {
-                OndeMigrationServiceGrpc.OndeMigrationServiceBlockingStub stub =
-                        OndeMigrationServiceGrpc.newBlockingStub(channel)
+                CarvetraceMigrationServiceGrpc.CarvetraceMigrationServiceBlockingStub stub =
+                        CarvetraceMigrationServiceGrpc.newBlockingStub(channel)
                                 .withDeadlineAfter(
                                         timeout.plusSeconds(30).toSeconds(), TimeUnit.SECONDS);
 
@@ -197,7 +197,7 @@ public final class MigrateCommand implements Runnable {
                 throws Exception {
             ByteSequence key =
                     ByteSequence.from(
-                            ("/onde/cluster/nodes/" + nodeId).getBytes(StandardCharsets.UTF_8));
+                            ("/carvetrace/cluster/nodes/" + nodeId).getBytes(StandardCharsets.UTF_8));
             GetResponse resp = etcd.getKVClient().get(key).get();
             if (resp.getCount() == 0) {
                 return Optional.empty();

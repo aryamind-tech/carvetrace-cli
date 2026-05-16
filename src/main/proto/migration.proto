@@ -1,8 +1,8 @@
 syntax = "proto3";
 
-// Onde — Producer Migration Protocol (T15, prompt 04.05).
+// Carvetrace — Producer Migration Protocol (T15, prompt 04.05).
 //
-// Wire contract for the fenced-handover migration protocol. The CLI (onde-cli)
+// Wire contract for the fenced-handover migration protocol. The CLI (carvetrace-cli)
 // kicks off a migration by calling Migrate on the source node; the source then
 // drives the rest of the protocol — freeze, transfer, verify, commit — by
 // calling Transfer on the target node and CAS-promoting the primary record in
@@ -13,7 +13,7 @@ syntax = "proto3";
 //                                                          \→ FAILED (rollback)
 //
 // Concurrent migrations for the same producer are prevented by an etcd lock at
-// /onde/migrations/{producerId} acquired by the source before it transitions
+// /carvetrace/migrations/{producerId} acquired by the source before it transitions
 // out of IDLE. Lock release happens on COMPLETE or FAILED.
 
 package io.carvetrace.proto.migration;
@@ -22,7 +22,7 @@ option java_package = "io.carvetrace.proto.migration";
 option java_multiple_files = true;
 option java_outer_classname = "MigrationProto";
 
-service OndeMigrationService {
+service CarvetraceMigrationService {
     // Source-side endpoint. Operator (CLI) calls this on the SOURCE node to
     // initiate migration. Returns a stream of MigrationProgress events so the
     // caller can render the state machine in real time. Stream completes when
@@ -98,7 +98,7 @@ message TransferHeader {
 // in chain order). Using a bounded chunk size keeps gRPC frame size in check
 // while letting large segments stream incrementally.
 message SegmentChunk {
-    string segment_filename = 1;  // e.g. "payments-0-00001.ondelog"
+    string segment_filename = 1;  // e.g. "payments-0-00001.carvetracelog"
     int32  chunk_index      = 2;  // 0-based within this segment
     bytes  data             = 3;  // raw segment bytes
     bool   last_chunk       = 4;  // true on the final chunk for this filename

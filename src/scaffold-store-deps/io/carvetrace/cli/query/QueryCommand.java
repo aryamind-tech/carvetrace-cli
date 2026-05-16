@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -10,9 +10,9 @@
  */
 package io.carvetrace.cli.query;
 
-import io.onde.store.internal.index.RocksDbIndex;
-import io.onde.store.query.QueryBuilder;
-import io.onde.store.query.QueryResult;
+import io.carvetrace.store.internal.index.RocksDbIndex;
+import io.carvetrace.store.query.QueryBuilder;
+import io.carvetrace.store.query.QueryResult;
 import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.util.HexFormat;
@@ -23,27 +23,27 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde query} — query the embedded index for primary-event hashes (D45.4, prompt 09.09).
- * Direct on-disk access to a producer's RocksDB index; same pattern as {@code onde tag}, {@code
- * onde migrate}: the CLI assumes the producer is offline (RocksDB allows only one process to hold
+ * {@code carvetrace query} — query the embedded index for primary-event hashes (D45.4, prompt 09.09).
+ * Direct on-disk access to a producer's RocksDB index; same pattern as {@code carvetrace tag}, {@code
+ * carvetrace migrate}: the CLI assumes the producer is offline (RocksDB allows only one process to hold
  * an open DB).
  *
  * <h2>Examples</h2>
  *
  * <pre>{@code
- * onde query --data-dir /var/lib/onde/data \
+ * carvetrace query --data-dir /var/lib/carvetrace/data \
  *            --producer payments \
  *            --type payment.processed \
  *            --from 1700000000000000 \
  *            --to   1700001000000000
  *
- * onde query --data-dir /var/lib/onde/data \
+ * carvetrace query --data-dir /var/lib/carvetrace/data \
  *            --producer payments \
  *            --schema $(echo -n "payment-v1" | sha256sum | cut -c1-64) \
  *            --from 1700000000000000 \
  *            --to   1700001000000000
  *
- * onde query --data-dir /var/lib/onde/data \
+ * carvetrace query --data-dir /var/lib/carvetrace/data \
  *            --producer payments \
  *            --from-seq 100 \
  *            --to-seq 199

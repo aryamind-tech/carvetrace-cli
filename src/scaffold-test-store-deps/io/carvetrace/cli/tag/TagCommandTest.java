@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -12,10 +12,10 @@ package io.carvetrace.cli.tag;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.carvetrace.cli.OndeCli;
+import io.carvetrace.cli.CarvetraceCli;
 import io.carvetrace.protocol.event.CarveEvent;
-import io.onde.store.crypto.KeyManager;
-import io.onde.store.producer.ProducerContext;
+import io.carvetrace.store.crypto.KeyManager;
+import io.carvetrace.store.producer.ProducerContext;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -28,10 +28,10 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 /**
- * End-to-end CLI tests for {@code onde tag} (T17, prompt 04.02).
+ * End-to-end CLI tests for {@code carvetrace tag} (T17, prompt 04.02).
  *
  * <p>The fixture creates a real ProducerContext on disk, writes an event, closes the context, and
- * then exercises the tag subcommand via {@link OndeCli#buildCommandLine()} — same path a user would
+ * then exercises the tag subcommand via {@link CarvetraceCli#buildCommandLine()} — same path a user would
  * hit on the shell. Each test re-invokes the CLI so RocksDB locks never overlap.
  */
 class TagCommandTest {
@@ -228,7 +228,7 @@ class TagCommandTest {
     private static ExecResult runCli(String... args) {
         StringWriter outBuf = new StringWriter();
         StringWriter errBuf = new StringWriter();
-        CommandLine cmd = OndeCli.buildCommandLine();
+        CommandLine cmd = CarvetraceCli.buildCommandLine();
         cmd.setOut(new PrintWriter(outBuf));
         cmd.setErr(new PrintWriter(errBuf));
         int code = cmd.execute(args);

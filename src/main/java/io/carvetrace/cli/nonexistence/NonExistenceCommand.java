@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -29,7 +29,7 @@ import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde non-existence} — operator command for D51 enumeration-based proofs of non-existence
+ * {@code carvetrace non-existence} — operator command for D51 enumeration-based proofs of non-existence
  * (prompt 09.15).
  *
  * <p>One subcommand in v0.1.0:

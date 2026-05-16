@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
 
 /**
- * Wiring + error-path tests for {@code onde key} (D52, prompt 09.16). These tests run
+ * Wiring + error-path tests for {@code carvetrace key} (D52, prompt 09.16). These tests run
  * unconditionally — they exercise picocli wiring, env-var validation, and missing-library error
  * surfacing without instantiating a real PKCS#11 provider. SoftHSM2-backed end-to-end coverage
  * lives in {@code KeyCommandSoftHsmTest} and is gated on SoftHSM2 availability.
@@ -30,7 +30,7 @@ class KeyCommandTest {
         StringWriter out = new StringWriter();
         StringWriter err = new StringWriter();
         // Use an env var name that is guaranteed not to be set on the test host.
-        String unsetEnv = "ONDE_TEST_DEFINITELY_UNSET_PIN_" + System.nanoTime();
+        String unsetEnv = "CARVETRACE_TEST_DEFINITELY_UNSET_PIN_" + System.nanoTime();
 
         int exit =
                 run(
@@ -50,7 +50,7 @@ class KeyCommandTest {
     void infoReportsMissingPinEnv() {
         StringWriter out = new StringWriter();
         StringWriter err = new StringWriter();
-        String unsetEnv = "ONDE_TEST_DEFINITELY_UNSET_PIN_" + System.nanoTime();
+        String unsetEnv = "CARVETRACE_TEST_DEFINITELY_UNSET_PIN_" + System.nanoTime();
 
         int exit =
                 run(
@@ -96,14 +96,14 @@ class KeyCommandTest {
     }
 
     /**
-     * If an env var named {@code ONDE_TEST_PKCS11_PIN_PRESENT} happens to be set in the host
+     * If an env var named {@code CARVETRACE_TEST_PKCS11_PIN_PRESENT} happens to be set in the host
      * environment, {@code key gen} reaches the SDK layer and surfaces the missing-library error
      * (because we point at a fake path). Asserts the error chain ends in the SDK's clear "library
      * not found" message rather than NPE / class-cast / etc.
      */
     @Test
     void genWithPinEnvSetSurfacesSdkError() {
-        String envName = "ONDE_TEST_PKCS11_PIN_PRESENT";
+        String envName = "CARVETRACE_TEST_PKCS11_PIN_PRESENT";
         String pinPresent = System.getenv(envName);
         if (pinPresent == null || pinPresent.isEmpty()) {
             // We can't setenv from Java; just assert the missing-PIN branch above already covers

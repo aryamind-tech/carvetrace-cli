@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -28,14 +28,14 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 /**
- * End-to-end {@code onde key gen --pkcs11} run against SoftHSM2 (D52, 09.16). Skipped when SoftHSM2
+ * End-to-end {@code carvetrace key gen --pkcs11} run against SoftHSM2 (D52, 09.16). Skipped when SoftHSM2
  * is not installed (softhsm2-util on PATH AND libsofthsm2.so at one of the standard paths). Also
- * skipped when the {@code ONDE_PKCS11_PIN} env var is not set, since this test cannot setenv the
+ * skipped when the {@code CARVETRACE_PKCS11_PIN} env var is not set, since this test cannot setenv the
  * SDK's PIN-resolution variable from inside the JVM.
  *
  * <p>If you are reading this because the test is being skipped on your machine: install SoftHSM2
  * via your package manager (apt-get install softhsm2 / brew install softhsm) and export {@code
- * ONDE_PKCS11_PIN=1234} before running the build. CI images install SoftHSM2 + set the env var so
+ * CARVETRACE_PKCS11_PIN=1234} before running the build. CI images install SoftHSM2 + set the env var so
  * the real coverage runs there.
  */
 class KeyCommandSoftHsmTest {
@@ -55,8 +55,8 @@ class KeyCommandSoftHsmTest {
         Optional<Path> lib = locateSoftHsmLibrary();
         assumeTrue(lib.isPresent(), "libsofthsm2.so not found in standard locations");
         assumeTrue(
-                System.getenv("ONDE_PKCS11_PIN") != null,
-                "set ONDE_PKCS11_PIN=1234 in the environment to run this test");
+                System.getenv("CARVETRACE_PKCS11_PIN") != null,
+                "set CARVETRACE_PKCS11_PIN=1234 in the environment to run this test");
 
         softhsmConfig = tmp.resolve("softhsm2.conf");
         Path tokenDir = tmp.resolve("tokens");
@@ -72,11 +72,11 @@ class KeyCommandSoftHsmTest {
                 "--init-token",
                 "--free",
                 "--label",
-                "onde-cli-it-" + UUID.randomUUID(),
+                "carvetrace-cli-it-" + UUID.randomUUID(),
                 "--so-pin",
                 "12345678",
                 "--pin",
-                System.getenv("ONDE_PKCS11_PIN"));
+                System.getenv("CARVETRACE_PKCS11_PIN"));
     }
 
     @Test

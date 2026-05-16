@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Tiny predicate-DSL parser for {@code onde non-existence verify --predicate "<expr>"} (D51.5).
+ * Tiny predicate-DSL parser for {@code carvetrace non-existence verify --predicate "<expr>"} (D51.5).
  *
  * <p>Grammar (intentionally small — a full parser-combinator would invite scope creep; if customer
  * queries demand more, a structured JSON predicate file becomes the right answer):

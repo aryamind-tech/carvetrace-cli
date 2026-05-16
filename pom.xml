@@ -10,13 +10,13 @@
     <version>0.1.0-SNAPSHOT</version>
     <packaging>jar</packaging>
 
-    <name>Onde CLI</name>
+    <name>Carvetrace CLI</name>
     <description>
-        Operator command-line interface for Onde — tag, trust, migrate,
+        Operator command-line interface for Carvetrace — tag, trust, migrate,
         lifecycle, and witness wrapper subcommands. Apache 2.0 so operators
         can freely automate it in their pipelines.
     </description>
-    <url>https://github.com/onde/onde-cli</url>
+    <url>https://github.com/carvetrace/carvetrace-cli</url>
 
     <licenses>
         <license>
@@ -51,18 +51,18 @@
 
         <!-- Single source of truth for the executable name. Referenced by
              shade-plugin finalName and the launcher-stub assembly below. -->
-        <onde.binary.name>onde</onde.binary.name>
+        <carvetrace.binary.name>carvetrace</carvetrace.binary.name>
 
         <!-- Entry point. -->
-        <onde.cli.main-class>io.carvetrace.cli.CarveTraceCli</onde.cli.main-class>
+        <carvetrace.cli.main-class>io.carvetrace.cli.CarveTraceCli</carvetrace.cli.main-class>
 
         <!-- Library versions. -->
         <picocli.version>4.7.6</picocli.version>
         <junit.version>5.11.3</junit.version>
         <assertj.version>3.26.3</assertj.version>
-        <onde-protocol.version>0.1.0-SNAPSHOT</onde-protocol.version>
+        <carvetrace-protocol.version>0.1.0-SNAPSHOT</carvetrace-protocol.version>
 
-        <!-- Versions kept in sync with onde-parent so the migration proto
+        <!-- Versions kept in sync with carvetrace-parent so the migration proto
              generated locally is wire-compatible with the server. -->
         <grpc.version>1.68.1</grpc.version>
         <protobuf.version>3.25.5</protobuf.version>
@@ -85,27 +85,27 @@
     </properties>
 
     <!--
-      GitHub Packages mirror for the upstream onde-protocol snapshot.
+      GitHub Packages mirror for the upstream carvetrace-protocol snapshot.
       Auth supplied by the consuming CI workflow's settings.xml
       (server-id = `github-packages`, GITHUB_TOKEN). LAUNCH.01 Phase 2.
     -->
     <repositories>
         <repository>
-            <id>github-onde-protocol</id>
-            <url>https://maven.pkg.github.com/aryamind-tech/onde-protocol</url>
+            <id>github-carvetrace-protocol</id>
+            <url>https://maven.pkg.github.com/aryamind-tech/carvetrace-protocol</url>
             <snapshots><enabled>true</enabled></snapshots>
             <releases><enabled>true</enabled></releases>
         </repository>
         <!--
-          store-server lives in the aryamind-tech/onde-store repo. The CLI
+          store-server lives in the aryamind-tech/carvetrace-store repo. The CLI
           carries a pre-existing license-boundary violation (audit
           D2-CRIT-1) where it depends on store-server; until that is
-          refactored out we must resolve it from the onde-store GitHub
+          refactored out we must resolve it from the carvetrace-store GitHub
           Packages endpoint.
         -->
         <repository>
-            <id>github-onde-store</id>
-            <url>https://maven.pkg.github.com/aryamind-tech/onde-store</url>
+            <id>github-carvetrace-store</id>
+            <url>https://maven.pkg.github.com/aryamind-tech/carvetrace-store</url>
             <snapshots><enabled>true</enabled></snapshots>
             <releases><enabled>true</enabled></releases>
         </repository>
@@ -204,7 +204,7 @@
             <version>0.1.0-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
-                    <groupId>io.onde</groupId>
+                    <groupId>io.carvetrace</groupId>
                     <artifactId>store-server</artifactId>
                 </exclusion>
             </exclusions>
@@ -233,25 +233,25 @@
             <version>${picocli.version}</version>
         </dependency>
 
-        <!-- Onde core types — ProducerContext, CarveTag, TagRegistry,
+        <!-- Carvetrace core types — ProducerContext, CarveTag, TagRegistry,
              KeyManager. Pulls RocksDB, protobuf-java, BouncyCastle
              transitively, all of which the tag subcommand needs to open
              a tags chain and load the signing key. -->
         <dependency>
             <groupId>ma.aryamind.carvetrace</groupId>
             <artifactId>carvetrace-protocol</artifactId>
-            <version>${onde-protocol.version}</version>
+            <version>${carvetrace-protocol.version}</version>
         </dependency>
 
         <!-- Carry-over license-boundary violation per audit D2-CRIT-1 /
              SPEC_DECISIONS.md D20: CLI commands wrap server-side
              ProducerContext + KeyManager + registries. Follow-up
-             refactor will extract interfaces to onde-protocol. -->
+             refactor will extract interfaces to carvetrace-protocol. -->
 
         <!-- gRPC + protobuf for the migrate subcommand (T15, prompt 04.05).
              The migration proto lives in src/main/proto and stubs are
              generated locally so the CLI does not need to depend on
-             onde-server. Keep migration.proto byte-identical to the
+             carvetrace-server. Keep migration.proto byte-identical to the
              server's copy. -->
         <dependency>
             <groupId>com.google.protobuf</groupId>
@@ -281,7 +281,7 @@
         </dependency>
 
         <!-- jetcd for resolving the from/to nodeIds against
-             /onde/cluster/nodes/{nodeId}. -->
+             /carvetrace/cluster/nodes/{nodeId}. -->
         <dependency>
             <groupId>io.etcd</groupId>
             <artifactId>jetcd-core</artifactId>
@@ -525,7 +525,7 @@
                     </dependency>
                 </dependencies>
                 <configuration>
-                    <configLocation>${maven.multiModuleProjectDirectory}/onde-checkstyle.xml</configLocation>
+                    <configLocation>${maven.multiModuleProjectDirectory}/carvetrace-checkstyle.xml</configLocation>
                     <consoleOutput>true</consoleOutput>
                     <failOnViolation>true</failOnViolation>
                     <includeTestSourceDirectory>true</includeTestSourceDirectory>
@@ -564,12 +564,12 @@
                             <goal>shade</goal>
                         </goals>
                         <configuration>
-                            <finalName>${onde.binary.name}</finalName>
+                            <finalName>${carvetrace.binary.name}</finalName>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <shadedArtifactAttached>false</shadedArtifactAttached>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>${onde.cli.main-class}</mainClass>
+                                    <mainClass>${carvetrace.cli.main-class}</mainClass>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                                 <!-- v0.2.2 — Spring Boot 3.x's auto-configuration imports live
@@ -601,7 +601,7 @@
             </plugin>
 
             <!-- Prepend a POSIX shell stub to the fat jar so it runs as
-                 ./target/onde directly. The JVM reads the jar from the
+                 ./target/carvetrace directly. The JVM reads the jar from the
                  trailing central directory and ignores the prefixed text. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -616,14 +616,14 @@
                         </goals>
                         <configuration>
                             <target>
-                                <concat destfile="${project.build.directory}/${onde.binary.name}"
+                                <concat destfile="${project.build.directory}/${carvetrace.binary.name}"
                                         binary="yes">
                                     <fileset file="${project.basedir}/src/main/scripts/launcher.sh"/>
-                                    <fileset file="${project.build.directory}/${onde.binary.name}.jar"/>
+                                    <fileset file="${project.build.directory}/${carvetrace.binary.name}.jar"/>
                                 </concat>
-                                <chmod file="${project.build.directory}/${onde.binary.name}"
+                                <chmod file="${project.build.directory}/${carvetrace.binary.name}"
                                        perm="755"/>
-                                <delete file="${project.build.directory}/${onde.binary.name}.jar"/>
+                                <delete file="${project.build.directory}/${carvetrace.binary.name}.jar"/>
                             </target>
                         </configuration>
                     </execution>

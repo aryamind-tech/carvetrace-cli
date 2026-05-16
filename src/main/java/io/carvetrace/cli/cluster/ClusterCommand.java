@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -18,14 +18,14 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde cluster join} — operator-side helper for adding a new node to an existing cluster per
+ * {@code carvetrace cluster join} — operator-side helper for adding a new node to an existing cluster per
  * D46.4 (prompt 09.10). v0.1.0 implements this as a guidance command rather than a network fetch:
  * the actual trust establishment happens at first mTLS handshake when both nodes have {@code
  * clusterJoinAllowed=true}; the operator pattern is to flip the flag, start the new node, verify
  * trust established, then flip the flag back.
  *
  * <p>Future versions (post-v0.1.0) may add a real RPC-driven log fetch + replay path. The substrate
- * is in place — {@link io.onde.store.internal.crypto.NodeTrustLog#appendExternal} accepts pre-built
+ * is in place — {@link io.carvetrace.store.internal.crypto.NodeTrustLog#appendExternal} accepts pre-built
  * events from peers — but the gRPC service surface for cluster-wide trust log replication is not in
  * v0.1.0 scope.
  */
@@ -73,7 +73,7 @@ public final class ClusterCommand {
                             + " chains.");
             out.println();
             out.println("  3. Verify trust on both sides:");
-            out.println("       onde trust list-nodes --data-dir <data-dir>");
+            out.println("       carvetrace trust list-nodes --data-dir <data-dir>");
             out.println();
             out.println("  4. After trust is established on both sides:");
             out.println(
@@ -91,14 +91,14 @@ public final class ClusterCommand {
     }
 
     /**
-     * F-STORE-QUERY-ERGONOMICS item 11 — {@code onde cluster status}. Prints a snapshot of the
+     * F-STORE-QUERY-ERGONOMICS item 11 — {@code carvetrace cluster status}. Prints a snapshot of the
      * cluster registry (primary + backups), the per-node {@code NodeHealthMode} values from the
      * Phi-accrual heartbeat path, and the per-producer last-replication HLC.
      *
      * <p>v0.1.x ships a guided/runbook variant — the etcd-coordination + Heartbeat RPC
      * orchestration end-to-end is deferred to a follow-up. The runbook below points operators at
      * the equivalent direct invocations they can run today against {@code
-     * OndeNodeService.Heartbeat} and the trust list.
+     * CarvetraceNodeService.Heartbeat} and the trust list.
      */
     @Command(
             name = "status",
@@ -140,7 +140,7 @@ public final class ClusterCommand {
                                 + producer.replace("\"", "\\\"")
                                 + "\",\"etcd\":\""
                                 + etcd.replace("\"", "\\\"")
-                                + "\",\"runbook_url\":\"onde-store/docs/operations.md\"}");
+                                + "\",\"runbook_url\":\"carvetrace-store/docs/operations.md\"}");
                 out.flush();
                 return 0;
             }
@@ -155,24 +155,24 @@ public final class ClusterCommand {
             out.println();
             out.println("  1. List registered nodes via etcd:");
             out.printf(
-                    "       etcdctl --endpoints=%s get --prefix /onde/producers/%s/%n",
+                    "       etcdctl --endpoints=%s get --prefix /carvetrace/producers/%s/%n",
                     etcd, producer);
             out.println();
             out.println("  2. Identify the primary:");
             out.printf(
-                    "       etcdctl --endpoints=%s get /onde/producers/%s/primary%n",
+                    "       etcdctl --endpoints=%s get /carvetrace/producers/%s/primary%n",
                     etcd, producer);
             out.println();
             out.println("  3. Probe each node's health by running an mTLS heartbeat from your");
-            out.println("     workstation OR by reading prometheus metrics (the Onde node exposes");
-            out.println("     onde_node_health_mode {OPERATIONAL/READ_ONLY/FAILED} per the");
+            out.println("     workstation OR by reading prometheus metrics (the Carvetrace node exposes");
+            out.println("     carvetrace_node_health_mode {OPERATIONAL/READ_ONLY/FAILED} per the");
             out.println("     Phi-accrual detector).");
             out.println();
             out.println("  4. Last-replication HLC per backup:");
-            out.println("       Read the prometheus metric onde_replication_last_hlc{node=...}");
+            out.println("       Read the prometheus metric carvetrace_replication_last_hlc{node=...}");
             out.println("     or query each backup node's Heartbeat RPC directly via grpcurl.");
             out.println();
-            out.println("  See onde-store/docs/operations.md for the full operator runbook.");
+            out.println("  See carvetrace-store/docs/operations.md for the full operator runbook.");
             out.println();
             out.println("Note: full RPC-driven 'cluster status' lands in a follow-up. The");
             out.println("underlying primitives (NodeHealthMode, Heartbeat HLC merge, etcd");

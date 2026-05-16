@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -26,7 +26,7 @@ import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde anchor} — operator-facing commands for D50 external time anchoring (prompt 09.14).
+ * {@code carvetrace anchor} — operator-facing commands for D50 external time anchoring (prompt 09.14).
  *
  * <p>Three subcommands per D50.6:
  *
@@ -42,14 +42,14 @@ import picocli.CommandLine.Spec;
  *       LifecycleSchemaHashes.EXTERNAL_TIME_ANCHOR}.
  * </ul>
  *
- * <p>Run {@code onde anchor --help} for usage. The {@code verify} command is the primary operator
+ * <p>Run {@code carvetrace anchor --help} for usage. The {@code verify} command is the primary operator
  * surface in v0.1.0 — it is fully self-contained and exercises the same {@code
- * Rfc3161AnchorVerifier} code path that the standalone {@code onde-verify} pipeline uses.
+ * Rfc3161AnchorVerifier} code path that the standalone {@code carvetrace-verify} pipeline uses.
  */
 @Command(
         name = "anchor",
         description =
-                "Manage external RFC 3161 time anchors on Onde chains (D50 / prompt 09.14)."
+                "Manage external RFC 3161 time anchors on Carvetrace chains (D50 / prompt 09.14)."
                         + " Three subcommands: trigger, status, verify.",
         subcommands = {
             AnchorCommand.Trigger.class,
@@ -85,7 +85,7 @@ public final class AnchorCommand implements Runnable {
                 names = "--producer",
                 required = true,
                 description = "Producer id whose chain receives the new anchor.",
-                defaultValue = "${env:ONDE_PRODUCER}")
+                defaultValue = "${env:CARVETRACE_PRODUCER}")
         String producerId;
 
         @Option(
@@ -132,7 +132,7 @@ public final class AnchorCommand implements Runnable {
                 names = "--producer",
                 required = true,
                 description = "Producer id (annotation only — does not affect verification).",
-                defaultValue = "${env:ONDE_PRODUCER}")
+                defaultValue = "${env:CARVETRACE_PRODUCER}")
         String producerId;
 
         @Option(

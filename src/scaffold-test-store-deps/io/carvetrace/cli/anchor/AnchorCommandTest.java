@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -12,7 +12,7 @@ package io.carvetrace.cli.anchor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.carvetrace.cli.OndeCli;
+import io.carvetrace.cli.CarvetraceCli;
 import io.carvetrace.protocol.lifecycle.ExternalTimeAnchorCodec;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -24,7 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 /**
- * Smoke tests for {@code onde anchor}. The {@code verify} subcommand exercises the same
+ * Smoke tests for {@code carvetrace anchor}. The {@code verify} subcommand exercises the same
  * Rfc3161AnchorVerifier code path that the live verifier uses; the {@code trigger} and {@code
  * status} subcommands are tested for surface-area smoke (help screens, argument parsing, sane error
  * messages on bad inputs) per the prompt 09.14 pragmatic guidance ("smoke-test via direct main(...)
@@ -32,7 +32,7 @@ import picocli.CommandLine;
  *
  * <p>Producing a real RFC 3161 token in a CLI test would require either dragging in Bouncy Castle's
  * TSP API at the CLI test scope (heavyweight) or mocking out a TSA at the verifier seam (would
- * prove little beyond what {@code onde-verify}'s own tests already prove). Instead the {@code
+ * prove little beyond what {@code carvetrace-verify}'s own tests already prove). Instead the {@code
  * verify} test feeds a malformed token and asserts the FAIL exit code and attribution code surface
  * — covering the parse error path end-to-end through picocli, the codec, and the verifier.
  */
@@ -135,7 +135,7 @@ class AnchorCommandTest {
     private static ExecResult runCli(String... args) {
         StringWriter outBuf = new StringWriter();
         StringWriter errBuf = new StringWriter();
-        CommandLine cmd = OndeCli.buildCommandLine();
+        CommandLine cmd = CarvetraceCli.buildCommandLine();
         cmd.setOut(new PrintWriter(outBuf));
         cmd.setErr(new PrintWriter(errBuf));
         int code = cmd.execute(args);

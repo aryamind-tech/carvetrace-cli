@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -49,9 +49,9 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 /**
- * CLI-level tests for {@code onde compare}. Exercises picocli wiring, exit codes, JSON report
+ * CLI-level tests for {@code carvetrace compare}. Exercises picocli wiring, exit codes, JSON report
  * shape, and the SPI registration. The fixture builds inline (no test-jar dependency on
- * onde-verify) so the cli test stays self-contained.
+ * carvetrace-verify) so the cli test stays self-contained.
  */
 class CompareCommandTest {
 
@@ -154,7 +154,7 @@ class CompareCommandTest {
                 parsed.get("comparison_algorithm_version").asText());
     }
 
-    // ----- inline fixture (avoids test-jar dependency on onde-verify) -----
+    // ----- inline fixture (avoids test-jar dependency on carvetrace-verify) -----
 
     private Path[] writePair(boolean divergent) throws Exception {
         KeyPair kp = newKeyPair();

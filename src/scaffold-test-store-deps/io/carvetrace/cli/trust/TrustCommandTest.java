@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -13,11 +13,11 @@ package io.carvetrace.cli.trust;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.carvetrace.protocol.time.HybridLogicalClock;
-import io.onde.store.crypto.KeyManager;
-import io.onde.store.internal.crypto.NodeCertManager;
-import io.onde.store.internal.crypto.NodeIdentity;
-import io.onde.store.internal.crypto.NodeTrustLog;
-import io.onde.store.internal.crypto.NodeTrustStore;
+import io.carvetrace.store.crypto.KeyManager;
+import io.carvetrace.store.internal.crypto.NodeCertManager;
+import io.carvetrace.store.internal.crypto.NodeIdentity;
+import io.carvetrace.store.internal.crypto.NodeTrustLog;
+import io.carvetrace.store.internal.crypto.NodeTrustStore;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;

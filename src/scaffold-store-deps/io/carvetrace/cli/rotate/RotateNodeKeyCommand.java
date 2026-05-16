@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -11,12 +11,12 @@
 package io.carvetrace.cli.rotate;
 
 import io.carvetrace.protocol.time.HybridLogicalClock;
-import io.onde.store.crypto.KeyManager;
-import io.onde.store.crypto.TlsConfig;
-import io.onde.store.internal.crypto.NodeCertManager;
-import io.onde.store.internal.crypto.NodeIdentity;
-import io.onde.store.internal.crypto.NodeTrustLog;
-import io.onde.store.internal.crypto.NodeTrustStore;
+import io.carvetrace.store.crypto.KeyManager;
+import io.carvetrace.store.crypto.TlsConfig;
+import io.carvetrace.store.internal.crypto.NodeCertManager;
+import io.carvetrace.store.internal.crypto.NodeIdentity;
+import io.carvetrace.store.internal.crypto.NodeTrustLog;
+import io.carvetrace.store.internal.crypto.NodeTrustStore;
 import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.security.KeyPair;
@@ -30,14 +30,14 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde rotate-node-key} — generate a fresh ECDSA P-256 keypair + self-signed cert and record
+ * {@code carvetrace rotate-node-key} — generate a fresh ECDSA P-256 keypair + self-signed cert and record
  * a {@code node.cert-rotated} event on the local node-trust log per D46.5 (prompt 09.10). Direct
  * on-disk access; node must be offline.
  *
  * <p>The new cert becomes active immediately on disk. The old cert remains valid until the
  * configurable retire TTL (default {@link TlsConfig#DEFAULT_OLD_CERT_RETIRE_TTL 7 days}) after
  * which a follow-up {@code node.trust-revoked(reason="rotation_complete")} is expected (operator
- * runs {@code onde trust revoke-node ... --confirm} or schedules an automatic retire job — v0.1.0
+ * runs {@code carvetrace trust revoke-node ... --confirm} or schedules an automatic retire job — v0.1.0
  * doesn't ship the automatic retire, only the manual path).
  */
 @Command(

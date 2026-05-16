@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -13,9 +13,9 @@ package io.carvetrace.cli.tag;
 import io.carvetrace.protocol.event.EventHash;
 import io.carvetrace.protocol.tag.CarveTag;
 import io.carvetrace.protocol.tag.TagAlreadyExistsException;
-import io.onde.store.crypto.KeyManager;
-import io.onde.store.producer.ProducerContext;
-import io.onde.store.tag.TagRegistry;
+import io.carvetrace.store.crypto.KeyManager;
+import io.carvetrace.store.producer.ProducerContext;
+import io.carvetrace.store.tag.TagRegistry;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.file.Files;
@@ -34,7 +34,7 @@ import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde tag} — semantic-tag operations for regulatory checkpoints (T17, prompt 04.02).
+ * {@code carvetrace tag} — semantic-tag operations for regulatory checkpoints (T17, prompt 04.02).
  *
  * <p>Tags name significant points in history: year-end snapshots, audit completions, policy
  * changes. Each tag is an immutable, signed event on the reserved {@code tags/<producerId>} chain;
@@ -129,23 +129,23 @@ public final class TagCommand implements Runnable {
                 names = "--producer",
                 required = true,
                 description = "Tagger's producerId — names the tags/<X> chain entries land in.",
-                defaultValue = "${env:ONDE_PRODUCER}")
+                defaultValue = "${env:CARVETRACE_PRODUCER}")
         String producerId;
 
         @Option(
                 names = "--data-dir",
                 required = true,
                 description = "Base data directory (sibling chains live under <data-dir>/tags/).",
-                defaultValue = "${env:ONDE_DATA_DIR}")
+                defaultValue = "${env:CARVETRACE_DATA_DIR}")
         Path dataDir;
 
         @Option(
                 names = "--key-passphrase",
                 description =
                         "Passphrase for the encrypted private key. Defaults to the"
-                                + " ONDE_KEY_PASSPHRASE env var.",
+                                + " CARVETRACE_KEY_PASSPHRASE env var.",
                 interactive = true,
-                defaultValue = "${env:ONDE_KEY_PASSPHRASE}",
+                defaultValue = "${env:CARVETRACE_KEY_PASSPHRASE}",
                 arity = "0..1")
         char[] passphrase;
 
@@ -164,7 +164,7 @@ public final class TagCommand implements Runnable {
 
             if (passphrase == null || passphrase.length == 0) {
                 err.println(
-                        "error: --key-passphrase is required (or set ONDE_KEY_PASSPHRASE,"
+                        "error: --key-passphrase is required (or set CARVETRACE_KEY_PASSPHRASE,"
                                 + " or omit the value to be prompted interactively)");
                 return 2;
             }
@@ -216,14 +216,14 @@ public final class TagCommand implements Runnable {
                 names = "--producer",
                 required = true,
                 description = "Producer whose tags chain to list.",
-                defaultValue = "${env:ONDE_PRODUCER}")
+                defaultValue = "${env:CARVETRACE_PRODUCER}")
         String producerId;
 
         @Option(
                 names = "--data-dir",
                 required = true,
                 description = "Base data directory.",
-                defaultValue = "${env:ONDE_DATA_DIR}")
+                defaultValue = "${env:CARVETRACE_DATA_DIR}")
         Path dataDir;
 
         @Override
@@ -264,14 +264,14 @@ public final class TagCommand implements Runnable {
                 names = "--producer",
                 required = true,
                 description = "Producer whose tags chain to search.",
-                defaultValue = "${env:ONDE_PRODUCER}")
+                defaultValue = "${env:CARVETRACE_PRODUCER}")
         String producerId;
 
         @Option(
                 names = "--data-dir",
                 required = true,
                 description = "Base data directory.",
-                defaultValue = "${env:ONDE_DATA_DIR}")
+                defaultValue = "${env:CARVETRACE_DATA_DIR}")
         Path dataDir;
 
         @Override

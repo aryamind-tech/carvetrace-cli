@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -12,8 +12,8 @@ package io.carvetrace.cli.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.onde.store.internal.index.IndexManager;
-import io.onde.store.internal.index.RocksDbIndex;
+import io.carvetrace.store.internal.index.IndexManager;
+import io.carvetrace.store.internal.index.RocksDbIndex;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;
@@ -25,7 +25,7 @@ import picocli.CommandLine;
 
 /**
  * End-to-end CLI integration test: opens a real RocksDB index, populates it via IndexManager, runs
- * the {@code onde query} subcommand against it, asserts plain + JSON output formats.
+ * the {@code carvetrace query} subcommand against it, asserts plain + JSON output formats.
  */
 class QueryCommandTest {
 

@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -13,7 +13,7 @@ package io.carvetrace.cli.nonexistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.google.protobuf.ByteString;
-import io.carvetrace.cli.OndeCli;
+import io.carvetrace.cli.CarvetraceCli;
 import io.carvetrace.protocol.chain.HashComputer;
 import io.carvetrace.protocol.codec.CarveEventCodec;
 import io.carvetrace.protocol.event.EventHash;
@@ -40,7 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 /**
- * Integration tests for {@code onde non-existence verify}. The command runs end-to-end through
+ * Integration tests for {@code carvetrace non-existence verify}. The command runs end-to-end through
  * picocli with a fabricated .ctp file (using {@link CtpFileWriter}) plus a directory of {@link
  * CarveEvent} records encoded by {@link CarveEventCodec}, exercising the predicate parser, the
  * prover, and the PASS / FAIL output paths.
@@ -255,7 +255,7 @@ class NonExistenceCommandTest {
     void realFixtureSmoke() throws Exception {
         Path fixture =
                 Path.of(
-                        "/home/othman/projects/onde-verify-python/tests/corpus/valid/"
+                        "/home/othman/projects/carvetrace-verify-python/tests/corpus/valid/"
                                 + "V03-witness-demo-events-1-to-25.ctp");
         if (!Files.isRegularFile(fixture)) {
             // Fixture not available in this environment — skip without failing the suite.
@@ -344,7 +344,7 @@ class NonExistenceCommandTest {
     private static ExecResult runCli(String... args) {
         StringWriter outBuf = new StringWriter();
         StringWriter errBuf = new StringWriter();
-        CommandLine cmd = OndeCli.buildCommandLine();
+        CommandLine cmd = CarvetraceCli.buildCommandLine();
         cmd.setOut(new PrintWriter(outBuf));
         cmd.setErr(new PrintWriter(errBuf));
         int code = cmd.execute(args);

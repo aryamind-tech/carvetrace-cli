@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -10,10 +10,10 @@
  */
 package io.carvetrace.cli.witness;
 
-import io.onde.store.crypto.KeyManager;
-import io.onde.store.producer.ProducerContext;
-import io.onde.store.witness.WitnessRunner;
-import io.onde.store.witness.analysis.AnalysisFlag;
+import io.carvetrace.store.crypto.KeyManager;
+import io.carvetrace.store.producer.ProducerContext;
+import io.carvetrace.store.witness.WitnessRunner;
+import io.carvetrace.store.witness.analysis.AnalysisFlag;
 import io.carvetrace.verify.spec.CtpWitnessProof;
 import io.carvetrace.verify.spec.SchemaRegistry;
 import java.io.PrintWriter;
@@ -34,7 +34,7 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde witness} — generate a Native Mode {@code .ctp} proof from the local Onde Store (spec
+ * {@code carvetrace witness} — generate a Native Mode {@code .ctp} proof from the local Carvetrace Store (spec
  * v2.3 §24.3, prompt 05.02). The command resolves the producer's data directory and signing key,
  * opens a read-only {@link ProducerContext}, calls {@link WitnessRunner#run}, and writes the
  * resulting {@code .ctp} bytes to {@code --output}.
@@ -92,14 +92,14 @@ public final class WitnessCommand implements Callable<Integer> {
             names = "--producer",
             required = true,
             description = "Producer whose events the proof covers.",
-            defaultValue = "${env:ONDE_PRODUCER}")
+            defaultValue = "${env:CARVETRACE_PRODUCER}")
     String producerId;
 
     @Option(
             names = "--data-dir",
             required = true,
             description = "Base data directory (the producer's events live under <data-dir>/).",
-            defaultValue = "${env:ONDE_DATA_DIR}")
+            defaultValue = "${env:CARVETRACE_DATA_DIR}")
     Path dataDir;
 
     @Option(
@@ -116,9 +116,9 @@ public final class WitnessCommand implements Callable<Integer> {
     @Option(
             names = "--key-passphrase",
             description =
-                    "Passphrase for the encrypted private key. Defaults to ONDE_KEY_PASSPHRASE.",
+                    "Passphrase for the encrypted private key. Defaults to CARVETRACE_KEY_PASSPHRASE.",
             interactive = true,
-            defaultValue = "${env:ONDE_KEY_PASSPHRASE}",
+            defaultValue = "${env:CARVETRACE_KEY_PASSPHRASE}",
             arity = "0..1")
     char[] passphrase;
 
@@ -150,7 +150,7 @@ public final class WitnessCommand implements Callable<Integer> {
 
         if (passphrase == null || passphrase.length == 0) {
             err.println(
-                    "error: --key-passphrase is required (or set ONDE_KEY_PASSPHRASE,"
+                    "error: --key-passphrase is required (or set CARVETRACE_KEY_PASSPHRASE,"
                             + " or omit the value to be prompted interactively)");
             return 2;
         }

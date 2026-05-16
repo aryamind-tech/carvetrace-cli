@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Aryamind SARL. All rights reserved.
  *
- * This file is part of Onde commercial software.
+ * This file is part of Carvetrace commercial software.
  * Use is governed by the proprietary license at the repository root
  * (see LICENSE file). Commercial license terms apply.
  *
@@ -29,7 +29,7 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code onde compare} — migration verification: compare two {@code .ctp} streams for proof-level
+ * {@code carvetrace compare} — migration verification: compare two {@code .ctp} streams for proof-level
  * equivalence (per SPEC_DECISIONS.md D30).
  *
  * <p>Exit codes:
@@ -51,7 +51,7 @@ import picocli.CommandLine.Spec;
         mixinStandardHelpOptions = true)
 public final class CompareCommand implements Callable<Integer> {
 
-    /** Standard exit codes — same conventions as {@code onde-verify}. */
+    /** Standard exit codes — same conventions as {@code carvetrace-verify}. */
     public static final int EXIT_EQUIVALENT = 0;
 
     public static final int EXIT_DIFFERS = 1;

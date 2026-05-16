@@ -32,19 +32,19 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
           # No server-id: repo-committed settings.xml provides one <server>
-          # per repository.id in pom.xml (github-onde-protocol).
+          # per repository.id in pom.xml (github-carvetrace-protocol).
 
       - name: Build and verify
         env:
           GITHUB_ACTOR: ${{ github.actor }}
-          # Cross-repo dep resolution (onde-protocol) needs read access to
+          # Cross-repo dep resolution (carvetrace-protocol) needs read access to
           # other aryamind-tech/* packages; secrets.GITHUB_TOKEN only grants
           # OWN-repo access. Use the org-scoped PAT.
-          GITHUB_TOKEN_READ: ${{ secrets.ONDE_PACKAGES_PAT }}
-          GITHUB_TOKEN: ${{ secrets.ONDE_PACKAGES_PAT }}
+          GITHUB_TOKEN_READ: ${{ secrets.CARVETRACE_PACKAGES_PAT }}
+          GITHUB_TOKEN: ${{ secrets.CARVETRACE_PACKAGES_PAT }}
         run: mvn --batch-mode --no-transfer-progress -s settings.xml spotless:check checkstyle:check clean verify
 
       - name: Smoke test built binary
         run: |
-          ./target/onde --version
-          ./target/onde --help
+          ./target/carvetrace --version
+          ./target/carvetrace --help

@@ -4,15 +4,15 @@
     "https://checkstyle.org/dtds/configuration_1_3.dtd">
 
 <!--
-    Onde minimal Checkstyle ruleset.
+    Carvetrace minimal Checkstyle ruleset.
 
-    Shared verbatim across all six Onde repositories: onde, onde-cli,
-    onde-verify, onde-witness, onde-sdk-java, onde-connect. Spotless +
+    Shared verbatim across all six Carvetrace repositories: carvetrace, carvetrace-cli,
+    carvetrace-verify, carvetrace-witness, carvetrace-sdk-java, carvetrace-connect. Spotless +
     google-java-format already enforces formatting; this file is
     intentionally tiny and only holds the rules a formatter cannot
     enforce on its own.
 
-    Edit this file in onde and copy to the other five repos — do not
+    Edit this file in carvetrace and copy to the other five repos — do not
     fork it per repo.
 -->
 <module name="Checker">
