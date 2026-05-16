@@ -51,11 +51,12 @@ import picocli.CommandLine.Spec;
         name = "anchor",
         description =
                 "Manage external RFC 3161 time anchors on Carvetrace chains (D50 / prompt 09.14)."
-                        + " Three subcommands: trigger, status, verify.",
+                        + " Four subcommands: trigger, status, verify, reconcile.",
         subcommands = {
             AnchorCommand.Trigger.class,
             AnchorCommand.Status.class,
-            AnchorCommand.Verify.class
+            AnchorCommand.Verify.class,
+            AnchorReconcileCommand.class
         },
         mixinStandardHelpOptions = true)
 public final class AnchorCommand implements Runnable {
