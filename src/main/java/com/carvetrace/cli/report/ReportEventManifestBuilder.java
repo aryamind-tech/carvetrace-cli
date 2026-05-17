@@ -36,6 +36,16 @@ final class ReportEventManifestBuilder {
 
     private static final String OVERSIGHT_EVENT_TYPE = "ai.oversight.review";
 
+    private final EventTypeClassifier classifier;
+
+    ReportEventManifestBuilder() {
+        this(EventTypeClassifier.DEFAULT);
+    }
+
+    ReportEventManifestBuilder(EventTypeClassifier classifier) {
+        this.classifier = classifier;
+    }
+
     private final List<EventManifestEntry> manifest = new ArrayList<>();
     private final List<HumanOversightReference> oversight = new ArrayList<>();
     // v0.1.2 Phase 2 range-completeness tracking : capture chain-link bounds
@@ -49,7 +59,7 @@ final class ReportEventManifestBuilder {
     void accept(CarveEvent event, int chainPosition) {
         byte[] payload = event.payload();
         String payloadStr = new String(payload, StandardCharsets.UTF_8);
-        String eventType = classify(payloadStr);
+        String eventType = classifier.classify(event.schemaHash(), payload);
         byte[] eventHash = event.hash().toByteArray();
 
         EventManifestEntry.Builder b =
@@ -98,9 +108,9 @@ final class ReportEventManifestBuilder {
     }
 
     /**
-     * Best-effort event-type detection from payload bytes. Only {@code ai.oversight.review} is
-     * structurally recognisable today ; everything else returns an empty string and renderers
-     * SHOULD show {@code "—"}.
+     * Legacy inline classifier — kept for backward compat with existing callers and the test suite.
+     * New code should use {@link EventTypeClassifier} directly which has registry +
+     * proto-auto-detect + heuristic layers.
      */
     static String classify(String payloadStr) {
         if (payloadStr.startsWith("inference_event_hash=")) {

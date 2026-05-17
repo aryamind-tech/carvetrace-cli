@@ -127,6 +127,15 @@ public final class ReportCommand implements Callable<Integer> {
     Path tsaAnchorsDir;
 
     @Option(
+            names = "--event-type-registry",
+            description =
+                    "Optional JSON file mapping {hex schema_hash -> event_type string} so the"
+                            + " EventManifestEntry.event_type fields surface real schema names"
+                            + " (e.g. \"payment.processed.v1\") rather than empty strings."
+                            + " USER.REPORT.UPGRADE.V2 D4.")
+    Path eventTypeRegistry;
+
+    @Option(
             names = "--tsa-anchor-now",
             description =
                     "Optional — request a fresh RFC 3161 timestamp anchor over the report's"
@@ -191,7 +200,11 @@ public final class ReportCommand implements Callable<Integer> {
         long maxHlc = Long.MIN_VALUE;
         long count = 0;
         byte[] lastHash = new byte[32];
-        ReportEventManifestBuilder manifestBuilder = new ReportEventManifestBuilder();
+        EventTypeClassifier classifier =
+                eventTypeRegistry != null
+                        ? EventTypeClassifier.loadRegistry(eventTypeRegistry)
+                        : EventTypeClassifier.DEFAULT;
+        ReportEventManifestBuilder manifestBuilder = new ReportEventManifestBuilder(classifier);
         RocksDbCarveDataReader.OpenMode mode =
                 readOnly
                         ? RocksDbCarveDataReader.OpenMode.READ_ONLY
