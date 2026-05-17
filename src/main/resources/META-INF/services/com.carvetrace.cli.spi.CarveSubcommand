@@ -11,4 +11,6 @@ com.carvetrace.cli.aiact.ModelRegisterSubcommand
 com.carvetrace.cli.aiact.DatasetReferenceSubcommand
 com.carvetrace.cli.aiact.BiasAttestSubcommand
 com.carvetrace.cli.aiact.OperatorAuditSubcommand
+com.carvetrace.cli.aiact.BiometricAuditSubcommand
+com.carvetrace.cli.aiact.AiActGroupSubcommand
 com.carvetrace.cli.annexiv.AnnexIvReportSubcommand
