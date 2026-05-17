@@ -148,6 +148,21 @@ public final class ReportCommand implements Callable<Integer> {
     String tsaProviderUrl;
 
     @Option(
+            names = "--opentimestamps",
+            description =
+                    "VCP.ALIGNMENT Axis 4 — request an OpenTimestamps proof (Bitcoin-anchored)"
+                            + " over the chain head in ADDITION to RFC 3161. Embedded as a TsaAnchor"
+                            + " with provider = OpenTimestamps. Failure is non-fatal.")
+    boolean opentimestamps;
+
+    @Option(
+            names = "--opentimestamps-calendar",
+            description =
+                    "Optional override of the default OpenTimestamps calendar URLs"
+                            + " (comma-separated). Defaults to the public Eternity Wall calendars.")
+    String opentimestampsCalendar;
+
+    @Option(
             names = "--tsa-anchor-now",
             description =
                     "Optional — request a fresh RFC 3161 timestamp anchor over the report's"
@@ -315,6 +330,41 @@ public final class ReportCommand implements Callable<Integer> {
                         "⚠ --tsa-anchor-now failed (all providers down) ; report will surface"
                                 + " tsa_anchor_now_succeeded=false : "
                                 + tsaFail.getMessage());
+            }
+        }
+
+        // VCP.ALIGNMENT Axis 4 — optional OpenTimestamps proof. ADDITIVE to RFC 3161, not
+        // a replacement. Embedded as a TsaAnchor with provider="OpenTimestamps:<calendar>".
+        // Failure is non-fatal.
+        if (opentimestamps) {
+            try {
+                com.carvetrace.verify.tsa.OpenTimestampsClient.Builder otsBuilder =
+                        com.carvetrace.verify.tsa.OpenTimestampsClient.builder()
+                                .timeout(java.time.Duration.ofSeconds(15));
+                if (opentimestampsCalendar != null && !opentimestampsCalendar.isBlank()) {
+                    for (String u : opentimestampsCalendar.split("[,\\s]+")) {
+                        if (!u.isBlank()) otsBuilder.addCalendar(u.trim());
+                    }
+                } else {
+                    otsBuilder.addDefaultCalendars();
+                }
+                com.carvetrace.verify.tsa.OpenTimestampsClient otsClient = otsBuilder.build();
+                com.carvetrace.verify.tsa.OpenTimestampsClient.OtsResult ots =
+                        otsClient.requestProof(lastHash);
+                tsaAnchors.add(
+                        com.carvetrace.protocol.report.proto.TsaAnchor.newBuilder()
+                                .setAnchorTimeHlc(System.currentTimeMillis())
+                                .setChainHeadAtAnchor(
+                                        com.google.protobuf.ByteString.copyFrom(lastHash))
+                                .setTsaTokenDer(
+                                        com.google.protobuf.ByteString.copyFrom(ots.proof()))
+                                .setTsaProvider("OpenTimestamps:" + ots.calendar())
+                                .build());
+            } catch (com.carvetrace.verify.tsa.OpenTimestampsClient.OpenTimestampsException ee) {
+                err.println(
+                        "⚠ --opentimestamps failed : "
+                                + ee.getMessage()
+                                + " ; continuing without OTS anchor");
             }
         }
         String resolvedSourceName =
