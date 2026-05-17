@@ -126,6 +126,16 @@ public final class ReportCommand implements Callable<Integer> {
                             + " the carvetrace-sdk-spring-boot-starter scheduler) to embed in the report.")
     Path tsaAnchorsDir;
 
+    @Option(
+            names = "--tsa-anchor-now",
+            description =
+                    "Optional — request a fresh RFC 3161 timestamp anchor over the report's"
+                            + " chain_root at generation time. Failover across DigiCert + Sectigo"
+                            + " by default ; if all providers fail the report is still produced"
+                            + " (exit 0) and tsa_anchor_now_attempted=true, succeeded=false flags"
+                            + " surface the outcome for the verifier. USER.REPORT.UPGRADE.V2 Phase 4.")
+    boolean tsaAnchorNow;
+
     @Option(names = "--verbose", description = "Verbose output")
     boolean verbose;
 
@@ -210,9 +220,44 @@ public final class ReportCommand implements Callable<Integer> {
         long generatedAtHlc = System.currentTimeMillis();
         java.util.List<com.carvetrace.protocol.report.proto.TsaAnchor> tsaAnchors =
                 tsaAnchorsDir != null
-                        ? com.carvetrace.cli.reconcile.report.CanonicalReportFromReconcileAdapter
-                                .loadAnchorsFromDir(tsaAnchorsDir)
-                        : java.util.List.of();
+                        ? new java.util.ArrayList<>(
+                                com.carvetrace.cli.reconcile.report
+                                        .CanonicalReportFromReconcileAdapter.loadAnchorsFromDir(
+                                        tsaAnchorsDir))
+                        : new java.util.ArrayList<>();
+
+        // Phase 4 — optional fresh TSA anchor over the chain head. Failure is non-fatal : we
+        // surface the outcome via tsa_anchor_now_attempted / tsa_anchor_now_succeeded flags so
+        // a verifier can warn without failing the report.
+        boolean tsaAttempted = false;
+        boolean tsaSucceeded = false;
+        if (tsaAnchorNow) {
+            tsaAttempted = true;
+            try {
+                com.carvetrace.verify.tsa.TsaClient client =
+                        com.carvetrace.verify.tsa.TsaClient.builder()
+                                .addProvider("DigiCert", "http://timestamp.digicert.com")
+                                .addProvider("Sectigo", "http://timestamp.sectigo.com")
+                                .timeout(java.time.Duration.ofSeconds(10))
+                                .build();
+                com.carvetrace.verify.tsa.TsaClient.TsaResult tsa = client.requestToken(lastHash);
+                tsaAnchors.add(
+                        com.carvetrace.protocol.report.proto.TsaAnchor.newBuilder()
+                                .setAnchorTimeHlc(System.currentTimeMillis())
+                                .setChainHeadAtAnchor(
+                                        com.google.protobuf.ByteString.copyFrom(lastHash))
+                                .setTsaTokenDer(
+                                        com.google.protobuf.ByteString.copyFrom(tsa.tokenDer()))
+                                .setTsaProvider(tsa.provider())
+                                .build());
+                tsaSucceeded = true;
+            } catch (com.carvetrace.verify.tsa.TsaException tsaFail) {
+                err.println(
+                        "⚠ --tsa-anchor-now failed (all providers down) ; report will surface"
+                                + " tsa_anchor_now_succeeded=false : "
+                                + tsaFail.getMessage());
+            }
+        }
         String resolvedSourceName =
                 sourceName == null || sourceName.isBlank()
                         ? carveData.getFileName().toString()
@@ -246,6 +291,8 @@ public final class ReportCommand implements Callable<Integer> {
                                 mo.rangeLastSeq(),
                                 mo.preRangeChainHead(),
                                 mo.postRangeChainHead())
+                        // v0.1.2 TSA-now flags (USER.REPORT.UPGRADE.V2 Phase 4).
+                        .tsaAnchorNow(tsaAttempted, tsaSucceeded)
                         .build();
 
         // 4. Sign + render.
