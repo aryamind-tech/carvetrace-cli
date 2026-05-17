@@ -172,16 +172,75 @@ public final class VerifyCommand implements Callable<Integer> {
                         }
                         throw new IllegalArgumentException("not an annex-iv supplement schema");
                     } catch (Exception annexFail) {
-                        err.println("could not parse file as a CarveTrace artefact ;");
-                        err.println("  report parse error      : " + reportFail.getMessage());
-                        err.println("  spotlight parse error   : " + spotFail.getMessage());
-                        err.println("  .ctp parse error        : " + ctpFail.getMessage());
-                        err.println("  annex-iv parse error    : " + annexFail.getMessage());
-                        return 3;
+                        try {
+                            com.carvetrace.protocol.lifecycle.proto.RetentionProof rp =
+                                    com.carvetrace.protocol.lifecycle.proto.RetentionProof
+                                            .parseFrom(bytes);
+                            if (rp.getEventHash().size() == 32
+                                    && rp.getAttestationSignature().size() > 0
+                                    && rp.getProducerKeyFingerprint().size() == 32) {
+                                return verifyRetentionProof(out, err, rp);
+                            }
+                            throw new IllegalArgumentException(
+                                    "not a RetentionProof — required fields missing");
+                        } catch (Exception retentionFail) {
+                            err.println("could not parse file as a CarveTrace artefact ;");
+                            err.println("  report parse error      : " + reportFail.getMessage());
+                            err.println("  spotlight parse error   : " + spotFail.getMessage());
+                            err.println("  .ctp parse error        : " + ctpFail.getMessage());
+                            err.println("  annex-iv parse error    : " + annexFail.getMessage());
+                            err.println(
+                                    "  retention parse error   : " + retentionFail.getMessage());
+                            return 3;
+                        }
                     }
                 }
             }
         }
+    }
+
+    private int verifyRetentionProof(
+            PrintWriter out,
+            PrintWriter err,
+            com.carvetrace.protocol.lifecycle.proto.RetentionProof rp) {
+        out.println("✓ File type           : RETENTION PROOF");
+        out.println("  Event type          : " + rp.getEventType());
+        out.println(
+                "  Event hash          : "
+                        + HexFormat.of().formatHex(rp.getEventHash().toByteArray()).substring(0, 16)
+                        + "…");
+        out.println("  Retention period    : " + rp.getRetentionDuration());
+        out.println(
+                "  Retained from→until : "
+                        + rp.getRetainedFromHlc()
+                        + " → "
+                        + rp.getRetainedUntilHlc()
+                        + " (HLC)");
+        Path resolvedKeyPath = publicKey;
+        if (resolvedKeyPath == null) {
+            PublicKeyDiscovery.Result disc = PublicKeyDiscovery.discover(file);
+            if (!disc.found()) {
+                err.println("⚠ --public-key not supplied and no key found via auto-discovery.");
+                return 3;
+            }
+            resolvedKeyPath = disc.path();
+            out.println("  Public key (auto)   : " + resolvedKeyPath);
+        }
+        PublicKey pub;
+        try {
+            pub = PemKeyLoader.loadPublic(resolvedKeyPath);
+        } catch (Exception e) {
+            err.println("✗ failed to load public key: " + e.getMessage());
+            return 3;
+        }
+        com.carvetrace.verify.retention.RetentionProofVerifier.Result res =
+                com.carvetrace.verify.retention.RetentionProofVerifier.verify(rp, pub);
+        if (!res.ok()) {
+            out.println("✗ Retention proof     : FAILED — " + res.reason() + " : " + res.detail());
+            return 2;
+        }
+        out.println("✓ Retention proof     : VALID (AI Act Article 12.3 minimum honored)");
+        return 0;
     }
 
     private int verifyAnnexIv(
