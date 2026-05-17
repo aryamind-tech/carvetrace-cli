@@ -9,7 +9,12 @@ import com.carvetrace.protocol.report.proto.Attestation;
 import com.carvetrace.protocol.report.proto.CanonicalReport;
 import com.carvetrace.protocol.report.proto.SpotlightProof;
 import com.carvetrace.protocol.report.proto.TsaAnchor;
+import com.carvetrace.verify.CtpFile;
+import com.carvetrace.verify.CtpFileReader;
+import com.carvetrace.verify.CtpVerifier;
+import com.carvetrace.verify.VerificationReport;
 import com.carvetrace.verify.report.AttestationVerifier;
+import com.carvetrace.verify.report.RangeCompletenessVerifier;
 import com.carvetrace.verify.report.render.RenderedReport;
 import com.carvetrace.verify.report.render.RenderedReportParser;
 import com.carvetrace.verify.spotlight.SpotlightProofVerifier;
@@ -46,13 +51,16 @@ import picocli.CommandLine.Spec;
  */
 @Command(
         name = "verify",
-        description = "Verify any CarveTrace artefact (report or spotlight, any format).",
+        description =
+                "Verify any CarveTrace artefact :"
+                        + " signed report (HTML / PDF / MD / JSON), spotlight proof, or"
+                        + " .ctp witness file.",
         mixinStandardHelpOptions = true)
 public final class VerifyCommand implements Callable<Integer> {
 
     @Spec CommandLine.Model.CommandSpec spec;
 
-    @Parameters(index = "0", description = "Path to the artefact (PDF / HTML / MD / JSON).")
+    @Parameters(index = "0", description = "Path to the artefact (PDF / HTML / MD / JSON / .ctp).")
     Path file;
 
     @Option(
@@ -137,20 +145,27 @@ public final class VerifyCommand implements Callable<Integer> {
             return 3;
         }
 
-        // Try to parse as a report first ; if that fails, try spotlight.
+        // Try to parse as a rendered report first ; if that fails try a spotlight proof ; if
+        // that fails too, try a raw .ctp witness file (USER.REPORT.UPGRADE.V2 Phase 5 /
+        // Decision 8).
         try {
             RenderedReport report = RenderedReportParser.parse(bytes);
             return verifyReport(out, err, report);
         } catch (Exception reportFail) {
-            // Try spotlight.
             try {
                 SpotlightProof spot = SpotlightRenderers.parse(bytes);
                 return verifySpotlight(out, err, spot);
             } catch (Exception spotFail) {
-                err.println("could not parse file as a CarveTrace report or spotlight ;");
-                err.println("  report parse error    : " + reportFail.getMessage());
-                err.println("  spotlight parse error : " + spotFail.getMessage());
-                return 3;
+                try {
+                    CtpFile ctp = CtpFileReader.parse(bytes);
+                    return verifyCtp(out, err, ctp);
+                } catch (Exception ctpFail) {
+                    err.println("could not parse file as a CarveTrace artefact ;");
+                    err.println("  report parse error    : " + reportFail.getMessage());
+                    err.println("  spotlight parse error : " + spotFail.getMessage());
+                    err.println("  .ctp parse error      : " + ctpFail.getMessage());
+                    return 3;
+                }
             }
         }
     }
@@ -205,11 +220,34 @@ public final class VerifyCommand implements Callable<Integer> {
         }
         out.println("✓ Attestation         : VALID");
 
+        // Range completeness (USER.REPORT.UPGRADE.V2 Phase 2). v0.1.1 reports get NOT_ASSERTED ;
+        // v0.1.2 reports MUST pass all four checks.
+        RangeCompletenessVerifier.Result rcRes = RangeCompletenessVerifier.verify(r);
+        switch (rcRes.verdict()) {
+            case VERIFIED ->
+                    out.println(
+                            "✓ Range completeness  : VERIFIED ("
+                                    + r.getEventManifestCount()
+                                    + " events committed by range_merkle_root)");
+            case NOT_ASSERTED ->
+                    out.println(
+                            "⚠ Range completeness  : NOT ASSERTED (v0.1.1-shaped report — no"
+                                    + " event_manifest / range_merkle_root)");
+            default -> {
+                out.println(
+                        "✗ Range completeness  : FAILED — "
+                                + rcRes.verdict()
+                                + " : "
+                                + rcRes.detail());
+                return 2;
+            }
+        }
+
         // TSA anchors.
         int tsaCount = r.getTsaAnchorsCount();
         if (tsaCount == 0) {
             out.println("⚠ TSA anchors         : NONE (report carries no time anchors)");
-            return 1;
+            return rcRes.isWarning() ? 1 : 1;
         }
         int tsaOk = 0;
         for (int i = 0; i < tsaCount; i++) {
@@ -241,8 +279,51 @@ public final class VerifyCommand implements Callable<Integer> {
             }
         }
         if (tsaOk < tsaCount) return 2;
+        if (rcRes.isWarning()) {
+            out.println(
+                    "Overall: VERIFIED with WARNINGS ⚠ (legacy v0.1.1 report — range"
+                            + " completeness not asserted)");
+            return 1;
+        }
         out.println("Overall: VERIFIED ✓");
         return 0;
+    }
+
+    private int verifyCtp(PrintWriter out, PrintWriter err, CtpFile ctp) {
+        out.println("✓ File type           : CTP (witness proof)");
+        out.println("  Subject events      : " + ctp.proof().getSubject().getEventCount());
+        VerificationReport rep = CtpVerifier.verify(ctp);
+        switch (rep.result()) {
+            case VERIFIED -> {
+                out.println("✓ Chain integrity     : VERIFIED");
+                for (String w : rep.warnings()) {
+                    out.println("⚠ Warning             : " + w);
+                }
+                if (!rep.warnings().isEmpty()) {
+                    out.println("Overall: VERIFIED with WARNINGS ⚠");
+                    return 1;
+                }
+                out.println("Overall: VERIFIED ✓");
+                return 0;
+            }
+            case FAILED -> {
+                if (rep.failure() != null) {
+                    out.println(
+                            "✗ "
+                                    + rep.failure().check()
+                                    + " : FAILED — "
+                                    + rep.failure().reason()
+                                    + " ["
+                                    + rep.failure().attribution()
+                                    + "]");
+                }
+                return 2;
+            }
+            default -> {
+                err.println("unknown CtpVerifier outcome: " + rep.result());
+                return 2;
+            }
+        }
     }
 
     private int verifySpotlight(PrintWriter out, PrintWriter err, SpotlightProof spot) {
