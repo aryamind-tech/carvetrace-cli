@@ -10,4 +10,5 @@ com.carvetrace.cli.tamper.TamperReportSubcommand
 com.carvetrace.cli.aiact.ModelRegisterSubcommand
 com.carvetrace.cli.aiact.DatasetReferenceSubcommand
 com.carvetrace.cli.aiact.BiasAttestSubcommand
+com.carvetrace.cli.aiact.OperatorAuditSubcommand
 com.carvetrace.cli.annexiv.AnnexIvReportSubcommand
