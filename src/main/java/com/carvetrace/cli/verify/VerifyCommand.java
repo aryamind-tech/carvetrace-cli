@@ -145,11 +145,17 @@ public final class VerifyCommand implements Callable<Integer> {
             return 3;
         }
 
-        // Auto-detect : try, in order, the 4 artefact families CarveTrace knows about.
+        // Auto-detect : try, in order, the artefact families CarveTrace knows about.
         //   1. CanonicalReport (USER.REPORT.UPGRADE.V2)
         //   2. SpotlightProof
-        //   3. .ctp witness file (Phase 5 / Decision 8)
-        //   4. AnnexIvAuditTrailSupplement proto-binary (CARVETRACE.AI_ACT.ANNEX_IV_REPORT)
+        //   3. AnnexIvAuditTrailSupplement proto-binary (CARVETRACE.AI_ACT.ANNEX_IV_REPORT)
+        //   4. RetentionProof proto-binary (CARVETRACE.ARTICLE_12_3.RETENTION)
+        //   5. .ctp witness file (DEPRECATED v0.3 — last branch, intent to remove in v0.4)
+        //
+        // Per Decision D1 (CARVETRACE.VERIFIER.AI_ACT_FORMATS prompt 11), .ctp moved to the
+        // last try-branch and prints a deprecation banner on success. Actual code removal
+        // (CtpFileReader, CtpVerifier, Python + WASM verifiers, 22 corpus fixtures) is a
+        // separate cross-repo rip-out — tracked in docs/migration/ctp-removal.md.
         try {
             RenderedReport report = RenderedReportParser.parse(bytes);
             return verifyReport(out, err, report);
@@ -159,38 +165,39 @@ public final class VerifyCommand implements Callable<Integer> {
                 return verifySpotlight(out, err, spot);
             } catch (Exception spotFail) {
                 try {
-                    CtpFile ctp = CtpFileReader.parse(bytes);
-                    return verifyCtp(out, err, ctp);
-                } catch (Exception ctpFail) {
+                    com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement supp =
+                            com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement
+                                    .parseFrom(bytes);
+                    if (com.carvetrace.verify.annex_iv.AnnexIvSupplementVerifier.SCHEMA_VERSION
+                            .equals(supp.getSchemaVersion())) {
+                        return verifyAnnexIv(out, err, supp);
+                    }
+                    throw new IllegalArgumentException("not an annex-iv supplement schema");
+                } catch (Exception annexFail) {
                     try {
-                        com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement supp =
-                                com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement
-                                        .parseFrom(bytes);
-                        if (com.carvetrace.verify.annex_iv.AnnexIvSupplementVerifier.SCHEMA_VERSION
-                                .equals(supp.getSchemaVersion())) {
-                            return verifyAnnexIv(out, err, supp);
+                        com.carvetrace.protocol.lifecycle.proto.RetentionProof rp =
+                                com.carvetrace.protocol.lifecycle.proto.RetentionProof.parseFrom(
+                                        bytes);
+                        if (rp.getEventHash().size() == 32
+                                && rp.getAttestationSignature().size() > 0
+                                && rp.getProducerKeyFingerprint().size() == 32) {
+                            return verifyRetentionProof(out, err, rp);
                         }
-                        throw new IllegalArgumentException("not an annex-iv supplement schema");
-                    } catch (Exception annexFail) {
+                        throw new IllegalArgumentException(
+                                "not a RetentionProof — required fields missing");
+                    } catch (Exception retentionFail) {
+                        // .ctp last : deprecated v0.3, kept reachable for legacy archives.
                         try {
-                            com.carvetrace.protocol.lifecycle.proto.RetentionProof rp =
-                                    com.carvetrace.protocol.lifecycle.proto.RetentionProof
-                                            .parseFrom(bytes);
-                            if (rp.getEventHash().size() == 32
-                                    && rp.getAttestationSignature().size() > 0
-                                    && rp.getProducerKeyFingerprint().size() == 32) {
-                                return verifyRetentionProof(out, err, rp);
-                            }
-                            throw new IllegalArgumentException(
-                                    "not a RetentionProof — required fields missing");
-                        } catch (Exception retentionFail) {
+                            CtpFile ctp = CtpFileReader.parse(bytes);
+                            return verifyCtp(out, err, ctp);
+                        } catch (Exception ctpFail) {
                             err.println("could not parse file as a CarveTrace artefact ;");
                             err.println("  report parse error      : " + reportFail.getMessage());
                             err.println("  spotlight parse error   : " + spotFail.getMessage());
-                            err.println("  .ctp parse error        : " + ctpFail.getMessage());
                             err.println("  annex-iv parse error    : " + annexFail.getMessage());
                             err.println(
                                     "  retention parse error   : " + retentionFail.getMessage());
+                            err.println("  .ctp parse error        : " + ctpFail.getMessage());
                             return 3;
                         }
                     }
@@ -416,7 +423,19 @@ public final class VerifyCommand implements Callable<Integer> {
     }
 
     private int verifyCtp(PrintWriter out, PrintWriter err, CtpFile ctp) {
-        out.println("✓ File type           : CTP (witness proof)");
+        // CARVETRACE.VERIFIER.AI_ACT_FORMATS — Decision D1 : .ctp is deprecated for v0.3 AI
+        // Act vertical. Verification still succeeds for legacy archives, but the operator
+        // gets a clear deprecation notice + migration path on every invocation.
+        out.println(
+                "⚠ DEPRECATED FORMAT   : .ctp witness format is deprecated in v0.3 (AI Act"
+                        + " vertical pivot)");
+        out.println(
+                "                        Migrate to one of the AI Act report formats : Annex"
+                        + " IV supplement, RetentionProof, TamperReport, CanonicalReport,"
+                        + " SpotlightProof.");
+        out.println(
+                "                        See: https://github.com/aryamind-tech/carvetrace/blob/main/docs/migration/ctp-removal.md");
+        out.println("✓ File type           : CTP (witness proof, deprecated)");
         out.println("  Subject events      : " + ctp.proof().getSubject().getEventCount());
         VerificationReport rep = CtpVerifier.verify(ctp);
         switch (rep.result()) {
