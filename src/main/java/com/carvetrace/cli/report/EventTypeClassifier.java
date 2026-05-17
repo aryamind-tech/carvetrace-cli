@@ -8,6 +8,7 @@ import com.carvetrace.protocol.ai.proto.AiInferenceEvent;
 import com.carvetrace.protocol.ai.proto.AiSessionEnded;
 import com.carvetrace.protocol.ai.proto.AiSessionStarted;
 import com.carvetrace.protocol.ai.proto.BiasMonitoringEvent;
+import com.carvetrace.protocol.ai.proto.BiometricMatchEvent;
 import com.carvetrace.protocol.ai.proto.DatasetReferenceEvent;
 import com.carvetrace.protocol.ai.proto.HumanOversightEvent;
 import com.carvetrace.protocol.ai.proto.RetentionEvent;
@@ -96,8 +97,23 @@ public final class EventTypeClassifier {
         // session events last because their string-only field-1 makes them easy to false-
         // positive.
 
-        // CARVETRACE.AI_ACT.PRIMITIVES — 3 new AI Act lifecycle types FIRST so a Dataset
-        // payload that would otherwise parse as a session event surfaces correctly.
+        // CARVETRACE.AI_ACT.PRIMITIVES — AI Act lifecycle types FIRST so a payload that
+        // would otherwise parse as a session event surfaces correctly.
+        //
+        // CARVETRACE.ARTICLE_12_2C_12_4.BIOMETRIC_MATCH — biometric checked first because
+        // BiometricMatchEvent has the strongest multi-field invariant (match_session_id +
+        // match_hlc > 0 + reference_database_id + input_template_hash 32 bytes).
+        try {
+            BiometricMatchEvent e = BiometricMatchEvent.parseFrom(payload);
+            if (!e.getMatchSessionId().isEmpty()
+                    && e.getMatchHlc() > 0
+                    && !e.getReferenceDatabaseId().isEmpty()
+                    && e.getInputTemplateHash().size() == 32) {
+                return "ai.biometric.match";
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
         try {
             DatasetReferenceEvent e = DatasetReferenceEvent.parseFrom(payload);
             if (!e.getDatasetId().isEmpty()

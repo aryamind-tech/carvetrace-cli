@@ -96,6 +96,29 @@ class EventTypeClassifierTest {
     }
 
     @Test
+    void proto_auto_detect_biometric_match() {
+        com.carvetrace.protocol.ai.proto.BiometricMatchEvent ev =
+                com.carvetrace.protocol.ai.proto.BiometricMatchEvent.newBuilder()
+                        .setMatchSessionId("airport-gate-A12")
+                        .setMatchHlc(1715817600000L)
+                        .setMatchPurpose("verification")
+                        .setModelId("face-matcher-v2")
+                        .setModelVersion("2.0.0")
+                        .setModelVersionHash(ByteString.copyFrom(new byte[32]))
+                        .setReferenceDatabaseEventHash(ByteString.copyFrom(new byte[32]))
+                        .setReferenceDatabaseId("schengen-watchlist")
+                        .setReferenceDatabaseSnapshotHash(ByteString.copyFrom(new byte[32]))
+                        .setInputTemplateHash(ByteString.copyFrom(new byte[32]))
+                        .setInputModality("face")
+                        .setInputCaptureDeviceId("cam-12")
+                        .build();
+        EventTypeClassifier c = EventTypeClassifier.DEFAULT;
+        byte[] hash = new byte[32];
+        hash[0] = 7;
+        assertEquals("ai.biometric.match", c.classify(hash, ev.toByteArray()));
+    }
+
+    @Test
     void registry_lookup_is_case_insensitive() {
         EventTypeClassifier c =
                 new EventTypeClassifier(
