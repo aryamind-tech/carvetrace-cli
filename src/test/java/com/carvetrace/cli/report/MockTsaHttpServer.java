@@ -44,7 +44,7 @@ import org.bouncycastle.tsp.TimeStampTokenGenerator;
  * JDK {@link HttpServer} on an ephemeral port, and signs every incoming TimeStampRequest with a
  * fixed gen-time. Close the returned instance to free the port.
  */
-final class MockTsaHttpServer implements AutoCloseable {
+public final class MockTsaHttpServer implements AutoCloseable {
 
     private final HttpServer server;
     private final int port;
@@ -54,15 +54,15 @@ final class MockTsaHttpServer implements AutoCloseable {
         this.port = port;
     }
 
-    int port() {
+    public int port() {
         return port;
     }
 
-    String url() {
+    public String url() {
         return "http://127.0.0.1:" + port + "/tsa";
     }
 
-    static MockTsaHttpServer start() throws Exception {
+    public static MockTsaHttpServer start() throws Exception {
         // Build the cert + token generator first so any failure surfaces before binding the port.
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
         kpg.initialize(2048);
