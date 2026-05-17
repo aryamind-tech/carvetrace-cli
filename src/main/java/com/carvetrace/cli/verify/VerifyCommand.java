@@ -186,19 +186,36 @@ public final class VerifyCommand implements Callable<Integer> {
                         throw new IllegalArgumentException(
                                 "not a RetentionProof — required fields missing");
                     } catch (Exception retentionFail) {
-                        // .ctp last : deprecated v0.3, kept reachable for legacy archives.
                         try {
-                            CtpFile ctp = CtpFileReader.parse(bytes);
-                            return verifyCtp(out, err, ctp);
-                        } catch (Exception ctpFail) {
-                            err.println("could not parse file as a CarveTrace artefact ;");
-                            err.println("  report parse error      : " + reportFail.getMessage());
-                            err.println("  spotlight parse error   : " + spotFail.getMessage());
-                            err.println("  annex-iv parse error    : " + annexFail.getMessage());
-                            err.println(
-                                    "  retention parse error   : " + retentionFail.getMessage());
-                            err.println("  .ctp parse error        : " + ctpFail.getMessage());
-                            return 3;
+                            com.carvetrace.protocol.tamper.proto.TamperReport tr =
+                                    com.carvetrace.protocol.tamper.proto.TamperReport.parseFrom(
+                                            bytes);
+                            if (com.carvetrace.verify.tamper.TamperReportVerifier.SCHEMA_VERSION
+                                    .equals(tr.getSchemaVersion())) {
+                                return verifyTamperReport(out, err, tr);
+                            }
+                            throw new IllegalArgumentException(
+                                    "not a TamperReport (schema_version mismatch)");
+                        } catch (Exception tamperFail) {
+                            // .ctp last : deprecated v0.3, kept reachable for legacy archives.
+                            try {
+                                CtpFile ctp = CtpFileReader.parse(bytes);
+                                return verifyCtp(out, err, ctp);
+                            } catch (Exception ctpFail) {
+                                err.println("could not parse file as a CarveTrace artefact ;");
+                                err.println(
+                                        "  report parse error      : " + reportFail.getMessage());
+                                err.println("  spotlight parse error   : " + spotFail.getMessage());
+                                err.println(
+                                        "  annex-iv parse error    : " + annexFail.getMessage());
+                                err.println(
+                                        "  retention parse error   : "
+                                                + retentionFail.getMessage());
+                                err.println(
+                                        "  tamper parse error      : " + tamperFail.getMessage());
+                                err.println("  .ctp parse error        : " + ctpFail.getMessage());
+                                return 3;
+                            }
                         }
                     }
                 }
@@ -247,6 +264,35 @@ public final class VerifyCommand implements Callable<Integer> {
             return 2;
         }
         out.println("✓ Retention proof     : VALID (AI Act Article 12.3 minimum honored)");
+        return 0;
+    }
+
+    private int verifyTamperReport(
+            PrintWriter out,
+            PrintWriter err,
+            com.carvetrace.protocol.tamper.proto.TamperReport tr) {
+        out.println("✓ File type           : TAMPER REPORT");
+        out.println("  Schema              : " + tr.getSchemaVersion());
+        out.println("  Tamper type         : " + tr.getType().name());
+        out.println("  First divergence    : seq=" + tr.getFirstDivergenceSeq());
+        if (publicKey == null) {
+            out.println("ℹ Public key absent ; --public-key required for signature verification.");
+            return 1;
+        }
+        java.security.PublicKey pub;
+        try {
+            pub = com.carvetrace.cli.reconcile.report.PemKeyLoader.loadPublic(publicKey);
+        } catch (Exception e) {
+            err.println("could not load --public-key : " + e.getMessage());
+            return 3;
+        }
+        com.carvetrace.verify.tamper.TamperReportVerifier.Result res =
+                com.carvetrace.verify.tamper.TamperReportVerifier.verify(tr, pub);
+        if (!res.ok()) {
+            out.println("✗ Tamper report       : FAILED — " + res.reason() + " : " + res.detail());
+            return 2;
+        }
+        out.println("✓ Tamper report       : VALID (signature + schema_version pinned)");
         return 0;
     }
 
