@@ -75,10 +75,26 @@ public final class ReconcileCommand implements Callable<Integer> {
     String producerId;
 
     @Option(
+            names = "--producer-display-name",
+            description =
+                    "Human-readable producer name surfaced in v0.1.2 reconcile reports."
+                            + " USER.REPORT.UPGRADE.V2 Phase 1.",
+            defaultValue = "")
+    String producerDisplayName;
+
+    @Option(
             names = "--shard-id",
             description = "Shard id within the producer (default: 0)",
             defaultValue = "0")
     int shardId;
+
+    @Option(
+            names = "--source-name",
+            description =
+                    "Human-readable label for the carve-data source (default: empty)."
+                            + " USER.REPORT.UPGRADE.V2 Phase 1.",
+            defaultValue = "")
+    String sourceName;
 
     @Option(
             names = "--public-key",
@@ -309,7 +325,9 @@ public final class ReconcileCommand implements Callable<Integer> {
                         reportFormat.toLowerCase(),
                         Optional.ofNullable(signingKey),
                         Optional.ofNullable(tsaAnchorsDir),
-                        verbose);
+                        verbose,
+                        producerDisplayName,
+                        sourceName);
 
         ReconcileRunner runner = new ReconcileRunner(options, out, err);
 

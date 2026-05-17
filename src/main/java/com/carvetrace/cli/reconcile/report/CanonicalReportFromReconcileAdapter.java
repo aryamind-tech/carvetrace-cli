@@ -128,15 +128,20 @@ public final class CanonicalReportFromReconcileAdapter {
                         .map(CanonicalReportFromReconcileAdapter::loadAnchorsFromDir)
                         .orElse(List.of());
 
-        // USER.REPORT.UPGRADE.V2 Phase 1 partial wiring for the reconcile path :
-        // generated_at_utc is derivable from generatedAtHlc with no additional context.
-        // producer_id / producer_display_name / source_name / period_*_utc / event_manifest /
-        // oversight_references stay empty for the reconcile path in v0.1.2 because the
-        // reconcile pipeline does not surface (a) per-event detail (ComparisonEngine emits
-        // diffs by tx_id, not by event) nor (b) producer business context (ReconcileCommand
-        // has no --producer-display-name / --source-name flags today). Fully wiring the
-        // reconcile path to v0.1.2 is tracked as a follow-up — the report-only path
-        // (ReportCommand) populates everything in this work order.
+        // USER.REPORT.UPGRADE.V2 Phase 1 full wiring for the reconcile path :
+        // - generated_at_utc : derived from generatedAtHlc
+        // - producer_id / producer_display_name / shard_id / source_name : from CLI flags
+        //   (added in D5)
+        // - period_from_utc / period_to_utc : derived from since/until when present (otherwise
+        //   empty — reconcile does not always carry HLC bounds because ComparisonEngine merges
+        //   ctp events with source rows by tx_id, not by HLC range)
+        // - event_manifest / oversight_references : intentionally empty for reconcile because
+        //   ComparisonEngine emits diffs by tx_id, not per-event. The full per-event surface
+        //   lives in `carvetrace report` (the report-only path).
+        String periodFromUtc =
+                options.since().map(i -> DateTimeFormatter.ISO_INSTANT.format(i)).orElse("");
+        String periodToUtc =
+                options.until().map(i -> DateTimeFormatter.ISO_INSTANT.format(i)).orElse("");
         return new CanonicalReportBuilder()
                 .generatedAtHlc(generatedAtHlc)
                 .verdict(verdict)
@@ -153,6 +158,11 @@ public final class CanonicalReportFromReconcileAdapter {
                 .chainRoot(chainRoot)
                 .producerKeyFingerprint(producerKeyFingerprint)
                 .tsaAnchors(tsaAnchors)
+                .producerId(options.producerId().orElse(""))
+                .producerDisplayName(options.producerDisplayName())
+                .producerShardId(options.shardId().orElse(0))
+                .sourceName(options.sourceName())
+                .periodUtc(periodFromUtc, periodToUtc)
                 .generatedAtUtc(
                         DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(generatedAtHlc)))
                 .build();
