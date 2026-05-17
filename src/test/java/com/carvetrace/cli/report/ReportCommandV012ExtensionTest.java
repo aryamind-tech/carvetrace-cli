@@ -240,6 +240,29 @@ class ReportCommandV012ExtensionTest {
     }
 
     @Test
+    void tsa_anchor_now_success_path_via_mock_server(@TempDir Path tmp) throws Exception {
+        // D6 — exercises the success path of --tsa-anchor-now against a self-contained mock
+        // RFC 3161 TSA running on an ephemeral localhost port. Closes the Phase 4 deferral.
+        try (MockTsaHttpServer mock = MockTsaHttpServer.start()) {
+            CanonicalReport r =
+                    runReportAndParse(tmp, "--tsa-anchor-now", "--tsa-provider-url", mock.url());
+            assertTrue(r.getTsaAnchorNowAttempted());
+            assertTrue(
+                    r.getTsaAnchorNowSucceeded(),
+                    "mock TSA must succeed → succeeded flag must be true");
+            // The new anchor MUST be appended to tsa_anchors.
+            assertTrue(
+                    r.getTsaAnchorsCount() >= 1,
+                    "at least one anchor must be embedded — got " + r.getTsaAnchorsCount());
+            // The most recent anchor's provider tag is the synthetic "custom-1".
+            assertTrue(
+                    r.getTsaAnchorsList().stream()
+                            .anyMatch(a -> a.getTsaProvider().startsWith("custom-")),
+                    "embedded anchor MUST come from the mock provider");
+        }
+    }
+
+    @Test
     void tsa_anchor_now_failure_path_sets_attempted_true_succeeded_false(@TempDir Path tmp)
             throws Exception {
         // We can't reach real TSA providers from the test environment ; the failure path is what

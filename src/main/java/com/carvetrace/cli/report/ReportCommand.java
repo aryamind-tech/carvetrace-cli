@@ -139,6 +139,15 @@ public final class ReportCommand implements Callable<Integer> {
     Path eventTypeRegistry;
 
     @Option(
+            names = "--tsa-provider-url",
+            description =
+                    "Optional override for the default DigiCert+Sectigo TSA providers when"
+                            + " --tsa-anchor-now is set. Multiple values may be supplied (comma-"
+                            + " or whitespace-separated) for failover. Useful with private TSA"
+                            + " servers or mock servers in tests. USER.REPORT.UPGRADE.V2 D6.")
+    String tsaProviderUrl;
+
+    @Option(
             names = "--tsa-anchor-now",
             description =
                     "Optional — request a fresh RFC 3161 timestamp anchor over the report's"
@@ -276,12 +285,20 @@ public final class ReportCommand implements Callable<Integer> {
         if (tsaAnchorNow) {
             tsaAttempted = true;
             try {
-                com.carvetrace.verify.tsa.TsaClient client =
+                com.carvetrace.verify.tsa.TsaClient.Builder builder =
                         com.carvetrace.verify.tsa.TsaClient.builder()
-                                .addProvider("DigiCert", "http://timestamp.digicert.com")
-                                .addProvider("Sectigo", "http://timestamp.sectigo.com")
-                                .timeout(java.time.Duration.ofSeconds(10))
-                                .build();
+                                .timeout(java.time.Duration.ofSeconds(10));
+                if (tsaProviderUrl != null && !tsaProviderUrl.isBlank()) {
+                    int idx = 0;
+                    for (String u : tsaProviderUrl.split("[,\\s]+")) {
+                        if (u.isBlank()) continue;
+                        builder.addProvider("custom-" + (++idx), u.trim());
+                    }
+                } else {
+                    builder.addProvider("DigiCert", "http://timestamp.digicert.com")
+                            .addProvider("Sectigo", "http://timestamp.sectigo.com");
+                }
+                com.carvetrace.verify.tsa.TsaClient client = builder.build();
                 com.carvetrace.verify.tsa.TsaClient.TsaResult tsa = client.requestToken(lastHash);
                 tsaAnchors.add(
                         com.carvetrace.protocol.report.proto.TsaAnchor.newBuilder()
