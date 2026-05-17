@@ -38,10 +38,7 @@ class IntegrityCommandTest {
         Files.createDirectories(carve);
         try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, carve, pkp)) {
             for (int i = 0; i < n; i++) {
-                ctx.writeEvent(
-                        ("{\"tx_id\":\"" + i + "\"}").getBytes(),
-                        new byte[32],
-                        List.of());
+                ctx.writeEvent(("{\"tx_id\":\"" + i + "\"}").getBytes(), new byte[32], List.of());
             }
         }
         return carve;
@@ -52,14 +49,7 @@ class IntegrityCommandTest {
         Path carve = writeChain(tmp, 5);
         StringWriter out = new StringWriter();
         StringWriter err = new StringWriter();
-        int rc =
-                run(
-                        new IntegrityCommand(),
-                        out,
-                        err,
-                        "check",
-                        "--carve-data",
-                        carve.toString());
+        int rc = run(new IntegrityCommand(), out, err, "check", "--carve-data", carve.toString());
         assertThat(rc).isEqualTo(0);
         assertThat(out.toString()).contains("Status: PASS").contains("Events checked: 5");
     }
@@ -111,8 +101,7 @@ class IntegrityCommandTest {
         // envelope store. Easiest path : open the envelope DB read-write and corrupt a value.
         org.rocksdb.RocksDB.loadLibrary();
         try (org.rocksdb.Options opts = new org.rocksdb.Options().setCreateIfMissing(false);
-                org.rocksdb.RocksDB db =
-                        org.rocksdb.RocksDB.open(opts, envelopes.toString())) {
+                org.rocksdb.RocksDB db = org.rocksdb.RocksDB.open(opts, envelopes.toString())) {
             try (org.rocksdb.RocksIterator it = db.newIterator()) {
                 it.seekToFirst();
                 if (it.isValid()) {

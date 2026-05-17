@@ -12,7 +12,6 @@ import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -68,8 +67,8 @@ class OutboxRotateMacTest {
         try (PreparedStatement ps =
                 c.prepareStatement(
                         "INSERT INTO carvetrace_outbox (id, producer_id, payload, event_type,"
-                            + " intended_after, created_at, retry_count, status, integrity_mac)"
-                            + " VALUES (?, ?, ?, ?, ?, ?, 0, 'PUBLISHED', ?)")) {
+                                + " intended_after, created_at, retry_count, status, integrity_mac)"
+                                + " VALUES (?, ?, ?, ?, ?, ?, 0, 'PUBLISHED', ?)")) {
             ps.setLong(1, id);
             ps.setString(2, producerId);
             ps.setBytes(3, payload);
@@ -131,7 +130,10 @@ class OutboxRotateMacTest {
         byte[] payload = "a".getBytes();
         byte[] pre1 =
                 OutboxMacPreimage.preimage(
-                        1L, Instant.parse("2026-05-16T10:00:00Z").toEpochMilli(), payload, "t",
+                        1L,
+                        Instant.parse("2026-05-16T10:00:00Z").toEpochMilli(),
+                        payload,
+                        "t",
                         "payments");
         byte[] mac1 = OutboxMacPreimage.hmac(oldSecret, pre1);
         byte[] mac1b = OutboxMacPreimage.hmac(oldSecret, pre1);

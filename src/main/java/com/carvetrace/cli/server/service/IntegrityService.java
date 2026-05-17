@@ -25,8 +25,8 @@ import org.springframework.stereotype.Service;
  * memory.
  *
  * <p>The CLI server does not depend on the {@code carvetrace-sdk-spring-boot-starter}, so this
- * service is a parallel — not shared — implementation. They both depend on the same
- * {@link ChainVerifier} from {@code carvetrace-verify}.
+ * service is a parallel — not shared — implementation. They both depend on the same {@link
+ * ChainVerifier} from {@code carvetrace-verify}.
  */
 @Service
 public class IntegrityService {
@@ -53,12 +53,7 @@ public class IntegrityService {
             if (vr instanceof ChainVerificationResult.Verified v) {
                 IntegrityResultDto r =
                         new IntegrityResultDto(
-                                "PASS",
-                                startedAt,
-                                v.eventCount(),
-                                d.toMillis(),
-                                -1,
-                                null);
+                                "PASS", startedAt, v.eventCount(), d.toMillis(), -1, null);
                 last.set(r);
                 return r;
             }

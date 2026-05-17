@@ -33,8 +33,7 @@ class AnchorReconcileCommandTest {
         Map<Long, AnchorReconcileCommand.LocalAnchor> local = new HashMap<>();
         Map<Long, AnchorReconcileCommand.ArchivedAnchor> archive = new HashMap<>();
         local.put(5L, AnchorReconcileCommand.localAnchor(5, "REWRITTEN_HASH", 1L, "DigiCert"));
-        archive.put(
-                5L, AnchorReconcileCommand.archivedAnchor(5, "ORIGINAL_HASH", "DigiCert", "p"));
+        archive.put(5L, AnchorReconcileCommand.archivedAnchor(5, "ORIGINAL_HASH", "DigiCert", "p"));
         AnchorReconcileCommand.ReconcileResult r =
                 AnchorReconcileCommand.reconcileForTest(local, archive);
         assertThat(r.matched).isEqualTo(0L);

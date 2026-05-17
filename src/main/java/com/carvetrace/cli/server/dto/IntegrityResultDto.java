@@ -8,8 +8,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 
 /**
- * v0.2.4 chain-integrity check result, returned by {@code /api/v1/integrity/status} and
- * {@code /api/v1/integrity/check}.
+ * v0.2.4 chain-integrity check result, returned by {@code /api/v1/integrity/status} and {@code
+ * /api/v1/integrity/check}.
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record IntegrityResultDto(

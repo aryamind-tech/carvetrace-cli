@@ -34,8 +34,8 @@ import picocli.CommandLine.Spec;
  * RocksDB chain. Wraps the verifier-side {@code ChainVerifier} and walks the envelope log via
  * {@link EnvelopeLogReader} (read-only — safe alongside a live producer).
  *
- * <p>Single subcommand for v0.2.4 : {@code check}. Returns exit code 0 on PASS, 1 on ERROR
- * (RocksDB inaccessible etc.), and 2 on FAIL but only when {@code --exit-on-divergence} is set.
+ * <p>Single subcommand for v0.2.4 : {@code check}. Returns exit code 0 on PASS, 1 on ERROR (RocksDB
+ * inaccessible etc.), and 2 on FAIL but only when {@code --exit-on-divergence} is set.
  */
 @Command(
         name = "integrity",
@@ -137,11 +137,15 @@ public final class IntegrityCommand implements Runnable {
                 return exitOnDivergence ? code : 0;
             } catch (IOException e) {
                 return renderError(
-                        out, err, "RocksDB open failed: " + e.getMessage(),
+                        out,
+                        err,
+                        "RocksDB open failed: " + e.getMessage(),
                         Duration.ofNanos(System.nanoTime() - started));
             } catch (RuntimeException e) {
                 return renderError(
-                        out, err, e.getClass().getSimpleName() + ": " + e.getMessage(),
+                        out,
+                        err,
+                        e.getClass().getSimpleName() + ": " + e.getMessage(),
                         Duration.ofNanos(System.nanoTime() - started));
             }
         }

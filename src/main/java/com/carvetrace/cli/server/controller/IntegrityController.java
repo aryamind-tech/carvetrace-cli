@@ -19,8 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
  * v0.2.4 chain-integrity REST surface.
  *
  * <ul>
- *   <li>{@code GET  /api/v1/integrity/status} — VIEWER. Returns the cached last result.
- *   <li>{@code POST /api/v1/integrity/check}  — OPERATOR. Triggers an immediate synchronous check
+ *   <li>{@code GET /api/v1/integrity/status} — VIEWER. Returns the cached last result.
+ *   <li>{@code POST /api/v1/integrity/check} — OPERATOR. Triggers an immediate synchronous check
  *       and returns the fresh result.
  * </ul>
  */

@@ -13,7 +13,6 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.Statement;
 import java.sql.Timestamp;
 import java.util.Arrays;
 import java.util.concurrent.Callable;
@@ -25,8 +24,8 @@ import picocli.CommandLine.Spec;
 
 /**
  * {@code carvetrace outbox} — operator-facing maintenance subcommands for the v0.2.8
- * outbox-integrity surface. v0.2.11 ships the {@code rotate-mac} subcommand ; further
- * outbox tooling (compact, vacuum) lands as it becomes useful.
+ * outbox-integrity surface. v0.2.11 ships the {@code rotate-mac} subcommand ; further outbox
+ * tooling (compact, vacuum) lands as it becomes useful.
  */
 @Command(
         name = "outbox",
@@ -83,7 +82,8 @@ public final class OutboxCommand implements Runnable {
 
         @Option(
                 names = "--dry-run",
-                description = "Verify every row's MAC under the old secret without writing the new MAC.")
+                description =
+                        "Verify every row's MAC under the old secret without writing the new MAC.")
         boolean dryRun;
 
         @Option(
@@ -113,7 +113,7 @@ public final class OutboxCommand implements Runnable {
                 try (PreparedStatement select =
                                 conn.prepareStatement(
                                         "SELECT id, created_at, payload, event_type, producer_id,"
-                                            + " integrity_mac FROM carvetrace_outbox ORDER BY id");
+                                                + " integrity_mac FROM carvetrace_outbox ORDER BY id");
                         ResultSet rs = select.executeQuery()) {
                     rs.setFetchSize(batchSize);
                     try (PreparedStatement update =
@@ -132,7 +132,8 @@ public final class OutboxCommand implements Runnable {
                                 legacySkipped++;
                                 continue;
                             }
-                            long createdMs = createdAt == null ? 0L : createdAt.toInstant().toEpochMilli();
+                            long createdMs =
+                                    createdAt == null ? 0L : createdAt.toInstant().toEpochMilli();
                             byte[] preimage =
                                     OutboxMacPreimage.preimage(
                                             id, createdMs, payload, eventType, producerId);

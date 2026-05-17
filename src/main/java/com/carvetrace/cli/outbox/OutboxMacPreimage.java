@@ -12,9 +12,9 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * v0.2.11 — CLI-local canonical preimage + HMAC-SHA256 helper for {@code carvetrace outbox
- * rotate-mac}. Mirrors the canonical layout documented in
- * {@code docs/outbox-integrity-guide.md} and implemented by
- * {@code com.carvetrace.sdk.pro.spring.outbox.integrity.OutboxIntegrityCalculator} :
+ * rotate-mac}. Mirrors the canonical layout documented in {@code docs/outbox-integrity-guide.md}
+ * and implemented by {@code
+ * com.carvetrace.sdk.pro.spring.outbox.integrity.OutboxIntegrityCalculator} :
  *
  * <pre>
  * "carvetrace_outbox_v1\n"
@@ -25,8 +25,8 @@ import javax.crypto.spec.SecretKeySpec;
  *   || u32_be(producerId_utf8.length) || producerId_utf8
  * </pre>
  *
- * <p>The CLI ships this duplicate (instead of importing the starter) to keep the CLI's
- * dependency surface light — the starter pulls JPA + Spring AOP transitively.
+ * <p>The CLI ships this duplicate (instead of importing the starter) to keep the CLI's dependency
+ * surface light — the starter pulls JPA + Spring AOP transitively.
  */
 public final class OutboxMacPreimage {
 
@@ -56,15 +56,11 @@ public final class OutboxMacPreimage {
             out.write(intBe(p.length));
             out.write(p);
             byte[] et =
-                    eventType == null
-                            ? new byte[0]
-                            : eventType.getBytes(StandardCharsets.UTF_8);
+                    eventType == null ? new byte[0] : eventType.getBytes(StandardCharsets.UTF_8);
             out.write(intBe(et.length));
             out.write(et);
             byte[] pid =
-                    producerId == null
-                            ? new byte[0]
-                            : producerId.getBytes(StandardCharsets.UTF_8);
+                    producerId == null ? new byte[0] : producerId.getBytes(StandardCharsets.UTF_8);
             out.write(intBe(pid.length));
             out.write(pid);
             return out.toByteArray();
