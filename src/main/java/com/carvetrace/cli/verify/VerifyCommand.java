@@ -145,9 +145,11 @@ public final class VerifyCommand implements Callable<Integer> {
             return 3;
         }
 
-        // Try to parse as a rendered report first ; if that fails try a spotlight proof ; if
-        // that fails too, try a raw .ctp witness file (USER.REPORT.UPGRADE.V2 Phase 5 /
-        // Decision 8).
+        // Auto-detect : try, in order, the 4 artefact families CarveTrace knows about.
+        //   1. CanonicalReport (USER.REPORT.UPGRADE.V2)
+        //   2. SpotlightProof
+        //   3. .ctp witness file (Phase 5 / Decision 8)
+        //   4. AnnexIvAuditTrailSupplement proto-binary (CARVETRACE.AI_ACT.ANNEX_IV_REPORT)
         try {
             RenderedReport report = RenderedReportParser.parse(bytes);
             return verifyReport(out, err, report);
@@ -160,14 +162,79 @@ public final class VerifyCommand implements Callable<Integer> {
                     CtpFile ctp = CtpFileReader.parse(bytes);
                     return verifyCtp(out, err, ctp);
                 } catch (Exception ctpFail) {
-                    err.println("could not parse file as a CarveTrace artefact ;");
-                    err.println("  report parse error    : " + reportFail.getMessage());
-                    err.println("  spotlight parse error : " + spotFail.getMessage());
-                    err.println("  .ctp parse error      : " + ctpFail.getMessage());
-                    return 3;
+                    try {
+                        com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement supp =
+                                com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement
+                                        .parseFrom(bytes);
+                        if (com.carvetrace.verify.annex_iv.AnnexIvSupplementVerifier.SCHEMA_VERSION
+                                .equals(supp.getSchemaVersion())) {
+                            return verifyAnnexIv(out, err, supp);
+                        }
+                        throw new IllegalArgumentException("not an annex-iv supplement schema");
+                    } catch (Exception annexFail) {
+                        err.println("could not parse file as a CarveTrace artefact ;");
+                        err.println("  report parse error      : " + reportFail.getMessage());
+                        err.println("  spotlight parse error   : " + spotFail.getMessage());
+                        err.println("  .ctp parse error        : " + ctpFail.getMessage());
+                        err.println("  annex-iv parse error    : " + annexFail.getMessage());
+                        return 3;
+                    }
                 }
             }
         }
+    }
+
+    private int verifyAnnexIv(
+            PrintWriter out,
+            PrintWriter err,
+            com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement supp) {
+        out.println("✓ File type           : ANNEX-IV SUPPLEMENT");
+        out.println("  Schema              : " + supp.getSchemaVersion());
+        out.println("  Supplement ID       : " + supp.getSupplementId());
+        out.println(
+                "  Period (HLC)        : "
+                        + supp.getPeriodFromHlc()
+                        + " → "
+                        + supp.getPeriodToHlc());
+        out.println("  Models in period    : " + supp.getModelsInPeriodCount());
+        out.println("  Datasets in period  : " + supp.getDatasetsInPeriodCount());
+        out.println("  Bias observations   : " + supp.getBiasObservationsCount());
+        out.println("  Tampering observations: " + supp.getTamperingObservationsCount());
+        out.println("  Inferences          : " + supp.getInferenceStats().getTotalInferences());
+        out.println("  Audit verdict       : " + supp.getAuditTrail().getIntegrityVerdict());
+        Path resolvedKeyPath = publicKey;
+        if (resolvedKeyPath == null) {
+            PublicKeyDiscovery.Result disc = PublicKeyDiscovery.discover(file);
+            if (!disc.found()) {
+                err.println("⚠ --public-key not supplied and no key found via auto-discovery.");
+                for (Path p : disc.triedLocations()) err.println("    tried: " + p);
+                return 3;
+            }
+            resolvedKeyPath = disc.path();
+            out.println("  Public key (auto)   : " + resolvedKeyPath);
+        }
+        PublicKey pub;
+        try {
+            pub = PemKeyLoader.loadPublic(resolvedKeyPath);
+        } catch (Exception e) {
+            err.println("✗ failed to load public key: " + e.getMessage());
+            return 3;
+        }
+        com.carvetrace.verify.annex_iv.AnnexIvSupplementVerifier.Result res =
+                com.carvetrace.verify.annex_iv.AnnexIvSupplementVerifier.verify(supp, pub);
+        if (!res.ok()) {
+            out.println("✗ Attestation         : FAILED — " + res.reason() + " : " + res.detail());
+            return 2;
+        }
+        out.println("✓ Attestation         : VALID");
+        if ("TAMPER_DETECTED".equals(supp.getAuditTrail().getIntegrityVerdict())) {
+            out.println(
+                    "⚠ Overall: VERIFIED with WARNINGS (audit verdict TAMPER_DETECTED — see"
+                            + " tampering_observations)");
+            return 1;
+        }
+        out.println("Overall: VERIFIED ✓");
+        return 0;
     }
 
     private int verifyReport(PrintWriter out, PrintWriter err, RenderedReport rendered) {

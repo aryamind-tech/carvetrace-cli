@@ -7,8 +7,11 @@ package com.carvetrace.cli.report;
 import com.carvetrace.protocol.ai.proto.AiInferenceEvent;
 import com.carvetrace.protocol.ai.proto.AiSessionEnded;
 import com.carvetrace.protocol.ai.proto.AiSessionStarted;
+import com.carvetrace.protocol.ai.proto.BiasMonitoringEvent;
+import com.carvetrace.protocol.ai.proto.DatasetReferenceEvent;
 import com.carvetrace.protocol.ai.proto.HumanOversightEvent;
 import com.carvetrace.protocol.ai.proto.RetentionEvent;
+import com.carvetrace.protocol.evidence_ai.proto.ModelRegistrationEvent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -85,18 +88,50 @@ public final class EventTypeClassifier {
 
     private static String autoDetectProto(byte[] payload) {
         if (payload == null || payload.length == 0) return "";
-        // Try the AI event family in narrowest-discriminator-first order. A successful parse
-        // that surfaces a SPECIFIC field tagged as 1 (model_hash for AiInferenceEvent,
-        // inference_event_hash for HumanOversightEvent, etc.) is taken as a positive
-        // identification ; generic empty parses don't count.
+        // Protobuf wire format is permissive : payload of one type often parses cleanly as
+        // another type whose fields share wire types at the same numbers. Discrimination
+        // therefore relies on per-type DISTINGUISHING-FIELD invariants (typically a 32-byte
+        // hash that the canonical writer always sets) plus order : the AI Act protos are
+        // tried first because they have multi-field invariants ; AiInference comes next ;
+        // session events last because their string-only field-1 makes them easy to false-
+        // positive.
+
+        // CARVETRACE.AI_ACT.PRIMITIVES — 3 new AI Act lifecycle types FIRST so a Dataset
+        // payload that would otherwise parse as a session event surfaces correctly.
         try {
-            AiInferenceEvent e = AiInferenceEvent.parseFrom(payload);
-            if (e.getModelVersionHash().size() == 32 && !e.getModelId().isEmpty()) {
-                return "ai.inference";
+            DatasetReferenceEvent e = DatasetReferenceEvent.parseFrom(payload);
+            if (!e.getDatasetId().isEmpty()
+                    && e.getDatasetHash().size() == 32
+                    && !e.getDatasetRole().isEmpty()) {
+                return "ai.dataset.reference";
             }
         } catch (Exception ignored) {
             // fall through
         }
+        try {
+            BiasMonitoringEvent e = BiasMonitoringEvent.parseFrom(payload);
+            if (!e.getModelId().isEmpty()
+                    && e.getModelVersionHash().size() == 32
+                    && e.getMetricsCount() > 0) {
+                return "ai.bias.monitoring";
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        try {
+            ModelRegistrationEvent e = ModelRegistrationEvent.parseFrom(payload);
+            // Require non-empty version field (4) to distinguish from a minimal AiInference
+            // payload (which also has string at 1 + 32-byte bytes at 2 but never sets
+            // version since AiInference's field 4 is "decision").
+            if (!e.getModelId().isEmpty()
+                    && e.getModelHash().size() == 32
+                    && !e.getVersion().isEmpty()) {
+                return "ai.model.registration";
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        // HumanOversightEvent : 2 mandatory 32-byte hash fields — strong discriminator.
         try {
             HumanOversightEvent e = HumanOversightEvent.parseFrom(payload);
             if (e.getInferenceEventHash().size() == 32
@@ -106,18 +141,11 @@ public final class EventTypeClassifier {
         } catch (Exception ignored) {
             // fall through
         }
+        // AiInferenceEvent : model_version_hash 32 bytes is mandatory.
         try {
-            AiSessionStarted e = AiSessionStarted.parseFrom(payload);
-            if (!e.getSessionId().isEmpty()) {
-                return "ai.session.started";
-            }
-        } catch (Exception ignored) {
-            // fall through
-        }
-        try {
-            AiSessionEnded e = AiSessionEnded.parseFrom(payload);
-            if (!e.getSessionId().isEmpty()) {
-                return "ai.session.ended";
+            AiInferenceEvent e = AiInferenceEvent.parseFrom(payload);
+            if (e.getModelVersionHash().size() == 32 && !e.getModelId().isEmpty()) {
+                return "ai.inference";
             }
         } catch (Exception ignored) {
             // fall through
@@ -127,6 +155,24 @@ public final class EventTypeClassifier {
             if (e.getPreRetentionChainRoot().size() == 32
                     && e.getPostRetentionChainRoot().size() == 32) {
                 return "ai.retention";
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        // Session events last — tightened with a 32-byte hash discriminator to prevent
+        // false-positives on dataset / inference payloads.
+        try {
+            AiSessionStarted e = AiSessionStarted.parseFrom(payload);
+            if (!e.getSessionId().isEmpty() && e.getModelVersionHash().size() == 32) {
+                return "ai.session.started";
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        try {
+            AiSessionEnded e = AiSessionEnded.parseFrom(payload);
+            if (!e.getSessionId().isEmpty() && e.getSessionStartHash().size() == 32) {
+                return "ai.session.ended";
             }
         } catch (Exception ignored) {
             // fall through
