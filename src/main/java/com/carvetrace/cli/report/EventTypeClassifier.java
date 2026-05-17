@@ -47,8 +47,54 @@ public final class EventTypeClassifier {
     private static final HexFormat HEX = HexFormat.of();
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    /** Empty registry — proto + heuristic only. */
-    public static final EventTypeClassifier DEFAULT = new EventTypeClassifier(Map.of());
+    /**
+     * Out-of-the-box registry seeded with the {@link
+     * com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes} mapping for every AI Act lifecycle
+     * event type CarveTrace emits today. Operators that supply their own registry override / extend
+     * this list ; out-of-the-box, every chain-emitted lifecycle event surfaces with its canonical
+     * label without operator configuration.
+     */
+    public static final EventTypeClassifier DEFAULT = new EventTypeClassifier(seedRegistry());
+
+    private static Map<String, String> seedRegistry() {
+        Map<String, String> m = new HashMap<>();
+        m.put(
+                HEX.formatHex(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.MODEL_REGISTRATION),
+                "ai.model.registration");
+        m.put(
+                HEX.formatHex(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.DATASET_REFERENCE),
+                "ai.dataset.reference");
+        m.put(
+                HEX.formatHex(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.BIAS_MONITORING),
+                "ai.bias.monitoring");
+        m.put(
+                HEX.formatHex(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.BIOMETRIC_MATCH),
+                "ai.biometric.match");
+        m.put(
+                HEX.formatHex(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes
+                                .RETENTION_POLICY_DECLARATION),
+                "lifecycle.retention.policy.declaration");
+        m.put(
+                HEX.formatHex(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes
+                                .RETENTION_ENFORCEMENT),
+                "lifecycle.retention.enforcement");
+        m.put(
+                HEX.formatHex(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.RETENTION_PROOF),
+                "lifecycle.retention.proof");
+        m.put(
+                HEX.formatHex(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes
+                                .SUBJECT_KEY_REVOCATION),
+                "lifecycle.subject.key.revocation");
+        return m;
+    }
 
     private final Map<String, String> schemaHashToType;
 

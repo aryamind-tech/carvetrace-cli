@@ -96,6 +96,62 @@ class EventTypeClassifierTest {
     }
 
     @Test
+    void default_registry_classifies_retention_events_by_schema_hash() {
+        // RetentionPolicyDeclaration, RetentionEnforcement, RetentionProof, SubjectKeyRevocation
+        // are seeded in DEFAULT from LifecycleSchemaHashes, so emitting them with their
+        // schema_hash classifies out-of-the-box (no operator registry JSON required).
+        EventTypeClassifier c = EventTypeClassifier.DEFAULT;
+        assertEquals(
+                "lifecycle.retention.policy.declaration",
+                c.classify(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes
+                                .RETENTION_POLICY_DECLARATION,
+                        new byte[0]));
+        assertEquals(
+                "lifecycle.retention.enforcement",
+                c.classify(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes
+                                .RETENTION_ENFORCEMENT,
+                        new byte[0]));
+        assertEquals(
+                "lifecycle.retention.proof",
+                c.classify(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.RETENTION_PROOF,
+                        new byte[0]));
+        assertEquals(
+                "lifecycle.subject.key.revocation",
+                c.classify(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes
+                                .SUBJECT_KEY_REVOCATION,
+                        new byte[0]));
+    }
+
+    @Test
+    void default_registry_classifies_ai_act_lifecycle_events_by_schema_hash() {
+        EventTypeClassifier c = EventTypeClassifier.DEFAULT;
+        assertEquals(
+                "ai.model.registration",
+                c.classify(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.MODEL_REGISTRATION,
+                        new byte[0]));
+        assertEquals(
+                "ai.dataset.reference",
+                c.classify(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.DATASET_REFERENCE,
+                        new byte[0]));
+        assertEquals(
+                "ai.bias.monitoring",
+                c.classify(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.BIAS_MONITORING,
+                        new byte[0]));
+        assertEquals(
+                "ai.biometric.match",
+                c.classify(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.BIOMETRIC_MATCH,
+                        new byte[0]));
+    }
+
+    @Test
     void proto_auto_detect_biometric_match() {
         com.carvetrace.protocol.ai.proto.BiometricMatchEvent ev =
                 com.carvetrace.protocol.ai.proto.BiometricMatchEvent.newBuilder()
