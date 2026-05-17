@@ -7,9 +7,12 @@ package com.carvetrace.cli.report;
 import com.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
 import com.carvetrace.cli.reconcile.report.PemKeyLoader;
 import com.carvetrace.cli.report.ReportEventManifestBuilder.ManifestAndOversight;
+import com.carvetrace.cli.tamper.TamperReportEmitter;
+import com.carvetrace.protocol.event.EventHash;
 import com.carvetrace.protocol.report.proto.Article12Coverage;
 import com.carvetrace.protocol.report.proto.Attestation;
 import com.carvetrace.protocol.report.proto.CanonicalReport;
+import com.carvetrace.protocol.tamper.proto.TamperType;
 import com.carvetrace.verify.report.AttestationSigner;
 import com.carvetrace.verify.report.CanonicalReportBuilder;
 import com.carvetrace.verify.report.render.HtmlReportRenderer;
@@ -205,6 +208,12 @@ public final class ReportCommand implements Callable<Integer> {
                         ? EventTypeClassifier.loadRegistry(eventTypeRegistry)
                         : EventTypeClassifier.DEFAULT;
         ReportEventManifestBuilder manifestBuilder = new ReportEventManifestBuilder(classifier);
+        // USER.REPORT.UPGRADE.V2 D3 — chain-link divergence detection during the report walk.
+        // When found, ReportCommand emits a sibling .tamp file alongside the main report and
+        // flips the main report's verdict to TAMPERING_DETECTED.
+        TamperReportEmitter.Divergence divergence = null;
+        long walkStart = System.currentTimeMillis();
+        EventHash lastSeenHash = null;
         RocksDbCarveDataReader.OpenMode mode =
                 readOnly
                         ? RocksDbCarveDataReader.OpenMode.READ_ONLY
@@ -218,6 +227,26 @@ public final class ReportCommand implements Callable<Integer> {
                 if (hlc < minHlc) minHlc = hlc;
                 if (hlc > maxHlc) maxHlc = hlc;
                 count++;
+                // Divergence check : non-genesis events must link parent_hash to previous event.
+                if (divergence == null
+                        && lastSeenHash != null
+                        && !lastSeenHash.equals(ix.event().parentHash())) {
+                    divergence =
+                            new TamperReportEmitter.Divergence(
+                                    TamperType.TAMPER_CHAIN_LINK_BROKEN,
+                                    ix.chainPosition(),
+                                    ix.event().hash().toByteArray(),
+                                    lastSeenHash.toByteArray(),
+                                    ix.event().parentHash().toByteArray(),
+                                    "event "
+                                            + ix.chainPosition()
+                                            + ".parent_hash != previous event.hash",
+                                    "chain_integrity",
+                                    ix.event().hlc(),
+                                    count,
+                                    0); // duration filled in below
+                }
+                lastSeenHash = ix.event().hash();
                 lastHash = ix.event().hash().toByteArray();
                 manifestBuilder.accept(ix.event(), ix.chainPosition());
             }
@@ -275,10 +304,49 @@ public final class ReportCommand implements Callable<Integer> {
                 sourceName == null || sourceName.isBlank()
                         ? carveData.getFileName().toString()
                         : sourceName;
+        // If we detected a divergence, emit a sibling .tamp file and flip the main report's
+        // verdict from VERIFIED to TAMPERING_DETECTED so the rendered output makes the
+        // incident visible to the operator.
+        CanonicalReport.Verdict mainVerdict = CanonicalReport.Verdict.VERIFIED;
+        if (divergence != null) {
+            long walkDuration = System.currentTimeMillis() - walkStart;
+            TamperReportEmitter.Divergence withDuration =
+                    new TamperReportEmitter.Divergence(
+                            divergence.type(),
+                            divergence.firstDivergenceSeq(),
+                            divergence.firstDivergenceEventHash(),
+                            divergence.expectedParentHash(),
+                            divergence.actualParentHash(),
+                            divergence.reason(),
+                            divergence.axisAttribution(),
+                            divergence.divergenceHlc(),
+                            divergence.eventsChecked(),
+                            walkDuration);
+            Path tampOutput =
+                    output.resolveSibling(
+                            output.getFileName().toString().replaceAll("\\.[^./]*$", "") + ".tamp");
+            TamperReportEmitter.emit(
+                    producerId,
+                    producerDisplayName,
+                    shardId,
+                    fingerprint,
+                    carveData.toString(),
+                    priv,
+                    tsaAnchorsDir,
+                    withDuration,
+                    tampOutput);
+            mainVerdict = CanonicalReport.Verdict.TAMPERING_DETECTED;
+            err.println(
+                    "⚠ chain divergence detected at seq="
+                            + divergence.firstDivergenceSeq()
+                            + " ; signed TamperReport written to "
+                            + tampOutput);
+        }
+
         CanonicalReport canonical =
                 new CanonicalReportBuilder()
                         .generatedAtHlc(generatedAtHlc)
-                        .verdict(CanonicalReport.Verdict.VERIFIED)
+                        .verdict(mainVerdict)
                         .carveDataSource(carveData.toString())
                         .externalSource("")
                         .sourceType("")

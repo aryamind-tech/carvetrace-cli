@@ -5,26 +5,16 @@
 package com.carvetrace.cli.tamper;
 
 import com.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
-import com.carvetrace.cli.reconcile.report.CanonicalReportFromReconcileAdapter;
 import com.carvetrace.cli.reconcile.report.PemKeyLoader;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.event.EventHash;
-import com.carvetrace.protocol.report.proto.Attestation;
-import com.carvetrace.protocol.report.proto.TsaAnchor;
-import com.carvetrace.protocol.tamper.proto.TamperReport;
 import com.carvetrace.protocol.tamper.proto.TamperType;
-import com.carvetrace.verify.tamper.TamperReportSigner;
-import com.carvetrace.verify.tamper.TamperWindowCalculator;
-import com.google.protobuf.ByteString;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.PrivateKey;
 import java.security.PublicKey;
-import java.time.Instant;
-import java.time.format.DateTimeFormatter;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
@@ -125,7 +115,7 @@ public final class TamperReportCommand implements Callable<Integer> {
 
         long start = System.currentTimeMillis();
         long eventsChecked = 0;
-        DivergenceFinding finding = null;
+        TamperReportEmitter.Divergence divergence = null;
         EventHash lastSeenHash = null;
         RocksDbCarveDataReader.OpenMode mode =
                 readOnly
@@ -143,8 +133,8 @@ public final class TamperReportCommand implements Callable<Integer> {
                     EventHash expectedParent = lastSeenHash;
                     EventHash actualParent = e.parentHash();
                     if (!expectedParent.equals(actualParent)) {
-                        finding =
-                                new DivergenceFinding(
+                        divergence =
+                                new TamperReportEmitter.Divergence(
                                         TamperType.TAMPER_CHAIN_LINK_BROKEN,
                                         ix.chainPosition(),
                                         e.hash().toByteArray(),
@@ -154,7 +144,9 @@ public final class TamperReportCommand implements Callable<Integer> {
                                                 + ix.chainPosition()
                                                 + ".parent_hash != previous event.hash",
                                         "chain_integrity",
-                                        e.hlc());
+                                        e.hlc(),
+                                        eventsChecked,
+                                        0);
                         break;
                     }
                 }
@@ -162,7 +154,7 @@ public final class TamperReportCommand implements Callable<Integer> {
             }
         }
         long durationMs = System.currentTimeMillis() - start;
-        if (finding == null) {
+        if (divergence == null) {
             out.println(
                     "chain clean — no tamper-report emitted (checked "
                             + eventsChecked
@@ -172,70 +164,35 @@ public final class TamperReportCommand implements Callable<Integer> {
             return 1;
         }
 
-        // Compute TSA window.
-        List<TsaAnchor> anchors =
-                tsaAnchorsDir != null
-                        ? CanonicalReportFromReconcileAdapter.loadAnchorsFromDir(tsaAnchorsDir)
-                        : List.of();
-        TamperWindowCalculator.Window window =
-                TamperWindowCalculator.compute(anchors, finding.divergenceHlc);
-
-        long generatedAtHlc = System.currentTimeMillis();
-        TamperReport.Builder b =
-                TamperReport.newBuilder()
-                        .setSchemaVersion("carvetrace.tamper-report.v1")
-                        .setGeneratedAtHlc(generatedAtHlc)
-                        .setGeneratedAtUtc(toUtc(generatedAtHlc))
-                        .setProducerId(producerId)
-                        .setProducerDisplayName(producerDisplayName)
-                        .setProducerShardId(shardId)
-                        .setProducerKeyFingerprint(ByteString.copyFrom(fingerprint))
-                        .setCarveDataSource(carveData.toString())
-                        .setType(finding.type)
-                        .setFirstDivergenceSeq(finding.seq)
-                        .setFirstDivergenceEventHash(ByteString.copyFrom(finding.eventHash))
-                        .setExpectedParentHash(ByteString.copyFrom(finding.expectedParent))
-                        .setActualParentHash(ByteString.copyFrom(finding.actualParent))
-                        .setDivergenceReason(finding.reason)
-                        .setAxisAttribution(finding.axis)
-                        .setEventsChecked(eventsChecked)
-                        .setCheckDurationMs(durationMs)
-                        .setDetectionWindowUtc(window.windowText());
-        window.preDivergenceAnchor().ifPresent(b::setPreDivergenceAnchor);
-        window.postDivergenceAnchor().ifPresent(b::setPostDivergenceAnchor);
-
-        TamperReport unsigned = b.build();
-        Attestation att = TamperReportSigner.sign(unsigned, priv, fingerprint);
-        TamperReport signed = unsigned.toBuilder().setAttestation(att).build();
-
-        // Emit proto-binary bytes. The verifier reads back via TamperReport.parseFrom + the
-        // TamperReportVerifier signature check. Binary keeps determinism, avoids a new
-        // protobuf-java-util dependency on the CLI module, and matches the byte-identity
-        // discipline used for CanonicalReport's signing payload.
-        Files.write(output, signed.toByteArray());
+        TamperReportEmitter.Divergence withDuration =
+                new TamperReportEmitter.Divergence(
+                        divergence.type(),
+                        divergence.firstDivergenceSeq(),
+                        divergence.firstDivergenceEventHash(),
+                        divergence.expectedParentHash(),
+                        divergence.actualParentHash(),
+                        divergence.reason(),
+                        divergence.axisAttribution(),
+                        divergence.divergenceHlc(),
+                        eventsChecked,
+                        durationMs);
+        TamperReportEmitter.emit(
+                producerId,
+                producerDisplayName,
+                shardId,
+                fingerprint,
+                carveData.toString(),
+                priv,
+                tsaAnchorsDir,
+                withDuration,
+                output);
         out.println(
                 "tamper-report emitted : type="
-                        + finding.type
+                        + divergence.type()
                         + " divergence_seq="
-                        + finding.seq
-                        + " window="
-                        + window.windowText()
+                        + divergence.firstDivergenceSeq()
                         + " → "
                         + output);
         return 0;
     }
-
-    private static String toUtc(long hlcMillis) {
-        return DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(hlcMillis));
-    }
-
-    private record DivergenceFinding(
-            TamperType type,
-            long seq,
-            byte[] eventHash,
-            byte[] expectedParent,
-            byte[] actualParent,
-            String reason,
-            String axis,
-            long divergenceHlc) {}
 }
