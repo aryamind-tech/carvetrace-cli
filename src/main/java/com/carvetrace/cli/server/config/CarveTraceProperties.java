@@ -102,4 +102,19 @@ public class CarveTraceProperties {
     public void setServerBind(String serverBind) {
         this.serverBind = serverBind;
     }
+
+    /**
+     * CARVETRACE.UI.PROD_GRADE_ESSENTIAL — operator-configured directory where generated reports
+     * persist alongside the in-memory store. Empty string disables on-disk persistence
+     * (memory-only).
+     */
+    private String reportsDir = "";
+
+    public String getReportsDir() {
+        return reportsDir;
+    }
+
+    public void setReportsDir(String reportsDir) {
+        this.reportsDir = reportsDir == null ? "" : reportsDir;
+    }
 }

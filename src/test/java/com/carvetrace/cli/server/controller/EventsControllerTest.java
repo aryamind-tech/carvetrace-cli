@@ -57,7 +57,14 @@ class EventsControllerTest {
                                 "sig",
                                 "payload",
                                 "{...}",
-                                java.util.List.of()));
+                                java.util.List.of(),
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                true));
 
         mvc.perform(get("/api/v1/events/abc"))
                 .andExpect(status().isOk())

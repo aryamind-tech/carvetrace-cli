@@ -18,4 +18,12 @@ public record EventDetailDto(
         String signature,
         String payloadHex,
         String payloadPreview,
-        List<String> intendedAfter) {}
+        List<String> intendedAfter,
+        // CARVETRACE.UI.PROD_GRADE_ESSENTIAL F1 — crypto-visible fields
+        String nextHash,
+        Long preAnchorHlc,
+        String preAnchorUtc,
+        Long postAnchorHlc,
+        String postAnchorUtc,
+        Boolean signatureValid,
+        Boolean chainPositionValid) {}

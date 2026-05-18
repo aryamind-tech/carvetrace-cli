@@ -480,7 +480,8 @@ public final class VerifyCommand implements Callable<Integer> {
                         + " IV supplement, RetentionProof, TamperReport, CanonicalReport,"
                         + " SpotlightProof.");
         out.println(
-                "                        See: https://github.com/aryamind-tech/carvetrace/blob/main/docs/migration/ctp-removal.md");
+                "                        See: docs/migration/ctp-removal.md in the"
+                        + " carvetrace repo for migration paths.");
         out.println("✓ File type           : CTP (witness proof, deprecated)");
         out.println("  Subject events      : " + ctp.proof().getSubject().getEventCount());
         VerificationReport rep = CtpVerifier.verify(ctp);

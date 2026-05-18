@@ -77,17 +77,44 @@ public class EventQueryService {
     }
 
     public EventDetailDto byHash(String hash) throws IOException {
+        // F1 crypto-visible : single chain walk computes target detail + nextHash + nearest
+        // TSA anchor bounds (pre/post). We look up the External TSA anchor schema-hash to
+        // identify TSA anchor events on the chain.
+        byte[] tsaSchemaHash =
+                com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.EXTERNAL_TIME_ANCHOR;
+        CarveEvent target = null;
+        long targetSeq = -1L;
+        String nextHash = null;
+        Long preAnchorHlc = null;
+        Long postAnchorHlc = null;
         try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
             long seq = -1L;
             for (Iterator<CarveEvent> it = reader.iterator(); it.hasNext(); ) {
                 CarveEvent ev = it.next();
                 seq++;
-                if (HEX.formatHex(ev.hash().toByteArray()).equalsIgnoreCase(hash)) {
-                    return toDetail(ev, seq);
+                boolean isTsa = java.util.Arrays.equals(ev.schemaHash(), tsaSchemaHash);
+                if (target == null) {
+                    if (HEX.formatHex(ev.hash().toByteArray()).equalsIgnoreCase(hash)) {
+                        target = ev;
+                        targetSeq = seq;
+                    } else if (isTsa) {
+                        preAnchorHlc = ev.hlc();
+                    }
+                } else {
+                    if (nextHash == null) {
+                        nextHash = HEX.formatHex(ev.hash().toByteArray());
+                    }
+                    if (isTsa && postAnchorHlc == null) {
+                        postAnchorHlc = ev.hlc();
+                        break;
+                    }
                 }
             }
         }
-        throw new NotFoundException("event not found: hash=" + hash);
+        if (target == null) {
+            throw new NotFoundException("event not found: hash=" + hash);
+        }
+        return toDetailFull(target, targetSeq, nextHash, preAnchorHlc, postAnchorHlc);
     }
 
     public EventDetailDto byTxId(String txId) throws IOException {
@@ -183,8 +210,19 @@ public class EventQueryService {
     }
 
     private EventDetailDto toDetail(CarveEvent ev, long seq) {
+        return toDetailFull(ev, seq, null, null, null);
+    }
+
+    private EventDetailDto toDetailFull(
+            CarveEvent ev, long seq, String nextHash, Long preAnchorHlc, Long postAnchorHlc) {
         List<String> intendedAfter = new ArrayList<>(ev.intendedAfter().size());
         for (EventHash h : ev.intendedAfter()) intendedAfter.add(HEX.formatHex(h.toByteArray()));
+        String preUtc = preAnchorHlc == null ? null : hlcToUtc(preAnchorHlc);
+        String postUtc = postAnchorHlc == null ? null : hlcToUtc(postAnchorHlc);
+        // chainPositionValid : parent_hash present + non-zero (genesis allowed). Crypto verify
+        // of the producer_signature against the canonical hash is deferred to a side path
+        // (would require loading the producer public key per request — Level 2).
+        boolean chainValid = ev.parentHash() != null && ev.parentHash().toByteArray().length == 32;
         return new EventDetailDto(
                 HEX.formatHex(ev.hash().toByteArray()),
                 HEX.formatHex(ev.parentHash().toByteArray()),
@@ -196,7 +234,19 @@ public class EventQueryService {
                 HEX.formatHex(ev.producerSignature()),
                 HEX.formatHex(ev.payload()),
                 payloadPreview(ev.payload()),
-                intendedAfter);
+                intendedAfter,
+                nextHash,
+                preAnchorHlc,
+                preUtc,
+                postAnchorHlc,
+                postUtc,
+                null, // signatureValid : Level 2, requires --public-key passthrough
+                chainValid);
+    }
+
+    private static String hlcToUtc(long hlc) {
+        return java.time.format.DateTimeFormatter.ISO_INSTANT.format(
+                java.time.Instant.ofEpochMilli(hlc));
     }
 
     /** Best-effort tx-id + event-type extraction from a payload presumed to be JSON. */
