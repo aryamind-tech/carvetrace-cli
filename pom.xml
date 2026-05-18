@@ -225,6 +225,16 @@
                     <groupId>com.carvetrace</groupId>
                     <artifactId>store-server</artifactId>
                 </exclusion>
+                <!-- CARVETRACE.OTS.COMPLETE_ROUNDTRIP — the OTS library jar shades
+                     ancient com.google.protobuf classes (vintage 2014, protobuf 2.x
+                     ABI) that poison the modern protobuf-java 3.25.x runtime when
+                     pulled transitively here. Exclude transitively ; re-add as a
+                     direct dep AFTER protobuf-java below so the modern classes win
+                     classpath order. -->
+                <exclusion>
+                    <groupId>com.eternitywall</groupId>
+                    <artifactId>java-opentimestamps</artifactId>
+                </exclusion>
             </exclusions>
         </dependency>
 
@@ -276,6 +286,29 @@
             <artifactId>protobuf-java</artifactId>
             <version>${protobuf.version}</version>
         </dependency>
+
+        <!-- CARVETRACE.OTS.COMPLETE_ROUNDTRIP — OpenTimestamps client. Re-added
+             here as a DIRECT dep (was transitive via carvetrace-verify, excluded
+             above) AFTER protobuf-java so the modern protobuf-java 3.25.x classes
+             win classpath order over the OTS jar's vintage-2014 shaded copies.
+             Per operator decision B1, this artefact is EXCLUDED from the
+             maven-shade-plugin uber-jar (see <maven-shade-plugin> filters below)
+             and shipped un-shaded in target/lib/ to satisfy LGPL-3 §4. -->
+        <dependency>
+            <groupId>com.eternitywall</groupId>
+            <artifactId>java-opentimestamps</artifactId>
+            <version>1.20</version>
+            <!-- scope=runtime so the test/compile classpath is NOT poisoned by the
+                 OTS jar's BUNDLED-IN com.google.protobuf 2.x classes AND BUNDLED-IN
+                 org.slf4j.impl.SimpleLoggerFactory (those classes are shaded inside
+                 the jar itself ; Maven <exclusion> cannot remove them). CarveTrace-CLI
+                 source never references com.eternitywall.* directly — OtsService is
+                 the seam in carvetrace-verify — so runtime scope is sufficient. At
+                 actual runtime the launcher.sh stub adds target/lib/*.jar to the
+                 classpath (split-shade per B1). -->
+            <scope>runtime</scope>
+        </dependency>
+
         <dependency>
             <groupId>io.grpc</groupId>
             <artifactId>grpc-protobuf</artifactId>
@@ -510,6 +543,21 @@
                     <environmentVariables>
                         <CARVETRACE_ALLOW_LOOSE_PEM_PERMS>1</CARVETRACE_ALLOW_LOOSE_PEM_PERMS>
                     </environmentVariables>
+                    <!--
+                        CARVETRACE.OTS.COMPLETE_ROUNDTRIP — exclude the OpenTimestamps
+                        library from the TEST classpath. The 1.20 jar bundles
+                        org.slf4j.impl.SimpleLoggerFactory which collides with Spring
+                        Boot's Logback in Spring tests ("LoggerFactory is not a Logback
+                        LoggerContext"). It also bundles vintage protobuf 2.x classes.
+                        At actual runtime the launcher.sh stub adds the OTS jar from
+                        target/lib/ to the classpath, so production behaviour is
+                        unaffected. Production tests that actually need to invoke
+                        DefaultOtsService should be wired as a separate integration
+                        profile (see docs/ots-e2e-test.md).
+                    -->
+                    <classpathDependencyExcludes>
+                        <classpathDependencyExclude>com.eternitywall:java-opentimestamps</classpathDependencyExclude>
+                    </classpathDependencyExcludes>
                 </configuration>
             </plugin>
 
@@ -624,6 +672,44 @@
                                     </excludes>
                                 </filter>
                             </filters>
+                            <!-- CARVETRACE.OTS.COMPLETE_ROUNDTRIP — operator decision B1.
+                                 The OpenTimestamps library is LGPL-3 ; shading it into the
+                                 uber-jar would conflict with LGPL §4's "user must be able to
+                                 replace the LGPL component" obligation. Keep it OUT of the
+                                 shade ; the maven-dependency-plugin execution below copies
+                                 it un-shaded into target/lib/, and the launcher.sh stub adds
+                                 lib/* to the classpath at runtime so OtsService can load. -->
+                            <artifactSet>
+                                <excludes>
+                                    <exclude>com.eternitywall:java-opentimestamps</exclude>
+                                </excludes>
+                            </artifactSet>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- CARVETRACE.OTS.COMPLETE_ROUNDTRIP B1 — copy the LGPL OTS jar into
+                 target/lib/ un-shaded so it lives adjacent to the launcher and can
+                 be swapped at any time by the user without rebuilding CarveTrace. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-lgpl-libs</id>
+                        <phase>package</phase>
+                        <goals><goal>copy</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>com.eternitywall</groupId>
+                                    <artifactId>java-opentimestamps</artifactId>
+                                    <version>1.20</version>
+                                    <type>jar</type>
+                                </artifactItem>
+                            </artifactItems>
                         </configuration>
                     </execution>
                 </executions>

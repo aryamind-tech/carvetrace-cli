@@ -84,6 +84,19 @@ public final class SpotlightCommand implements Callable<Integer> {
     @Option(names = "--verbose", description = "Verbose output")
     boolean verbose;
 
+    @Option(
+            names = "--track-emission",
+            description =
+                    "After writing the spotlight proof, append a ReportEmittedEvent to the"
+                            + " chain. Requires --signing-key + the live producer writer to be"
+                            + " stopped (RocksDB single-writer).")
+    boolean trackEmission;
+
+    @Option(
+            names = "--signing-key",
+            description = "PKCS#8 PEM EC private key (only required when --track-emission is set).")
+    Path signingKey;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
@@ -197,6 +210,35 @@ public final class SpotlightCommand implements Callable<Integer> {
                             + matchIndex
                             + " segment="
                             + segment.size());
+        }
+        if (trackEmission) {
+            if (signingKey == null) {
+                err.println(
+                        "warning : --track-emission requires --signing-key ; skipping chain trace");
+            } else {
+                try {
+                    long size = java.nio.file.Files.size(output);
+                    com.carvetrace.protocol.event.EventHash trackingHash =
+                            com.carvetrace.cli.aiact.ReportEmissionTracker.emit(
+                                    carveData,
+                                    signingKey,
+                                    producerId,
+                                    shardId,
+                                    "spotlight-proof",
+                                    new byte[0],
+                                    output,
+                                    format,
+                                    0L,
+                                    0L,
+                                    "",
+                                    false,
+                                    size);
+                    out.println("ReportEmittedEvent tracked : " + trackingHash.toHex());
+                } catch (Exception e) {
+                    err.println(
+                            "warning : --track-emission failed (continuing) : " + e.getMessage());
+                }
+            }
         }
         return 0;
     }

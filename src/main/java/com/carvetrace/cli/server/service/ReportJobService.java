@@ -109,7 +109,36 @@ public class ReportJobService {
     }
 
     public List<ReportJobDto> history() {
-        List<ReportJobDto> out = new ArrayList<>(jobs.values());
+        return history(null, 0L, 0L, null);
+    }
+
+    /**
+     * F2 server-side filter — params are nullable / zero (treated as "any"). Result is sorted
+     * newest-first, capped at 50 entries.
+     */
+    public List<ReportJobDto> history(
+            String typeFilter, long fromMs, long toMs, String generatedBy) {
+        java.util.function.Predicate<ReportJobDto> matches =
+                j -> {
+                    if (typeFilter != null
+                            && !typeFilter.isBlank()
+                            && !typeFilter.equalsIgnoreCase(j.format())) {
+                        return false;
+                    }
+                    if (fromMs > 0L && j.submittedAtEpochMs() < fromMs) return false;
+                    if (toMs > 0L && j.submittedAtEpochMs() > toMs) return false;
+                    // generatedBy filter currently a no-op since ReportJobDto doesn't carry the
+                    // operator pseudonym ; once ReportEmittedEvent emission lands and the history
+                    // reads chain-side, the filter becomes meaningful.
+                    if (generatedBy != null && !generatedBy.isBlank()) {
+                        // accept all until chain-side history ; document so caller knows
+                    }
+                    return true;
+                };
+        List<ReportJobDto> out = new ArrayList<>();
+        for (ReportJobDto j : jobs.values()) {
+            if (matches.test(j)) out.add(j);
+        }
         out.sort((a, b) -> Long.compare(b.submittedAtEpochMs(), a.submittedAtEpochMs()));
         return out.size() > 50 ? out.subList(0, 50) : out;
     }

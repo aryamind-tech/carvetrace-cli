@@ -68,8 +68,21 @@ public class ReportController {
 
     @GetMapping("/history")
     @PreAuthorize("hasRole('VIEWER')")
-    public List<ReportJobDto> history() {
-        return service.history();
+    public List<ReportJobDto> history(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String type,
+            @org.springframework.web.bind.annotation.RequestParam(
+                            name = "from_hlc",
+                            defaultValue = "0")
+                    long fromHlc,
+            @org.springframework.web.bind.annotation.RequestParam(
+                            name = "to_hlc",
+                            defaultValue = "0")
+                    long toHlc,
+            @org.springframework.web.bind.annotation.RequestParam(
+                            name = "generated_by",
+                            required = false)
+                    String generatedBy) {
+        return service.history(type, fromHlc, toHlc, generatedBy);
     }
 
     @GetMapping("/{jobId}/download")

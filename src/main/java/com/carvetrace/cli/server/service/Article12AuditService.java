@@ -119,6 +119,7 @@ public class Article12AuditService {
         reportStore.put(canonicalHex, protoBytes);
 
         // Optionally write to disk if reports dir configured.
+        Path persistedAt = null;
         try {
             String dir = props.getReportsDir();
             if (dir != null && !dir.isEmpty()) {
@@ -128,9 +129,34 @@ public class Article12AuditService {
                                 "article-12-coverage-" + canonicalHex.substring(0, 16) + ".pb");
                 Files.createDirectories(p.getParent());
                 Files.write(p, protoBytes);
+                persistedAt = p;
             }
         } catch (Exception ignored) {
             // best-effort persistence ; in-memory store is authoritative
+        }
+
+        // Emit ReportEmittedEvent (best-effort). Skipped when signing key not loaded or
+        // when chain-write fails (live writer holding the RocksDB lock). The audit result
+        // itself is unaffected.
+        if (signing.isLoaded() && req.tsaAnchorNow()) {
+            try {
+                com.carvetrace.cli.aiact.ReportEmissionTracker.emit(
+                        Path.of(props.getDataPath()),
+                        Path.of(props.getSigningKeyPath()),
+                        props.getProducerId(),
+                        props.getShardId(),
+                        "article-12-coverage",
+                        att.getCanonicalHash().toByteArray(),
+                        persistedAt == null ? Path.of("/dev/null") : persistedAt,
+                        "proto",
+                        req.fromHlc(),
+                        req.toHlc(),
+                        "",
+                        false,
+                        protoBytes.length);
+            } catch (Exception ignored) {
+                // best-effort ; the audit result is independent of chain-trace success
+            }
         }
 
         // Convert to DTO.

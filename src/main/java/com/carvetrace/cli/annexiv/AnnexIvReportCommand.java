@@ -213,6 +213,21 @@ public final class AnnexIvReportCommand implements Callable<Integer> {
         long oversightReject = 0;
         Set<String> distinctReviewers = new HashSet<>();
 
+        // CARVETRACE.UI.PROD_GRADE_ESSENTIAL — biometric + operator stat accumulators
+        long biometricTotal = 0;
+        long biometricWithOversight = 0;
+        long biometricRealTimePublic = 0;
+        Map<String, Long> biometricByOutcome = new LinkedHashMap<>();
+        Map<String, Long> biometricByModality = new LinkedHashMap<>();
+        Map<String, Long> biometricByRefDb = new LinkedHashMap<>();
+        Set<String> distinctMatcherHashes = new HashSet<>();
+
+        long sessionTotal = 0;
+        long sessionWithOperator = 0;
+        long sessionWithoutOperator = 0;
+        Map<String, Long> sessionsByOperatorType = new LinkedHashMap<>();
+        Map<String, Long> sessionsByOperatorPseudonym = new LinkedHashMap<>();
+
         RocksDbCarveDataReader.OpenMode mode =
                 readOnly
                         ? RocksDbCarveDataReader.OpenMode.READ_ONLY
@@ -330,6 +345,51 @@ public final class AnnexIvReportCommand implements Callable<Integer> {
                             inferencesWithOversight++;
                         }
                     }
+                    case "ai.biometric.match" -> {
+                        com.carvetrace.protocol.ai.proto.BiometricMatchEvent bme =
+                                com.carvetrace.protocol.ai.proto.BiometricMatchEvent.parseFrom(
+                                        e.payload());
+                        biometricTotal++;
+                        biometricByOutcome.merge(bme.getOutcome().name(), 1L, Long::sum);
+                        if (!bme.getInputModality().isEmpty()) {
+                            biometricByModality.merge(bme.getInputModality(), 1L, Long::sum);
+                        }
+                        if (!bme.getReferenceDatabaseId().isEmpty()) {
+                            biometricByRefDb.merge(bme.getReferenceDatabaseId(), 1L, Long::sum);
+                        }
+                        if (bme.getDecisionReferencedOversight().size() == 32) {
+                            biometricWithOversight++;
+                        }
+                        if (bme.getRealTimeInPublic()) biometricRealTimePublic++;
+                        if (bme.getModelVersionHash().size() == 32) {
+                            distinctMatcherHashes.add(
+                                    bytesToHex(bme.getModelVersionHash().toByteArray()));
+                        }
+                    }
+                    case "ai.session.started" -> {
+                        com.carvetrace.protocol.ai.proto.AiSessionEvent envelope =
+                                com.carvetrace.protocol.ai.proto.AiSessionEvent.parseFrom(
+                                        e.payload());
+                        if (envelope.getEventCase()
+                                == com.carvetrace.protocol.ai.proto.AiSessionEvent.EventCase
+                                        .STARTED) {
+                            sessionTotal++;
+                            com.carvetrace.protocol.ai.proto.AiSessionStarted started =
+                                    envelope.getStarted();
+                            if (started.hasOperator()) {
+                                sessionWithOperator++;
+                                com.carvetrace.protocol.ai.proto.OperatorIdentity op =
+                                        started.getOperator();
+                                sessionsByOperatorType.merge(op.getType().name(), 1L, Long::sum);
+                                if (!op.getOperatorPseudonym().isEmpty()) {
+                                    sessionsByOperatorPseudonym.merge(
+                                            op.getOperatorPseudonym(), 1L, Long::sum);
+                                }
+                            } else {
+                                sessionWithoutOperator++;
+                            }
+                        }
+                    }
                     default -> {
                         // unknown / unclassified event — ignored for statistical sections
                     }
@@ -381,6 +441,28 @@ public final class AnnexIvReportCommand implements Callable<Integer> {
                         ? CanonicalReportFromReconcileAdapter.loadAnchorsFromDir(tsaAnchorsDir)
                         : List.of();
 
+        // Build BiometricMatchStatistics + OperatorActivityStatistics (only populated when
+        // chain contained those events ; default-zero otherwise).
+        com.carvetrace.protocol.annex_iv.proto.BiometricMatchStatistics.Builder biometricStatsB =
+                com.carvetrace.protocol.annex_iv.proto.BiometricMatchStatistics.newBuilder()
+                        .setTotalMatches(biometricTotal)
+                        .setMatchesWithOversight(biometricWithOversight)
+                        .setRealTimeInPublicCount(biometricRealTimePublic);
+        biometricByOutcome.forEach(biometricStatsB::putMatchesByOutcome);
+        biometricByModality.forEach(biometricStatsB::putMatchesByModality);
+        biometricByRefDb.forEach(biometricStatsB::putMatchesByReferenceDatabase);
+        distinctMatcherHashes.forEach(biometricStatsB::addDistinctMatcherModelHashes);
+
+        double identCov = sessionTotal == 0 ? 0.0 : 100.0 * sessionWithOperator / sessionTotal;
+        com.carvetrace.protocol.annex_iv.proto.OperatorActivityStatistics.Builder operatorStatsB =
+                com.carvetrace.protocol.annex_iv.proto.OperatorActivityStatistics.newBuilder()
+                        .setTotalSessions(sessionTotal)
+                        .setSessionsWithIdentifiedOperator(sessionWithOperator)
+                        .setSessionsWithoutIdentifiedOperator(sessionWithoutOperator)
+                        .setIdentificationCoveragePercent(identCov);
+        sessionsByOperatorType.forEach(operatorStatsB::putSessionsByOperatorType);
+        sessionsByOperatorPseudonym.forEach(operatorStatsB::putSessionsByOperatorPseudonym);
+
         long now = System.currentTimeMillis();
         AnnexIvSupplementBuilder ab =
                 new AnnexIvSupplementBuilder()
@@ -406,6 +488,8 @@ public final class AnnexIvReportCommand implements Callable<Integer> {
                         .oversightStats(hosb.build())
                         .auditTrail(audit)
                         .inferenceStats(isb.build())
+                        .biometricStats(biometricStatsB.build())
+                        .operatorStats(operatorStatsB.build())
                         .tsaAnchors(tsaAnchors);
         byte[] parentHash = hexToBytes(parentCanonicalHashHex);
         if (parentHash.length == 32) ab.parentCanonicalHash(parentHash);
