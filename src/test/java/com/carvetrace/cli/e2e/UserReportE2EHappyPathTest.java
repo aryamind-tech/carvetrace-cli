@@ -97,7 +97,9 @@ class UserReportE2EHappyPathTest {
         Path opPem = writePem(tmp);
         Path output = tmp.resolve("monthly.pdf");
 
-        // 2. Operator runs `carvetrace report --tsa-anchor-now` pointing at a mock TSA.
+        // 2. Operator runs `carvetrace report` pointing at a mock TSA. ANCHOR_SIMPLIFICATION :
+        // TSA is now mandatory ; --tsa-anchor-now removed. The mock provider URL exercises the
+        // TSA-success path without external network.
         try (MockTsaHttpServer mock = MockTsaHttpServer.start()) {
             CommandLine cmd = new CommandLine(new ReportCommand());
             cmd.setOut(new PrintWriter(new StringWriter()));
@@ -121,7 +123,6 @@ class UserReportE2EHappyPathTest {
                             "7",
                             "--source-name",
                             "postgres-payments-prod",
-                            "--tsa-anchor-now",
                             "--tsa-provider-url",
                             mock.url());
             assertEquals(0, rc);

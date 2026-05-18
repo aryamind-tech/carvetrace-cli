@@ -98,7 +98,10 @@ class ReportCommandV012ExtensionTest {
             "--output",
             out.toString(),
             "--format",
-            "json"
+            "json",
+            // ANCHOR_SIMPLIFICATION : TSA is mandatory ; tests opt out unless they
+            // explicitly cover the TSA path with their own --tsa-provider-url.
+            "--allow-no-tsa"
         };
         String[] allArgs = new String[baseArgs.length + extraFlags.length];
         System.arraycopy(baseArgs, 0, allArgs, 0, baseArgs.length);
@@ -233,28 +236,55 @@ class ReportCommandV012ExtensionTest {
     }
 
     @Test
-    void tsa_anchor_now_flags_default_to_false_without_flag(@TempDir Path tmp) throws Exception {
+    void allow_no_tsa_sets_attempted_and_succeeded_to_false(@TempDir Path tmp) throws Exception {
+        // ANCHOR_SIMPLIFICATION : with --allow-no-tsa the report is generated without a
+        // TSA call ; both proto flags surface attempted=false to make the absence visible
+        // to a verifier.
         CanonicalReport r = runReportAndParse(tmp);
         assertFalse(r.getTsaAnchorNowAttempted());
         assertFalse(r.getTsaAnchorNowSucceeded());
     }
 
     @Test
-    void tsa_anchor_now_success_path_via_mock_server(@TempDir Path tmp) throws Exception {
-        // D6 — exercises the success path of --tsa-anchor-now against a self-contained mock
-        // RFC 3161 TSA running on an ephemeral localhost port. Closes the Phase 4 deferral.
+    void tsa_mandatory_success_path_via_mock_server(@TempDir Path tmp) throws Exception {
+        // ANCHOR_SIMPLIFICATION : TSA is now MANDATORY for report generation. This test
+        // exercises the success path against a self-contained mock RFC 3161 TSA running on
+        // an ephemeral localhost port. No --allow-no-tsa, no --tsa-anchor-now — TSA fires
+        // unconditionally and the embedded anchor proves it.
         try (MockTsaHttpServer mock = MockTsaHttpServer.start()) {
-            CanonicalReport r =
-                    runReportAndParse(tmp, "--tsa-anchor-now", "--tsa-provider-url", mock.url());
+            KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
+            g.initialize(new ECGenParameterSpec("secp256r1"));
+            KeyPair pkp = g.generateKeyPair();
+            Path carve = tmp.resolve("carve");
+            Files.createDirectories(carve);
+            try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, carve, pkp)) {
+                ctx.writeEvent("e".getBytes(), new byte[32], List.of());
+            }
+            Path opKey = writePkcs8PemForNewKey(tmp);
+            Path out = tmp.resolve("with-tsa.json");
+            int rc =
+                    run(
+                            "--carve-data",
+                            carve.toString(),
+                            "--read-only",
+                            "--signing-key",
+                            opKey.toString(),
+                            "--output",
+                            out.toString(),
+                            "--format",
+                            "json",
+                            "--tsa-provider-url",
+                            mock.url());
+            assertEquals(0, rc, "TSA-success report MUST exit 0");
+            RenderedReport rendered = RenderedReportParser.parse(Files.readAllBytes(out));
+            CanonicalReport r = rendered.report();
             assertTrue(r.getTsaAnchorNowAttempted());
             assertTrue(
                     r.getTsaAnchorNowSucceeded(),
                     "mock TSA must succeed → succeeded flag must be true");
-            // The new anchor MUST be appended to tsa_anchors.
             assertTrue(
                     r.getTsaAnchorsCount() >= 1,
                     "at least one anchor must be embedded — got " + r.getTsaAnchorsCount());
-            // The most recent anchor's provider tag is the synthetic "custom-1".
             assertTrue(
                     r.getTsaAnchorsList().stream()
                             .anyMatch(a -> a.getTsaProvider().startsWith("custom-")),
@@ -263,19 +293,39 @@ class ReportCommandV012ExtensionTest {
     }
 
     @Test
-    void tsa_anchor_now_failure_path_sets_attempted_true_succeeded_false(@TempDir Path tmp)
-            throws Exception {
-        // We can't reach real TSA providers from the test environment ; the failure path is what
-        // we exercise here. The report MUST still exit 0 (TSA failure is non-fatal) and surface
-        // attempted=true + succeeded=false for verifier consumption.
-        CanonicalReport r = runReportAndParse(tmp, "--tsa-anchor-now");
-        assertTrue(
-                r.getTsaAnchorNowAttempted(),
-                "--tsa-anchor-now MUST set tsa_anchor_now_attempted regardless of outcome");
-        // succeeded is true iff we actually reached a TSA. In CI / offline tests we expect false.
-        // If the test environment happens to have network access to DigiCert/Sectigo, succeeded
-        // may be true ; in either case the flag is one of the two booleans we just checked.
-        assertEquals(0, r.getEventManifestCount() > 0 ? 0 : 0, "smoke check the assertion path");
+    void tsa_failure_aborts_report_with_exit_4(@TempDir Path tmp) throws Exception {
+        // ANCHOR_SIMPLIFICATION : TSA failure now aborts report generation with exit code 4
+        // (was exit 0 with surfaced flag in v0.3-pre). Verifies the new contract by pointing
+        // at an unreachable provider URL — TsaClient.requestToken will throw and the command
+        // must exit non-zero before any report file is written.
+        KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
+        g.initialize(new ECGenParameterSpec("secp256r1"));
+        KeyPair pkp = g.generateKeyPair();
+        Path carve = tmp.resolve("carve");
+        Files.createDirectories(carve);
+        try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, carve, pkp)) {
+            ctx.writeEvent("e".getBytes(), new byte[32], List.of());
+        }
+        Path opKey = writePkcs8PemForNewKey(tmp);
+        Path out = tmp.resolve("should-not-exist.json");
+        int rc =
+                run(
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--signing-key",
+                        opKey.toString(),
+                        "--output",
+                        out.toString(),
+                        "--format",
+                        "json",
+                        // Unreachable port — TSA will fail definitively.
+                        "--tsa-provider-url",
+                        "http://127.0.0.1:1/unreachable");
+        assertEquals(4, rc, "TSA failure without --allow-no-tsa MUST exit 4");
+        assertFalse(
+                Files.exists(out),
+                "no report file may be written when TSA fails (exit before write)");
     }
 
     @Test
@@ -306,7 +356,8 @@ class ReportCommandV012ExtensionTest {
                         "--producer-display-name",
                         "Display Name",
                         "--source-name",
-                        "src-name");
+                        "src-name",
+                        "--allow-no-tsa");
         assertEquals(0, rc);
         RenderedReport rendered = RenderedReportParser.parse(Files.readAllBytes(out));
         PublicKey pub = PemKeyLoader.publicFromPrivate(PemKeyLoader.loadPrivate(opKey));

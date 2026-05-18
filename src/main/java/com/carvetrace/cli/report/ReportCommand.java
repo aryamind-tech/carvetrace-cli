@@ -141,18 +141,19 @@ public final class ReportCommand implements Callable<Integer> {
     @Option(
             names = "--tsa-provider-url",
             description =
-                    "Optional override for the default DigiCert+Sectigo TSA providers when"
-                            + " --tsa-anchor-now is set. Multiple values may be supplied (comma-"
-                            + " or whitespace-separated) for failover. Useful with private TSA"
-                            + " servers or mock servers in tests. USER.REPORT.UPGRADE.V2 D6.")
+                    "Optional override for the default DigiCert+Sectigo RFC 3161 TSA providers."
+                            + " Multiple values may be supplied (comma- or whitespace-separated)"
+                            + " for failover (e.g. 'http://timestamp.digicert.com,"
+                            + "http://timestamp.sectigo.com'). Useful with private TSA servers"
+                            + " or mock servers in tests.")
     String tsaProviderUrl;
 
     @Option(
             names = "--opentimestamps",
             description =
-                    "VCP.ALIGNMENT Axis 4 — request an OpenTimestamps proof (Bitcoin-anchored)"
-                            + " over the chain head in ADDITION to RFC 3161. Embedded as a TsaAnchor"
-                            + " with provider = OpenTimestamps. Failure is non-fatal.")
+                    "Request an OpenTimestamps proof (Bitcoin-anchored) over the chain head"
+                            + " in ADDITION to RFC 3161. Embedded as a TsaAnchor with"
+                            + " provider = OpenTimestamps. Failure is non-fatal.")
     boolean opentimestamps;
 
     @Option(
@@ -163,14 +164,13 @@ public final class ReportCommand implements Callable<Integer> {
     String opentimestampsCalendar;
 
     @Option(
-            names = "--tsa-anchor-now",
+            names = "--allow-no-tsa",
             description =
-                    "Optional — request a fresh RFC 3161 timestamp anchor over the report's"
-                            + " chain_root at generation time. Failover across DigiCert + Sectigo"
-                            + " by default ; if all providers fail the report is still produced"
-                            + " (exit 0) and tsa_anchor_now_attempted=true, succeeded=false flags"
-                            + " surface the outcome for the verifier. USER.REPORT.UPGRADE.V2 Phase 4.")
-    boolean tsaAnchorNow;
+                    "Skip RFC 3161 TSA timestamping for the report. For development and testing"
+                            + " only. Production reports MUST carry a TSA timestamp — without one"
+                            + " they have no legally-recognized time-of-existence proof for the"
+                            + " period they cover.")
+    boolean allowNoTsa;
 
     @Option(names = "--verbose", description = "Verbose output")
     boolean verbose;
@@ -292,13 +292,19 @@ public final class ReportCommand implements Callable<Integer> {
                                         tsaAnchorsDir))
                         : new java.util.ArrayList<>();
 
-        // Phase 4 — optional fresh TSA anchor over the chain head. Failure is non-fatal : we
-        // surface the outcome via tsa_anchor_now_attempted / tsa_anchor_now_succeeded flags so
-        // a verifier can warn without failing the report.
-        boolean tsaAttempted = false;
+        // ANCHOR_SIMPLIFICATION — TSA RFC 3161 is now MANDATORY for every report unless the
+        // operator explicitly opts out with --allow-no-tsa. Failure to obtain a token aborts
+        // the report : a report with no time-of-existence proof is forensically weaker than
+        // no report at all (the auditor can't distinguish "produced now" from "produced last
+        // year"). The escape hatch is documented in --help as dev/testing-only.
+        boolean tsaAttempted = !allowNoTsa;
         boolean tsaSucceeded = false;
-        if (tsaAnchorNow) {
-            tsaAttempted = true;
+        if (allowNoTsa) {
+            err.println(
+                    "⚠ --allow-no-tsa : report generated WITHOUT a RFC 3161 timestamp."
+                            + " For development and testing only — production reports MUST"
+                            + " carry a TSA timestamp.");
+        } else {
             try {
                 com.carvetrace.verify.tsa.TsaClient.Builder builder =
                         com.carvetrace.verify.tsa.TsaClient.builder()
@@ -327,9 +333,13 @@ public final class ReportCommand implements Callable<Integer> {
                 tsaSucceeded = true;
             } catch (com.carvetrace.verify.tsa.TsaException tsaFail) {
                 err.println(
-                        "⚠ --tsa-anchor-now failed (all providers down) ; report will surface"
-                                + " tsa_anchor_now_succeeded=false : "
+                        "report generation failed : RFC 3161 TSA call did not succeed against any"
+                                + " configured provider. Configure --tsa-provider-url <url>[,<url>...]"
+                                + " with reachable TSA endpoints, or pass --allow-no-tsa for"
+                                + " dev/test (the report will then carry no time-of-existence"
+                                + " proof). Underlying error : "
                                 + tsaFail.getMessage());
+                return 4;
             }
         }
 

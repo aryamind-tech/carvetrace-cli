@@ -9,4 +9,11 @@ public record AnchorDto(
         String chainHeadAtAnchor,
         String tsaProvider,
         long ageSeconds,
-        String status) {}
+        String status,
+        // v0.3 CARVETRACE.OTS.COMPLETE_ROUNDTRIP — populated only for OpenTimestamps
+        // anchors whose partial proof has been upgraded into a Bitcoin block. Zero /
+        // empty for RFC 3161 anchors and for OTS anchors still in PENDING state.
+        long btcBlockHeight,
+        String btcBlockHash,
+        long btcBlockTimeUnix,
+        String otsUpgradeStatus) {}

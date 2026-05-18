@@ -39,13 +39,23 @@ public class AnchorQueryService {
         List<AnchorDto> out = new ArrayList<>(raw.size());
         long now = System.currentTimeMillis();
         for (TsaAnchor a : raw) {
+            // v0.3 — Bitcoin-upgrade fields are populated only for OpenTimestamps anchors
+            // whose partial proof has been upgraded. Zero / empty for everything else.
+            String btcHash =
+                    a.getBtcBlockHash().isEmpty()
+                            ? ""
+                            : HEX.formatHex(a.getBtcBlockHash().toByteArray());
             out.add(
                     new AnchorDto(
                             a.getAnchorTimeHlc(),
                             HEX.formatHex(a.getChainHeadAtAnchor().toByteArray()),
                             a.getTsaProvider(),
                             Math.max(0L, (now - a.getAnchorTimeHlc()) / 1000),
-                            "UNVERIFIED"));
+                            "UNVERIFIED",
+                            a.getBtcBlockHeight(),
+                            btcHash,
+                            a.getBtcBlockTimeUnix(),
+                            a.getOtsUpgradeAttempts() == null ? "" : a.getOtsUpgradeAttempts()));
         }
         out.sort(Comparator.comparingLong(AnchorDto::anchorTimeHlc).reversed());
         return out;

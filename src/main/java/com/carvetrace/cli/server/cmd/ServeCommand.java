@@ -60,14 +60,6 @@ public final class ServeCommand implements Callable<Integer> {
     Path signingKeyPath;
 
     @Option(
-            names = "--tsa-provider",
-            arity = "0..*",
-            description =
-                    "TSA provider in 'name=url' form (repeatable). Required for the manual "
-                            + "anchor trigger; without it /anchors/manual returns FAILED.")
-    java.util.List<String> tsaProviders = new java.util.ArrayList<>();
-
-    @Option(
             names = "--rbac-enabled",
             negatable = true,
             description =
@@ -103,13 +95,6 @@ public final class ServeCommand implements Callable<Integer> {
         }
         if (signingKeyPath != null) {
             props.put("carvetrace.signing-key-path", signingKeyPath.toAbsolutePath().toString());
-        }
-        if (tsaProviders != null && !tsaProviders.isEmpty()) {
-            // Spring binds carvetrace.tsa-providers[0..N] from a List property
-            // on CarveTraceProperties.
-            for (int i = 0; i < tsaProviders.size(); i++) {
-                props.put("carvetrace.tsa-providers[" + i + "]", tsaProviders.get(i));
-            }
         }
         // v0.2.3 — RBAC config + the StartupSecurityCheck inputs.
         props.put("carvetrace.server-bind", bindAddress);

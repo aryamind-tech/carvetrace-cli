@@ -589,20 +589,23 @@ public final class VerifyCommand implements Callable<Integer> {
                             + a.getBtcBlockHeight()
                             + " (nTime="
                             + a.getBtcBlockTimeUnix()
-                            + ")");
+                            + ", archival-verified)");
             out.println(
                     "                        Cross-checked by java-opentimestamps (2-explorer"
                             + " consensus, see security-known-limitations.md)");
             return OtsAnchorVerdict.BITCOIN_VERIFIED;
         }
-        // Slow path : no recorded upgrade. Call OtsService to do a live verify. Honest about
-        // both PENDING (partial proof, not in a block yet) and FAILED (deserialize or other
-        // hard error).
+        // Slow path : no recorded upgrade on the proto. Call OtsService.upgrade() (NOT
+        // verify alone) so that if the OTS calendar has bundled the digest into a Bitcoin
+        // block since the report was signed, we still surface BITCOIN_VERIFIED in the
+        // verify output without requiring an out-of-band `tsa-upgrade-ots` round-trip.
+        // upgrade() returns both the new proof bytes (discarded here ; verify is read-only)
+        // and the Bitcoin block reference when the upgrade landed.
         OtsService svc = new DefaultOtsService();
-        OtsService.VerifyOutcome v =
-                svc.verify(
+        OtsService.UpgradeOutcome v =
+                svc.upgrade(
                         a.getTsaTokenDer().toByteArray(), a.getChainHeadAtAnchor().toByteArray());
-        if (v.bitcoinAnchored()) {
+        if (v.upgraded() && v.btcBlockHeight() > 0) {
             out.println("✓ TSA anchor " + idx + "/" + total + "    : " + provider);
             out.println(
                     "                        BITCOIN BLOCK "
@@ -615,8 +618,7 @@ public final class VerifyCommand implements Callable<Integer> {
                             + " consensus)");
             return OtsAnchorVerdict.BITCOIN_VERIFIED;
         }
-        if ("pending_bitcoin_confirmation".equals(v.details())
-                || v.details().startsWith("pending")) {
+        if (v.statusMessage().startsWith("pending")) {
             out.println(
                     "⏳ TSA anchor "
                             + idx
@@ -631,7 +633,7 @@ public final class VerifyCommand implements Callable<Integer> {
                             + " ~1-6h to upgrade.");
             return OtsAnchorVerdict.PENDING;
         }
-        out.println("✗ TSA anchor " + idx + "/" + total + "    : FAILED — " + v.details());
+        out.println("✗ TSA anchor " + idx + "/" + total + "    : FAILED — " + v.statusMessage());
         return OtsAnchorVerdict.FAILED;
     }
 }

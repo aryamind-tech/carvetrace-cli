@@ -4,8 +4,6 @@
  */
 package com.carvetrace.cli.server.config;
 
-import java.util.ArrayList;
-import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -24,7 +22,6 @@ public class CarveTraceProperties {
     private int shardId = 0;
     private String publicKeyPath;
     private String signingKeyPath;
-    private List<String> tsaProviders = new ArrayList<>();
 
     /**
      * v0.2.3 — when true, the server will start with a non-loopback bind even when RBAC is
@@ -77,14 +74,6 @@ public class CarveTraceProperties {
 
     public void setSigningKeyPath(String signingKeyPath) {
         this.signingKeyPath = signingKeyPath;
-    }
-
-    public List<String> getTsaProviders() {
-        return tsaProviders;
-    }
-
-    public void setTsaProviders(List<String> tsaProviders) {
-        this.tsaProviders = tsaProviders;
     }
 
     public boolean isAcceptNoAuth() {

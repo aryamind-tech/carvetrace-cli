@@ -29,7 +29,6 @@ import com.carvetrace.cli.server.error.GlobalExceptionHandler;
 import com.carvetrace.cli.server.service.AnchorQueryService;
 import com.carvetrace.cli.server.service.ChainStatusService;
 import com.carvetrace.cli.server.service.EventQueryService;
-import com.carvetrace.cli.server.service.ManualAnchorService;
 import com.carvetrace.cli.server.service.ProducerKeyService;
 import com.carvetrace.cli.server.service.ReconcileJobService;
 import com.carvetrace.cli.server.service.ReportJobService;
@@ -83,7 +82,6 @@ class EndpointAuthorizationTest {
     @MockBean ReportJobService reportService;
     @MockBean SpotlightService spotlightService;
     @MockBean AnchorQueryService anchorQuery;
-    @MockBean ManualAnchorService manualAnchor;
     @MockBean ProducerKeyService producerKey;
     @MockBean CarveTraceProperties props;
     @MockBean AuditLogger audit;
@@ -269,7 +267,7 @@ class EndpointAuthorizationTest {
                 .andExpect(status().isForbidden());
     }
 
-    // ---- /api/v1/anchors (VIEWER) + /manual (ADMIN) ----
+    // ---- /api/v1/anchors (VIEWER) — ANCHOR_SIMPLIFICATION removed the manual POST endpoint ----
 
     @Test
     @WithMockUser(roles = "VIEWER")
@@ -280,21 +278,16 @@ class EndpointAuthorizationTest {
 
     @Test
     @WithMockUser(roles = "ADMIN")
-    void anchors_manual_ADMIN_202() throws Exception {
-        Mockito.when(manualAnchor.isAvailable()).thenReturn(false);
-        mvc.perform(post("/api/v1/anchors/manual")).andExpect(status().isAccepted());
-    }
-
-    @Test
-    @WithMockUser(roles = "OPERATOR")
-    void anchors_manual_OPERATOR_403() throws Exception {
-        mvc.perform(post("/api/v1/anchors/manual")).andExpect(status().isForbidden());
-    }
-
-    @Test
-    @WithMockUser(roles = "VIEWER")
-    void anchors_manual_VIEWER_403() throws Exception {
-        mvc.perform(post("/api/v1/anchors/manual")).andExpect(status().isForbidden());
+    void anchors_manual_endpoint_removed() throws Exception {
+        // The /manual POST was deleted ; any non-2xx outcome is acceptable.
+        int status =
+                mvc.perform(post("/api/v1/anchors/manual"))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus();
+        org.junit.jupiter.api.Assertions.assertTrue(
+                status >= 400 && status < 600,
+                "expected non-2xx for removed endpoint, got " + status);
     }
 
     // ---- /api/v1/settings (VIEWER) ----

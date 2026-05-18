@@ -10,10 +10,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.carvetrace.cli.server.auth.AuditLogger;
 import com.carvetrace.cli.server.dto.AnchorDto;
 import com.carvetrace.cli.server.service.AnchorQueryService;
-import com.carvetrace.cli.server.service.ManualAnchorService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,16 +25,18 @@ class AnchorControllerTest {
 
     @Autowired MockMvc mvc;
     @MockBean AnchorQueryService query;
-    @MockBean ManualAnchorService manual;
-    @MockBean AuditLogger audit;
 
     @Test
     void GET_anchors_returns_list() throws Exception {
         when(query.list())
                 .thenReturn(
                         List.of(
-                                new AnchorDto(2_000L, "head-2", "tsa-b", 0L, "UNVERIFIED"),
-                                new AnchorDto(1_000L, "head-1", "tsa-a", 100L, "UNVERIFIED")));
+                                new AnchorDto(
+                                        2_000L, "head-2", "tsa-b", 0L, "UNVERIFIED",
+                                        0L, "", 0L, ""),
+                                new AnchorDto(
+                                        1_000L, "head-1", "tsa-a", 100L, "UNVERIFIED",
+                                        0L, "", 0L, "")));
 
         mvc.perform(get("/api/v1/anchors"))
                 .andExpect(status().isOk())
@@ -45,14 +45,18 @@ class AnchorControllerTest {
     }
 
     @Test
-    void POST_manual_returns_FAILED_when_not_available() throws Exception {
-        when(manual.isAvailable()).thenReturn(false);
-
-        mvc.perform(post("/api/v1/anchors/manual"))
-                .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.status").value("FAILED"))
-                .andExpect(
-                        jsonPath("$.message")
-                                .value(org.hamcrest.Matchers.containsString("--tsa-provider")));
+    void POST_manual_endpoint_no_longer_succeeds() throws Exception {
+        // ANCHOR_SIMPLIFICATION : the manual anchor endpoint was deleted. The exact non-success
+        // status code depends on Spring MVC's no-handler resolver configuration ; what matters
+        // is the absence of a 2xx outcome. Any 4xx (no such route) or 5xx (no handler →
+        // dispatcher error) is acceptable — the contract is "this endpoint is gone".
+        int status =
+                mvc.perform(post("/api/v1/anchors/manual"))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus();
+        org.junit.jupiter.api.Assertions.assertTrue(
+                status >= 400 && status < 600,
+                "expected non-2xx for removed endpoint, got " + status);
     }
 }

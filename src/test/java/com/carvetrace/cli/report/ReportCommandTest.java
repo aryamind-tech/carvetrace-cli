@@ -85,7 +85,8 @@ class ReportCommandTest {
                         "--output",
                         out.toString(),
                         "--format",
-                        "pdf");
+                        "pdf",
+                        "--allow-no-tsa");
         assertEquals(0, rc, "report MUST exit 0 on a healthy chain");
         assertTrue(Files.exists(out));
         assertTrue(Files.size(out) > 1024);
@@ -123,7 +124,8 @@ class ReportCommandTest {
                         "--output",
                         out.toString(),
                         "--format",
-                        "html");
+                        "html",
+                        "--allow-no-tsa");
         assertEquals(0, rc);
         String html = Files.readString(out);
         assertTrue(html.contains("CarveTrace Reconciliation Report"));
@@ -153,7 +155,8 @@ class ReportCommandTest {
                         "--output",
                         out.toString(),
                         "--since",
-                        "2099-01-01T00:00:00Z");
+                        "2099-01-01T00:00:00Z",
+                        "--allow-no-tsa");
         assertEquals(3, rc, "empty period MUST exit 3 (refuse to sign empty report)");
     }
 
