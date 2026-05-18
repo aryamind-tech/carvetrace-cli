@@ -29,6 +29,11 @@ public final class PemKeyLoader {
 
     /** Load an unencrypted PKCS#8 EC private key from a PEM file. */
     public static PrivateKey loadPrivate(Path pemFile) throws IOException {
+        // SEC-007 remediation : refuse-load when the PEM file is group/world readable. The
+        // CarveTrace producer signing key must not be readable by other local users. Operators
+        // who deliberately keep loose permissions (e.g. shared CI workspace) can opt out by
+        // setting CARVETRACE_ALLOW_LOOSE_PEM_PERMS=1 in their environment.
+        refuseLoosePermissions(pemFile);
         String pem = Files.readString(pemFile);
         byte[] der = stripPem(pem, "-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----");
         try {
@@ -36,6 +41,52 @@ public final class PemKeyLoader {
         } catch (NoSuchAlgorithmException | InvalidKeySpecException e) {
             throw new IOException(
                     "could not parse PEM as EC PKCS#8 private key: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * SEC-007 remediation : refuse to load a PEM whose POSIX permissions allow group / world read.
+     * Skips the check on filesystems that don't support POSIX permissions (Windows, exotic FUSE
+     * mounts) and when the operator explicitly opts out via env var.
+     */
+    static void refuseLoosePermissions(Path pemFile) throws IOException {
+        if ("1".equals(System.getenv("CARVETRACE_ALLOW_LOOSE_PEM_PERMS"))) {
+            return;
+        }
+        java.util.Set<java.nio.file.attribute.PosixFilePermission> perms;
+        try {
+            perms = Files.getPosixFilePermissions(pemFile);
+        } catch (UnsupportedOperationException ex) {
+            return; // non-POSIX filesystem (Windows) ; can't enforce, skip
+        }
+        // HARD REFUSE on world-readable (OTHERS_READ) — anyone on this host can read the
+        // signing key. This is the dangerous case the SEC-007 audit finding called out.
+        if (perms.contains(java.nio.file.attribute.PosixFilePermission.OTHERS_READ)) {
+            throw new IOException(
+                    "PEM "
+                            + pemFile
+                            + " is world-readable (perms="
+                            + perms
+                            + "). Run : `chmod o-r "
+                            + pemFile
+                            + "` (or `chmod 600 "
+                            + pemFile
+                            + "` for full lockdown) then retry. To override, set"
+                            + " CARVETRACE_ALLOW_LOOSE_PEM_PERMS=1 (DANGEROUS — anyone on this"
+                            + " host can read the signing key).");
+        }
+        // WARN-only on group-readable (640) : common dev/CI default (umask 022 produces 644
+        // when group-write is on, 640 when group-write is off). Acceptable when file ownership
+        // restricts group membership ; not recommended for production.
+        if (perms.contains(java.nio.file.attribute.PosixFilePermission.GROUP_READ)) {
+            org.slf4j.LoggerFactory.getLogger(PemKeyLoader.class)
+                    .warn(
+                            "Signing key {} has group-readable permissions ({}). Acceptable"
+                                    + " for dev/CI but NOT recommended for production. Run"
+                                    + " `chmod 600 {}` for production deployments.",
+                            pemFile,
+                            perms,
+                            pemFile);
         }
     }
 

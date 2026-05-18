@@ -13,4 +13,8 @@ com.carvetrace.cli.aiact.BiasAttestSubcommand
 com.carvetrace.cli.aiact.OperatorAuditSubcommand
 com.carvetrace.cli.aiact.BiometricAuditSubcommand
 com.carvetrace.cli.aiact.AiActGroupSubcommand
+com.carvetrace.cli.aiact.BiometricAttestSubcommand
+com.carvetrace.cli.aiact.SessionStartSubcommand
+com.carvetrace.cli.aiact.SessionEndSubcommand
+com.carvetrace.cli.aiact.SessionHandoverSubcommand
 com.carvetrace.cli.annexiv.AnnexIvReportSubcommand

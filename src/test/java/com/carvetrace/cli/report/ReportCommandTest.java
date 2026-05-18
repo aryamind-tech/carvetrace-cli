@@ -45,6 +45,17 @@ class ReportCommandTest {
         String pem = "-----BEGIN PRIVATE KEY-----\n" + b64 + "\n-----END PRIVATE KEY-----\n";
         Path keyFile = dir.resolve("op.pem");
         Files.writeString(keyFile, pem);
+        // SEC-007 : PemKeyLoader hard-refuses world-readable PEM. Test fixtures use TempDir
+        // which defaults to umask 022 → 644 ; tighten to 600 to mimic production deployments.
+        try {
+            java.nio.file.Files.setPosixFilePermissions(
+                    keyFile,
+                    java.util.EnumSet.of(
+                            java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+        } catch (UnsupportedOperationException ignored) {
+            // non-POSIX filesystem (Windows test runner) — let PemKeyLoader skip the check
+        }
         return keyFile;
     }
 

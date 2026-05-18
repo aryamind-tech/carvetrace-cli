@@ -500,6 +500,17 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>${maven-surefire-plugin.version}</version>
+                <configuration>
+                    <!--
+                        SEC-007 : production hard-refuses world-readable PEM signing keys.
+                        Test fixtures use TempDir + Files.writeString which default to umask
+                        022 → 644. Setting the documented escape hatch here so tests run with
+                        the dev/CI convention ; production deployments still enforce the check.
+                    -->
+                    <environmentVariables>
+                        <CARVETRACE_ALLOW_LOOSE_PEM_PERMS>1</CARVETRACE_ALLOW_LOOSE_PEM_PERMS>
+                    </environmentVariables>
+                </configuration>
             </plugin>
 
             <plugin>

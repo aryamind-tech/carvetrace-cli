@@ -81,4 +81,19 @@ class EventQueryServiceTest {
         Map<String, Long> byType = svc.eventsByType();
         assertThat(byType).containsEntry("created", 2L).containsEntry("updated", 1L);
     }
+
+    @Test
+    void page_returns_empty_when_envelope_log_absent(@TempDir Path emptyDir) throws Exception {
+        // Fresh-start scenario: the carve-data dir exists but has no envelopes/
+        // sub-dir yet (typical of a brand-new `carvetrace serve` against a
+        // /tmp path). EnvelopeLogReader throws "no envelope log at ..." ; the
+        // service should swallow that and return an empty page rather than
+        // bubbling a 500 to the UI.
+        EventQueryService freshSvc =
+                new EventQueryService(ServerTestFixture.props(emptyDir, null, null));
+        PageResultDto<EventSummaryDto> page = freshSvc.page(Optional.empty(), 10, Optional.empty());
+        assertThat(page.items()).isEmpty();
+        assertThat(page.hasMore()).isFalse();
+        assertThat(page.nextCursor()).isNull();
+    }
 }

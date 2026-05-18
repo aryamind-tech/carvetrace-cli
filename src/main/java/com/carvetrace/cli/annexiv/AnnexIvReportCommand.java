@@ -137,6 +137,14 @@ public final class AnnexIvReportCommand implements Callable<Integer> {
                             + " to a specific periodic report).")
     String parentCanonicalHashHex;
 
+    @Option(
+            names = "--track-emission",
+            description =
+                    "After writing the report, append a ReportEmittedEvent to the chain so"
+                            + " /reports/history can list this report. Requires the live producer"
+                            + " writer to be stopped (RocksDB single-writer constraint).")
+    boolean trackEmission;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
@@ -428,6 +436,29 @@ public final class AnnexIvReportCommand implements Callable<Integer> {
                         + audit.getIntegrityVerdict()
                         + " → "
                         + output);
+
+        if (trackEmission) {
+            try {
+                com.carvetrace.protocol.event.EventHash trackingHash =
+                        com.carvetrace.cli.aiact.ReportEmissionTracker.emit(
+                                carveData,
+                                signingKey,
+                                producerId,
+                                shardId,
+                                "annex-iv-supplement",
+                                att.getCanonicalHash().toByteArray(),
+                                output,
+                                fmt,
+                                signed.getPeriodFromHlc(),
+                                signed.getPeriodToHlc(),
+                                "",
+                                false,
+                                rendered.length);
+                out.println("ReportEmittedEvent tracked : " + trackingHash.toHex());
+            } catch (Exception e) {
+                err.println("warning : --track-emission failed (continuing) : " + e.getMessage());
+            }
+        }
         return 0;
     }
 

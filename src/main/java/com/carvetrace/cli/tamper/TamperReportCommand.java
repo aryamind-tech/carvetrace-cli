@@ -92,6 +92,13 @@ public final class TamperReportCommand implements Callable<Integer> {
                     "Open RocksDB read-only (default: secondary, safe alongside a live writer)")
     boolean readOnly;
 
+    @Option(
+            names = "--track-emission",
+            description =
+                    "After emitting the TamperReport file, append a ReportEmittedEvent to the"
+                            + " chain (requires live producer writer to be stopped).")
+    boolean trackEmission;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
@@ -193,6 +200,29 @@ public final class TamperReportCommand implements Callable<Integer> {
                         + divergence.firstDivergenceSeq()
                         + " → "
                         + output);
+        if (trackEmission) {
+            try {
+                long size = java.nio.file.Files.size(output);
+                com.carvetrace.protocol.event.EventHash trackingHash =
+                        com.carvetrace.cli.aiact.ReportEmissionTracker.emit(
+                                carveData,
+                                signingKey,
+                                producerId,
+                                shardId,
+                                "tamper-report",
+                                new byte[0],
+                                output,
+                                "proto",
+                                divergence.divergenceHlc(),
+                                divergence.divergenceHlc(),
+                                "",
+                                false,
+                                size);
+                out.println("ReportEmittedEvent tracked : " + trackingHash.toHex());
+            } catch (Exception e) {
+                err.println("warning : --track-emission failed (continuing) : " + e.getMessage());
+            }
+        }
         return 0;
     }
 }

@@ -72,6 +72,10 @@ public class EventQueryService {
                 out.add(toSummary(ev, seq, eventType));
                 nextCursor = seq;
             }
+        } catch (IOException io) {
+            // Empty / not-yet-initialised envelope log = empty page. Same
+            // treatment as chainHead() and eventsByType() above.
+            if (io.getMessage() == null || !io.getMessage().contains("no envelope log")) throw io;
         }
         return new PageResultDto<>(out, hasMore ? String.valueOf(nextCursor) : null, hasMore);
     }
