@@ -41,24 +41,24 @@ import picocli.CommandLine.Spec;
 /**
  * CARVETRACE.OTS.COMPLETE_ROUNDTRIP — {@code carvetrace tsa-upgrade-ots} subcommand.
  *
- * <p>Scans a CanonicalReport on disk for OpenTimestamps anchors with no Bitcoin block recorded
- * yet, calls each one's calendar via the OTS protocol, and prints a per-anchor verdict:
- * {@code UPGRADED} (bundled into a block now), {@code PENDING} (still in the OTS calendar
- * queue), or {@code FAILED} (transient error or hard parse failure).
+ * <p>Scans a CanonicalReport on disk for OpenTimestamps anchors with no Bitcoin block recorded yet,
+ * calls each one's calendar via the OTS protocol, and prints a per-anchor verdict: {@code UPGRADED}
+ * (bundled into a block now), {@code PENDING} (still in the OTS calendar queue), or {@code FAILED}
+ * (transient error or hard parse failure).
  *
  * <p>Three operator modes :
  *
  * <ul>
  *   <li><b>Dry-run (default)</b> — read-only, prints what WOULD be persisted, no file mutation.
- *   <li><b>{@code --write --signing-key &lt;pem&gt;}</b> — the canonical archival path :
- *       upgrades the proof, resolves the Bitcoin block hash via a 2-explorer cross-check, sets
- *       all five {@code TsaAnchor} upgrade fields (5-9), recomputes the {@code canonical_hash},
- *       re-signs the {@code Attestation} with the supplied producer key, and re-renders the
- *       report in the SAME format as the input. The output file is a fully-valid signed
- *       artefact that {@code carvetrace verify} will accept end-to-end.
+ *   <li><b>{@code --write --signing-key &lt;pem&gt;}</b> — the canonical archival path : upgrades
+ *       the proof, resolves the Bitcoin block hash via a 2-explorer cross-check, sets all five
+ *       {@code TsaAnchor} upgrade fields (5-9), recomputes the {@code canonical_hash}, re-signs the
+ *       {@code Attestation} with the supplied producer key, and re-renders the report in the SAME
+ *       format as the input. The output file is a fully-valid signed artefact that {@code
+ *       carvetrace verify} will accept end-to-end.
  *   <li><b>{@code --write} without {@code --signing-key}</b> — refused. v0.3 closed the
- *       "operator-manual re-sign" loophole : there is no longer a path that produces a stale
- *       signed report from the CLI.
+ *       "operator-manual re-sign" loophole : there is no longer a path that produces a stale signed
+ *       report from the CLI.
  * </ul>
  */
 @Command(
@@ -124,8 +124,7 @@ public final class TsaUpgradeOtsCommand implements Callable<Integer> {
             return 3;
         }
         if (signingKeyPath != null && !write) {
-            out.println(
-                    "(Note: --signing-key is set but --write is not ; key will not be used.)");
+            out.println("(Note: --signing-key is set but --write is not ; key will not be used.)");
         }
 
         byte[] originalBytes = Files.readAllBytes(reportFile);
@@ -210,7 +209,9 @@ public final class TsaUpgradeOtsCommand implements Callable<Integer> {
                                 + o.btcBlockTimeUnix()
                                 + ", "
                                 + hashStatus
-                                + (btcHash.isEmpty() ? "" : ", hash=" + btcHash.substring(0, 16) + "…")
+                                + (btcHash.isEmpty()
+                                        ? ""
+                                        : ", hash=" + btcHash.substring(0, 16) + "…")
                                 + ")");
                 upgradedCount++;
                 TsaAnchor.Builder anchorBuilder =
@@ -221,7 +222,8 @@ public final class TsaUpgradeOtsCommand implements Callable<Integer> {
                                 .setOtsUpgradedAtHlc(System.currentTimeMillis())
                                 .setOtsUpgradeAttempts(hashStatus);
                 if (!btcHash.isEmpty()) {
-                    anchorBuilder.setBtcBlockHash(ByteString.copyFrom(HexFormat.of().parseHex(btcHash)));
+                    anchorBuilder.setBtcBlockHash(
+                            ByteString.copyFrom(HexFormat.of().parseHex(btcHash)));
                 }
                 reportBuilder.setTsaAnchors(i, anchorBuilder.build());
             } else if (o.statusMessage().startsWith("pending")) {
@@ -297,8 +299,7 @@ public final class TsaUpgradeOtsCommand implements Callable<Integer> {
         } else if (write) {
             out.println("Nothing to persist.");
         } else if (upgradedCount > 0) {
-            out.println(
-                    "(Dry-run — pass --write --signing-key <pem> to persist + re-sign.)");
+            out.println("(Dry-run — pass --write --signing-key <pem> to persist + re-sign.)");
         }
 
         // Hex preview of upgraded anchors' chain heads for the operator's audit log.
@@ -327,9 +328,9 @@ public final class TsaUpgradeOtsCommand implements Callable<Integer> {
             case HTML -> HtmlReportRenderer.render(rendered);
             case MARKDOWN -> MarkdownReportRenderer.render(rendered);
             case PDF -> PdfReportRenderer.render(rendered);
-            // UNKNOWN typically means input was a previously-`--write`d proto-binary file
-            // (today's broken state) ; fall back to JSON so the operator gets a usable
-            // archival artefact rather than another opaque proto blob.
+                // UNKNOWN typically means input was a previously-`--write`d proto-binary file
+                // (today's broken state) ; fall back to JSON so the operator gets a usable
+                // archival artefact rather than another opaque proto blob.
             case UNKNOWN -> JsonReportRenderer.render(rendered);
         };
     }

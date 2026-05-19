@@ -281,10 +281,7 @@ class EndpointAuthorizationTest {
     void anchors_manual_endpoint_removed() throws Exception {
         // The /manual POST was deleted ; any non-2xx outcome is acceptable.
         int status =
-                mvc.perform(post("/api/v1/anchors/manual"))
-                        .andReturn()
-                        .getResponse()
-                        .getStatus();
+                mvc.perform(post("/api/v1/anchors/manual")).andReturn().getResponse().getStatus();
         org.junit.jupiter.api.Assertions.assertTrue(
                 status >= 400 && status < 600,
                 "expected non-2xx for removed endpoint, got " + status);

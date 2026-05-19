@@ -421,7 +421,8 @@ class ReportCommandV012ExtensionTest {
                     .ifPresent(
                             fresh -> {
                                 assertTrue(
-                                        fresh.getCoversChainSeqFrom() <= fresh.getCoversChainSeqTo(),
+                                        fresh.getCoversChainSeqFrom()
+                                                <= fresh.getCoversChainSeqTo(),
                                         "from <= to invariant");
                                 assertTrue(
                                         fresh.getCoversChainSeqTo() >= 0,
@@ -431,10 +432,10 @@ class ReportCommandV012ExtensionTest {
     }
 
     /**
-     * Helper that writes raw {@link com.carvetrace.protocol.report.proto.TsaAnchor} entries to
-     * a fresh RocksDB directory using the same key format as the producer-side
-     * {@code RocksDbTsaAnchorStore} (must stay in sync — see {@code TsaAnchorStoreReader} for
-     * the format-coupling caveat).
+     * Helper that writes raw {@link com.carvetrace.protocol.report.proto.TsaAnchor} entries to a
+     * fresh RocksDB directory using the same key format as the producer-side {@code
+     * RocksDbTsaAnchorStore} (must stay in sync — see {@code TsaAnchorStoreReader} for the
+     * format-coupling caveat).
      */
     private static void populateAnchorStore(Path path, long[][] ranges, String[] providers)
             throws Exception {
@@ -458,7 +459,8 @@ class ReportCommandV012ExtensionTest {
                                 .setCoversChainSeqTo(to)
                                 .build();
                 String padded = String.format("%020d", Math.max(0L, to));
-                byte[] key = ("tsa_anchor:" + padded).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                byte[] key =
+                        ("tsa_anchor:" + padded).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 db.put(key, anchor.toByteArray());
             }
         } finally {

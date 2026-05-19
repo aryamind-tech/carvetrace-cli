@@ -32,11 +32,25 @@ class AnchorControllerTest {
                 .thenReturn(
                         List.of(
                                 new AnchorDto(
-                                        2_000L, "head-2", "tsa-b", 0L, "UNVERIFIED",
-                                        0L, "", 0L, ""),
+                                        2_000L,
+                                        "head-2",
+                                        "tsa-b",
+                                        0L,
+                                        "UNVERIFIED",
+                                        0L,
+                                        "",
+                                        0L,
+                                        ""),
                                 new AnchorDto(
-                                        1_000L, "head-1", "tsa-a", 100L, "UNVERIFIED",
-                                        0L, "", 0L, "")));
+                                        1_000L,
+                                        "head-1",
+                                        "tsa-a",
+                                        100L,
+                                        "UNVERIFIED",
+                                        0L,
+                                        "",
+                                        0L,
+                                        "")));
 
         mvc.perform(get("/api/v1/anchors"))
                 .andExpect(status().isOk())
@@ -51,10 +65,7 @@ class AnchorControllerTest {
         // is the absence of a 2xx outcome. Any 4xx (no such route) or 5xx (no handler →
         // dispatcher error) is acceptable — the contract is "this endpoint is gone".
         int status =
-                mvc.perform(post("/api/v1/anchors/manual"))
-                        .andReturn()
-                        .getResponse()
-                        .getStatus();
+                mvc.perform(post("/api/v1/anchors/manual")).andReturn().getResponse().getStatus();
         org.junit.jupiter.api.Assertions.assertTrue(
                 status >= 400 && status < 600,
                 "expected non-2xx for removed endpoint, got " + status);

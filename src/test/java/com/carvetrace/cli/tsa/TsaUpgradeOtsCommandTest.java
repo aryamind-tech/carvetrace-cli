@@ -20,12 +20,12 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 /**
- * Smoke tests for the {@code carvetrace tsa-upgrade-ots} subcommand. We exercise the picocli
- * wiring + every fail-fast path (missing file, --write without --signing-key, missing key
- * file, --signing-key without --write). The happy-path Bitcoin upgrade + re-sign + verify
- * roundtrip is exercised in Phase 5 manual E2E against a real CanonicalReport with a real
- * partial proof ; that flow requires real Bitcoin confirmation and lives outside the unit-test
- * suite (see {@code docs/ots-e2e-test.md}).
+ * Smoke tests for the {@code carvetrace tsa-upgrade-ots} subcommand. We exercise the picocli wiring
+ * + every fail-fast path (missing file, --write without --signing-key, missing key file,
+ * --signing-key without --write). The happy-path Bitcoin upgrade + re-sign + verify roundtrip is
+ * exercised in Phase 5 manual E2E against a real CanonicalReport with a real partial proof ; that
+ * flow requires real Bitcoin confirmation and lives outside the unit-test suite (see {@code
+ * docs/ots-e2e-test.md}).
  */
 class TsaUpgradeOtsCommandTest {
 
