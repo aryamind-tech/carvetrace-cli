@@ -369,6 +369,20 @@
             <version>6.2.4</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <!-- CARVETRACE.V04.TSA_CADENCE_REFACTOR pre-commit audit P2 — cross-compat test
+                 ONLY. Pulls the starter's RocksDbTsaAnchorStore so
+                 TsaAnchorWriterReaderCrossCompatTest can exercise the WRITER (starter) and
+                 READER (this CLI module) production classes against the same RocksDB
+                 directory. Scope=test ; the CLI uber-jar does not embed the Spring starter,
+                 the starter is not a runtime dep of the CLI. See TECHNICAL_DEBT.md TD-001
+                 for the rationale (key format duplication accepted to avoid the runtime
+                 bloat of pulling Spring into the CLI). -->
+            <groupId>com.carvetrace</groupId>
+            <artifactId>carvetrace-sdk-spring-boot-starter</artifactId>
+            <version>0.3.0-SNAPSHOT</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

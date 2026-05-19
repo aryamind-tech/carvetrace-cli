@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.rocksdb.Options;
 import org.rocksdb.RocksDB;
 import org.rocksdb.RocksDBException;
@@ -19,22 +20,20 @@ import org.rocksdb.RocksIterator;
 /**
  * CARVETRACE.V04.TSA_CADENCE_REFACTOR — CLI-side reader for the producer's TSA anchor store.
  *
- * <p>This is the read-only counterpart to
- * {@code com.carvetrace.sdk.pro.spring.tsa.RocksDbTsaAnchorStore} (in
- * {@code carvetrace-sdk-spring-boot-starter}). The producer's TSA scheduler writes anchors to a
- * dedicated RocksDB directory ; when {@code carvetrace report} runs, it opens that directory in
- * read-only mode and aggregates every anchor whose {@code covers_chain_seq} range overlaps the
- * report's chain_seq period.
+ * <p>This is the read-only counterpart to {@code
+ * com.carvetrace.sdk.pro.spring.tsa.RocksDbTsaAnchorStore} (in {@code
+ * carvetrace-sdk-spring-boot-starter}). The producer's TSA scheduler writes anchors to a dedicated
+ * RocksDB directory ; when {@code carvetrace report} runs, it opens that directory in read-only
+ * mode and aggregates every anchor whose {@code covers_chain_seq} range overlaps the report's
+ * chain_seq period.
  *
- * <p><b>Key format coupling</b> : the constants {@link #KEY_PREFIX} and {@link #SEQ_KEY_WIDTH}
- * MUST stay in sync with the writer in
- * {@code RocksDbTsaAnchorStore}. If you change the writer's key format, change the reader's
- * format in the same commit. The minimal duplication is intentional — the CLI cannot pull the
- * Spring starter as a dependency without bloating the uber-jar with Spring infrastructure it
- * does not need.
+ * <p><b>Key format coupling</b> : the constants {@link #KEY_PREFIX} and {@link #SEQ_KEY_WIDTH} MUST
+ * stay in sync with the writer in {@code RocksDbTsaAnchorStore}. If you change the writer's key
+ * format, change the reader's format in the same commit. The minimal duplication is intentional —
+ * the CLI cannot pull the Spring starter as a dependency without bloating the uber-jar with Spring
+ * infrastructure it does not need.
  *
- * <p>Read-only mode means the producer's JVM can keep its writer open ; both processes can
- * coexist.
+ * <p>Read-only mode means the producer's JVM can keep its writer open ; both processes can coexist.
  */
 public final class TsaAnchorStoreReader implements AutoCloseable {
 
@@ -95,6 +94,43 @@ public final class TsaAnchorStoreReader implements AutoCloseable {
             }
         }
         return out;
+    }
+
+    /**
+     * Return the anchor with the highest {@code covers_chain_seq_to} value, or empty if the store
+     * holds no parseable anchors. Mirrors {@code RocksDbTsaAnchorStore#mostRecent} on the writer
+     * side ; the cross-compat test in {@code TsaAnchorWriterReaderCrossCompatTest} asserts that
+     * writer and reader agree.
+     *
+     * <p>Added in the pre-commit audit P2 patch so the cross-compat test can exercise this read
+     * seam against bytes produced by the production writer.
+     */
+    public Optional<TsaAnchor> mostRecent() {
+        try (RocksIterator it = db.newIterator()) {
+            it.seekToLast();
+            while (it.isValid()) {
+                byte[] keyBytes = it.key();
+                if (!startsWithPrefix(keyBytes)) {
+                    it.prev();
+                    continue;
+                }
+                try {
+                    return Optional.of(TsaAnchor.parseFrom(it.value()));
+                } catch (InvalidProtocolBufferException e) {
+                    it.prev();
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Convenience for callers that just want the latest anchored chain_seq position. Returns {@code
+     * -1L} when the store is empty (matches the writer-side {@code
+     * RocksDbTsaAnchorStore#lastAnchoredChainSeq} contract).
+     */
+    public long lastAnchoredChainSeq() {
+        return mostRecent().map(TsaAnchor::getCoversChainSeqTo).orElse(-1L);
     }
 
     @Override
