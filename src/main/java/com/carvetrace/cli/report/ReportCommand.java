@@ -125,9 +125,23 @@ public final class ReportCommand implements Callable<Integer> {
     @Option(
             names = "--tsa-anchors-dir",
             description =
-                    "Optional — directory of .tsaa proto files (TSA anchors produced by"
-                            + " the carvetrace-sdk-spring-boot-starter scheduler) to embed in the report.")
+                    "Optional — directory of .tsaa proto files (v0.3-pre legacy storage) to"
+                            + " embed in the report. Most v0.4 deployments prefer"
+                            + " --tsa-anchor-store-dir which queries the RocksDB-backed store"
+                            + " populated by the cadence-configurable TSA scheduler.")
     Path tsaAnchorsDir;
+
+    @Option(
+            names = "--tsa-anchor-store-dir",
+            description =
+                    "Optional — path to the RocksDB-backed TSA anchor store maintained by the"
+                            + " v0.4 TSA cadence scheduler. When set, every anchor whose"
+                            + " covers_chain_seq range overlaps this report's chain_seq period"
+                            + " is aggregated into the report. Combined with the always-on"
+                            + " report-time TSA call, the report's tsa_anchors list carries 0+"
+                            + " scheduled anchors PLUS the freshly-minted one"
+                            + " (CARVETRACE.V04.TSA_CADENCE_REFACTOR Phase 5).")
+    Path tsaAnchorStoreDir;
 
     @Option(
             names = "--event-type-registry",
@@ -227,6 +241,11 @@ public final class ReportCommand implements Callable<Integer> {
         long maxHlc = Long.MIN_VALUE;
         long count = 0;
         byte[] lastHash = new byte[32];
+        // CARVETRACE.V04.TSA_CADENCE_REFACTOR Phase 5 — track chain_seq bounds for
+        // (a) querying the TSA anchor store for overlapping scheduled anchors and
+        // (b) populating covers_chain_seq_from/to on the report-time fresh anchor.
+        long firstChainSeq = -1L;
+        long lastChainSeq = -1L;
         EventTypeClassifier classifier =
                 eventTypeRegistry != null
                         ? EventTypeClassifier.loadRegistry(eventTypeRegistry)
@@ -272,6 +291,8 @@ public final class ReportCommand implements Callable<Integer> {
                 }
                 lastSeenHash = ix.event().hash();
                 lastHash = ix.event().hash().toByteArray();
+                if (firstChainSeq < 0) firstChainSeq = ix.chainPosition();
+                lastChainSeq = ix.chainPosition();
                 manifestBuilder.accept(ix.event(), ix.chainPosition());
             }
         }
@@ -291,6 +312,31 @@ public final class ReportCommand implements Callable<Integer> {
                                         .CanonicalReportFromReconcileAdapter.loadAnchorsFromDir(
                                         tsaAnchorsDir))
                         : new java.util.ArrayList<>();
+
+        // CARVETRACE.V04.TSA_CADENCE_REFACTOR Phase 5 — aggregate scheduled anchors covering
+        // this report's chain_seq period from the operator's RocksDB anchor store, if wired.
+        if (tsaAnchorStoreDir != null && firstChainSeq >= 0 && lastChainSeq >= firstChainSeq) {
+            try (TsaAnchorStoreReader anchorReader =
+                    TsaAnchorStoreReader.openReadOnly(tsaAnchorStoreDir)) {
+                java.util.List<com.carvetrace.protocol.report.proto.TsaAnchor> scheduled =
+                        anchorReader.anchorsForRange(firstChainSeq, lastChainSeq);
+                tsaAnchors.addAll(scheduled);
+                if (verbose) {
+                    out.println(
+                            "aggregated "
+                                    + scheduled.size()
+                                    + " scheduled TSA anchor(s) covering chain_seq "
+                                    + firstChainSeq
+                                    + ".."
+                                    + lastChainSeq);
+                }
+            } catch (Exception e) {
+                err.println(
+                        "⚠ --tsa-anchor-store-dir read failed (continuing without scheduled"
+                                + " anchors) : "
+                                + e.getMessage());
+            }
+        }
 
         // ANCHOR_SIMPLIFICATION — TSA RFC 3161 is now MANDATORY for every report unless the
         // operator explicitly opts out with --allow-no-tsa. Failure to obtain a token aborts
@@ -329,6 +375,11 @@ public final class ReportCommand implements Callable<Integer> {
                                 .setTsaTokenDer(
                                         com.google.protobuf.ByteString.copyFrom(tsa.tokenDer()))
                                 .setTsaProvider(tsa.provider())
+                                // CARVETRACE.V04.TSA_CADENCE_REFACTOR Phase 5 — populate range
+                                // fields on the report-time fresh anchor for consistency with
+                                // scheduler-emitted anchors.
+                                .setCoversChainSeqFrom(Math.max(0L, firstChainSeq))
+                                .setCoversChainSeqTo(Math.max(0L, lastChainSeq))
                                 .build());
                 tsaSucceeded = true;
             } catch (com.carvetrace.verify.tsa.TsaException tsaFail) {

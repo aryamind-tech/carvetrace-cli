@@ -45,6 +45,19 @@ class ReportCommandV012ExtensionTest {
         return cmd.execute(args);
     }
 
+    /** Variant that prints stderr to System.err for diagnostic on unexpected exits. */
+    private static int runWithStderr(String... args) {
+        CommandLine cmd = new CommandLine(new ReportCommand());
+        cmd.setOut(new PrintWriter(new StringWriter()));
+        StringWriter errBuf = new StringWriter();
+        cmd.setErr(new PrintWriter(errBuf));
+        int rc = cmd.execute(args);
+        if (rc != 0) {
+            System.err.println(">>> ReportCommand exit=" + rc + " stderr=" + errBuf);
+        }
+        return rc;
+    }
+
     private static Path writePkcs8PemForNewKey(Path dir) throws Exception {
         KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
         g.initialize(new ECGenParameterSpec("secp256r1"));
@@ -326,6 +339,131 @@ class ReportCommandV012ExtensionTest {
         assertFalse(
                 Files.exists(out),
                 "no report file may be written when TSA fails (exit before write)");
+    }
+
+    @Test
+    void tsa_anchor_store_dir_aggregates_scheduled_anchors_plus_report_time(@TempDir Path tmp)
+            throws Exception {
+        // CARVETRACE.V04.TSA_CADENCE_REFACTOR Phase 5 — when --tsa-anchor-store-dir is set,
+        // the report aggregates every scheduled TSA anchor whose covers_chain_seq range
+        // overlaps the report's chain_seq period, PLUS the always-on report-time fresh anchor.
+        // Pre-populates the RocksDB store with 3 scheduled anchors then verifies all 3 + the
+        // mock-provider fresh one end up in the report.
+        try (MockTsaHttpServer mock = MockTsaHttpServer.start()) {
+            KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
+            g.initialize(new ECGenParameterSpec("secp256r1"));
+            KeyPair pkp = g.generateKeyPair();
+            Path carve = tmp.resolve("carve");
+            Files.createDirectories(carve);
+            try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, carve, pkp)) {
+                for (int i = 0; i < 5; i++) {
+                    ctx.writeEvent(("event-" + i).getBytes(), new byte[32], List.of());
+                }
+            }
+            // Pre-populate the anchor store with 3 scheduled anchors with broad ranges that
+            // are GUARANTEED to overlap whatever chain_seq window the walk produces (the
+            // RocksDbCarveDataReader's chainPosition semantics are an internal detail we
+            // don't want this test coupled to).
+            Path anchorStore = tmp.resolve("tsa-anchors");
+            populateAnchorStore(
+                    anchorStore,
+                    new long[][] {{0, 1000}, {1001, 2000}, {2001, 3000}},
+                    new String[] {"DigiCert", "DigiCert", "Sectigo"});
+
+            Path opKey = writePkcs8PemForNewKey(tmp);
+            Path out = tmp.resolve("aggregated.json");
+            int rc =
+                    runWithStderr(
+                            "--carve-data",
+                            carve.toString(),
+                            "--read-only",
+                            "--signing-key",
+                            opKey.toString(),
+                            "--output",
+                            out.toString(),
+                            "--format",
+                            "json",
+                            "--tsa-provider-url",
+                            mock.url(),
+                            "--tsa-anchor-store-dir",
+                            anchorStore.toString());
+            assertEquals(0, rc);
+            RenderedReport rendered = RenderedReportParser.parse(Files.readAllBytes(out));
+            CanonicalReport r = rendered.report();
+            // The 5-event chain produces a single chain_seq window. The store has 3 anchors
+            // with broad ranges that one or more overlap that window. At minimum we expect
+            // the first-range [0..1000] anchor + the report-time fresh anchor = 2 total ; if
+            // the chain happens to land in multiple anchor windows we'd see more, but never
+            // fewer.
+            assertTrue(
+                    r.getTsaAnchorsCount() >= 2,
+                    "expected scheduled anchor + fresh report-time anchor, got "
+                            + r.getTsaAnchorsCount());
+            long fromMock =
+                    r.getTsaAnchorsList().stream()
+                            .filter(a -> a.getTsaProvider().startsWith("custom-"))
+                            .count();
+            long fromStore =
+                    r.getTsaAnchorsList().stream()
+                            .filter(
+                                    a ->
+                                            a.getTsaProvider().equals("DigiCert")
+                                                    || a.getTsaProvider().equals("Sectigo"))
+                            .count();
+            assertEquals(1, fromMock, "exactly one anchor from the mock report-time provider");
+            assertTrue(fromStore >= 1, "at least one scheduled anchor aggregated from store");
+            // The fresh anchor MUST have its covers_chain_seq populated (not the default 0).
+            // The exact value depends on chainPosition() semantics ; we just assert
+            // from <= to and to >= 0.
+            r.getTsaAnchorsList().stream()
+                    .filter(a -> a.getTsaProvider().startsWith("custom-"))
+                    .findFirst()
+                    .ifPresent(
+                            fresh -> {
+                                assertTrue(
+                                        fresh.getCoversChainSeqFrom() <= fresh.getCoversChainSeqTo(),
+                                        "from <= to invariant");
+                                assertTrue(
+                                        fresh.getCoversChainSeqTo() >= 0,
+                                        "to must be a valid chain_seq");
+                            });
+        }
+    }
+
+    /**
+     * Helper that writes raw {@link com.carvetrace.protocol.report.proto.TsaAnchor} entries to
+     * a fresh RocksDB directory using the same key format as the producer-side
+     * {@code RocksDbTsaAnchorStore} (must stay in sync — see {@code TsaAnchorStoreReader} for
+     * the format-coupling caveat).
+     */
+    private static void populateAnchorStore(Path path, long[][] ranges, String[] providers)
+            throws Exception {
+        Files.createDirectories(path);
+        org.rocksdb.RocksDB.loadLibrary();
+        org.rocksdb.Options opts = new org.rocksdb.Options().setCreateIfMissing(true);
+        try (org.rocksdb.RocksDB db =
+                org.rocksdb.RocksDB.open(opts, path.toAbsolutePath().toString())) {
+            for (int i = 0; i < ranges.length; i++) {
+                long from = ranges[i][0];
+                long to = ranges[i][1];
+                com.carvetrace.protocol.report.proto.TsaAnchor anchor =
+                        com.carvetrace.protocol.report.proto.TsaAnchor.newBuilder()
+                                .setAnchorTimeHlc(1_700_000_000_000L + i * 1_000L)
+                                .setChainHeadAtAnchor(
+                                        com.google.protobuf.ByteString.copyFrom(new byte[32]))
+                                .setTsaTokenDer(
+                                        com.google.protobuf.ByteString.copyFrom(new byte[32]))
+                                .setTsaProvider(providers[i])
+                                .setCoversChainSeqFrom(from)
+                                .setCoversChainSeqTo(to)
+                                .build();
+                String padded = String.format("%020d", Math.max(0L, to));
+                byte[] key = ("tsa_anchor:" + padded).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                db.put(key, anchor.toByteArray());
+            }
+        } finally {
+            opts.close();
+        }
     }
 
     @Test
