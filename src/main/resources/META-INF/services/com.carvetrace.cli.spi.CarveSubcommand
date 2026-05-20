@@ -3,6 +3,7 @@ com.carvetrace.cli.reconcile.ReconcileSubcommand
 com.carvetrace.cli.report.ReportSubcommand
 com.carvetrace.cli.spotlight.SpotlightSubcommand
 com.carvetrace.cli.verify.VerifySubcommand
+com.carvetrace.cli.verify.VerifyBundleSubcommand
 com.carvetrace.cli.server.cmd.ServeSubcommand
 com.carvetrace.cli.integrity.IntegritySubcommand
 com.carvetrace.cli.outbox.OutboxSubcommand

@@ -142,8 +142,17 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
     @Option(
             names = "--format",
             defaultValue = "pdf",
-            description = "html | pdf | markdown | json | xml | proto (default: pdf)")
+            description = "html | pdf | markdown | json | xml | proto | bundle (default: pdf)")
     String format;
+
+    @Option(
+            names = "--bundle-formats",
+            description =
+                    "Comma-separated list of formats to include INSIDE the bundle (only when"
+                            + " --format=bundle). Choices : pdf, json, xml, html, markdown. Proto"
+                            + " is always included as the canonical machine-readable record."
+                            + " Default : pdf,json,xml.")
+    String bundleFormats;
 
     @Option(names = "--read-only", description = "Open RocksDB read-only (default: secondary).")
     boolean readOnly;
@@ -236,6 +245,14 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
                             + privacyModeStr
                             + "'");
             return 2;
+        }
+
+        // CARVETRACE.V04.BUNDLE_EXPORT Phase 4a — dispatch the bundle path early so the rest of
+        // the command doesn't have to thread bundle-specific state through its rich-layer pipeline.
+        // The BundleBuilder owns its own chain walk (via CoverageReportBundlePopulator) and its
+        // own report signing — it just needs the spec.
+        if ("bundle".equalsIgnoreCase(format)) {
+            return runBundle(out, err, fromHlc, toHlc, privacyMode);
         }
 
         try {
@@ -365,6 +382,66 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
             err.println("unexpected failure : " + e.getMessage());
             return 1;
         }
+    }
+
+    /**
+     * CARVETRACE.V04.BUNDLE_EXPORT Phase 4a — dispatch {@code --format bundle} to the {@link
+     * com.carvetrace.cli.bundle.BundleBuilder}. Returns the CLI exit code.
+     */
+    private Integer runBundle(
+            PrintWriter out, PrintWriter err, long fromHlc, long toHlc, PrivacyMode privacyMode) {
+        try {
+            java.util.Set<com.carvetrace.cli.bundle.BundleSpec.BundleFormat> requested =
+                    parseBundleFormats(bundleFormats);
+            com.carvetrace.cli.bundle.BundleSpec spec =
+                    new com.carvetrace.cli.bundle.BundleSpec(
+                            com.carvetrace.cli.bundle.BundleSpec.ReportType.COVERAGE,
+                            fromHlc,
+                            toHlc == Long.MAX_VALUE ? 0L : toHlc,
+                            privacyMode,
+                            sampleSize,
+                            samplingStrategyStr,
+                            requested,
+                            output,
+                            carveData,
+                            signingKey,
+                            producerId,
+                            tsaAnchorStoreDir);
+            Path written = com.carvetrace.cli.bundle.BundleBuilder.forSpec(spec).buildBundle(spec);
+            out.println("Wrote bundle to " + written);
+            return 0;
+        } catch (IllegalStateException ise) {
+            // Q3 — RawEventsExporter refuses non-internal privacy with this clear message.
+            err.println(ise.getMessage());
+            return 2;
+        } catch (Exception e) {
+            err.println("bundle build failed : " + e.getMessage());
+            return 1;
+        }
+    }
+
+    private static java.util.Set<com.carvetrace.cli.bundle.BundleSpec.BundleFormat>
+            parseBundleFormats(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return com.carvetrace.cli.bundle.BundleSpec.defaultFormats();
+        }
+        java.util.EnumSet<com.carvetrace.cli.bundle.BundleSpec.BundleFormat> out =
+                java.util.EnumSet.noneOf(com.carvetrace.cli.bundle.BundleSpec.BundleFormat.class);
+        for (String tok : csv.split(",")) {
+            String t = tok.trim().toUpperCase(java.util.Locale.ROOT);
+            if (t.isEmpty()) continue;
+            try {
+                out.add(com.carvetrace.cli.bundle.BundleSpec.BundleFormat.valueOf(t));
+            } catch (IllegalArgumentException iae) {
+                throw new IllegalArgumentException(
+                        "unknown --bundle-formats entry : "
+                                + tok
+                                + " (expected pdf | json | xml | html | markdown | proto)");
+            }
+        }
+        // Proto is always included regardless of operator selection.
+        out.add(com.carvetrace.cli.bundle.BundleSpec.BundleFormat.PROTO);
+        return out;
     }
 
     /** Returns the first reconcile flag detected on the command line, or null when none. */

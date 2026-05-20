@@ -44,15 +44,21 @@ import picocli.CommandLine;
 class AiEvidenceCoverageReportFormatDispatchTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"html", "markdown", "json", "xml"})
+    @ValueSource(strings = {"html", "markdown", "json", "xml", "bundle"})
     void coverage_report_dispatches_to_non_proto_renderer_without_throwing(
             String format, @TempDir Path tmp) throws Exception {
+        // CARVETRACE.V04.BUNDLE_EXPORT Phase 4a — bundle added to the parameterized dispatch
+        // set per operator Q2 directive ("e2e dispatch test for bundle format : non-negotiable on
+        // each command that supports it"). Same latent-bug-986604a lesson : every new format
+        // branch in the switch dispatch needs an e2e exercise.
         Path carve = tmp.resolve("carve");
         Files.createDirectories(carve);
         Path key = writePem(tmp);
         seedOneEvent(carve, key);
 
-        Path output = tmp.resolve("coverage-report." + format);
+        // The bundle format writes a .zip ; other formats use the format extension.
+        String ext = "bundle".equals(format) ? "zip" : format;
+        Path output = tmp.resolve("coverage-report." + ext);
         StringWriter so = new StringWriter();
         StringWriter se = new StringWriter();
         int rc =

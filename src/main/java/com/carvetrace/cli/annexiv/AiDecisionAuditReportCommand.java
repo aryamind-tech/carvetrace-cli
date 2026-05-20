@@ -120,7 +120,10 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
 
     @Option(
             names = "--format",
-            description = "html | pdf | markdown | json | xml | proto (default: pdf)",
+            description =
+                    "html | pdf | markdown | json | xml | proto (default: pdf). 'bundle' is"
+                            + " accepted but deferred to v0.5 — use coverage-report --format bundle"
+                            + " in v0.4.",
             defaultValue = "pdf")
     String format;
 
@@ -231,6 +234,16 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
         PublicKey pub = PemKeyLoader.publicFromPrivate(priv);
         byte[] fingerprint = PemKeyLoader.fingerprintOf(pub);
         String fmt = format.toLowerCase(Locale.ROOT);
+        if ("bundle".equals(fmt)) {
+            // CARVETRACE.V04.BUNDLE_EXPORT Phase 4a — decision-audit bundle deferred to v0.5.
+            // The 720-LOC inline aggregation pipeline in this command would need extraction
+            // into a shared service to fuel a BundleBuilder populator without duplicating
+            // ~600 lines of model/dataset/biometric/operator-activity rollup logic. That
+            // refactor is scheduled for v0.5 paired with the bundle privacy wrapper (TD-012).
+            err.println(
+                    com.carvetrace.cli.bundle.DecisionAuditReportBundlePopulator.DEFERRAL_MESSAGE);
+            return 2;
+        }
         if (!List.of("html", "pdf", "markdown", "json", "xml", "proto").contains(fmt)) {
             err.println("unknown --format: " + format);
             return 3;

@@ -112,6 +112,36 @@ public final class VerifyCommand implements Callable<Integer> {
         return rc;
     }
 
+    /**
+     * Dispatch ZIP-extension files to the bundle verifier. Top-level {@code verify <file>}
+     * auto-dispatch path (Q4) so operators don't have to remember whether to use {@code verify} or
+     * {@code verify-bundle}.
+     */
+    private Integer dispatchBundleVerify(PrintWriter out, PrintWriter err) {
+        if (publicKey == null) {
+            err.println(
+                    "verify <bundle.zip> requires --public-key to verify the manifest signature.");
+            err.println(
+                    "Hint : extract the bundle and use verification/public-key.pem from inside,"
+                            + " OR use 'carvetrace verify-bundle' with --public-key.");
+            return 3;
+        }
+        try {
+            String pem = Files.readString(publicKey);
+            java.security.PublicKey pk =
+                    com.carvetrace.verify.bundle.BundleVerifier.loadPublicKeyPem(pem);
+            com.carvetrace.verify.bundle.BundleVerificationResult result =
+                    com.carvetrace.verify.bundle.BundleVerifier.verify(file, pk);
+            out.println("=== CarveTrace Bundle Verification — " + file + " ===");
+            out.println();
+            out.print(result.renderSummary());
+            return result.overallVerified() ? 0 : 2;
+        } catch (Exception e) {
+            err.println("bundle verification error : " + e.getMessage());
+            return 3;
+        }
+    }
+
     private static String verdictForExitCode(int rc) {
         return switch (rc) {
             case 0 -> "VERIFIED";
@@ -129,6 +159,7 @@ public final class VerifyCommand implements Callable<Integer> {
         if (n.endsWith(".md") || n.endsWith(".markdown")) return "md";
         if (n.endsWith(".json")) return "json";
         if (n.endsWith(".ctp")) return "ctp";
+        if (n.endsWith(".zip")) return "bundle";
         return "unknown";
     }
 
@@ -139,6 +170,16 @@ public final class VerifyCommand implements Callable<Integer> {
             err.println("file not found or not a regular file: " + file);
             return 3;
         }
+
+        // CARVETRACE.V04.BUNDLE_EXPORT Phase 4a (Q4) — auto-dispatch to verify-bundle when the
+        // file is a ZIP. The bundle is its own artefact family with ZIP-extract verification ;
+        // routing it through the byte-buffer code paths below would just hit each format detector
+        // and fail. The publicKey from --public-key is required (bundle signature verification
+        // can't proceed without it).
+        if (file.getFileName().toString().toLowerCase().endsWith(".zip")) {
+            return dispatchBundleVerify(out, err);
+        }
+
         byte[] bytes;
         try {
             bytes = Files.readAllBytes(file);

@@ -705,7 +705,17 @@
 
             <!-- CARVETRACE.OTS.COMPLETE_ROUNDTRIP B1 — copy the LGPL OTS jar into
                  target/lib/ un-shaded so it lives adjacent to the launcher and can
-                 be swapped at any time by the user without rebuilding CarveTrace. -->
+                 be swapped at any time by the user without rebuilding CarveTrace.
+
+                 CARVETRACE.V04.BUNDLE_EXPORT Phase 4a — operator post-RECON revision :
+                 the verifier JAR is NOT embedded into bundles. Original RECON proposed
+                 embedding the shaded cli jar but it's 33 MB and dominates bundle
+                 size 5× over the actual content. TD-013 tracks a "minimal-verify"
+                 maven profile (~6 MB stripped of PDF / BC) for v0.4.1 ; until then
+                 verify.sh in each bundle downloads the cli jar from a public GitHub
+                 Releases URL (no auth required, unlike GitHub Packages). Trade-off :
+                 offline-only auditors lose a round-trip ; SHIP_BUNDLE_EXPORT.md
+                 documents this. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
