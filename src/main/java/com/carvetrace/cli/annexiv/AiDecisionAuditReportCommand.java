@@ -28,6 +28,11 @@ import com.carvetrace.protocol.report.proto.TsaAnchor;
 import com.carvetrace.verify.MerkleTree;
 import com.carvetrace.verify.annex_iv.AiDecisionAuditBuilder;
 import com.carvetrace.verify.annex_iv.AiDecisionAuditSigner;
+import com.carvetrace.verify.annex_iv.render.AiDecisionAuditHtmlRenderer;
+import com.carvetrace.verify.annex_iv.render.AiDecisionAuditJsonRenderer;
+import com.carvetrace.verify.annex_iv.render.AiDecisionAuditMarkdownRenderer;
+import com.carvetrace.verify.annex_iv.render.AiDecisionAuditPdfRenderer;
+import com.carvetrace.verify.annex_iv.render.RenderedAiDecisionAuditReport;
 import com.google.protobuf.ByteString;
 import java.io.PrintWriter;
 import java.nio.file.Files;
@@ -554,36 +559,21 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
     }
 
     private static byte[] render(String fmt, AiDecisionAuditReport s) {
-        // Default proto-binary output ; the 4 rendered formats live in carvetrace-verify
-        // (annex_iv/render) and are wired here via reflection so this module avoids a
-        // compile-time dep when those renderers aren't yet on the classpath.
+        // CARVETRACE.V04.RICH_REPORTS Phase 4a — reflection-based dispatch removed in favour of
+        // a hardcoded switch. Renderers live in carvetrace-verify (annex_iv/render) and are
+        // compile-time deps of this module since v0.4. Latent bug fixed : the reflection path
+        // looked up render(AiDecisionAuditReport) but the renderers accept the wrapper record
+        // RenderedAiDecisionAuditReport ; calls would have thrown NoSuchMethodException at
+        // runtime for any --format other than proto. The hardcoded switch wraps correctly.
         if ("proto".equals(fmt)) return s.toByteArray();
-        return tryRender(fmt, s).orElseGet(s::toByteArray);
-    }
-
-    private static Optional<byte[]> tryRender(String fmt, AiDecisionAuditReport s) {
-        String cls =
-                switch (fmt) {
-                    case "html" ->
-                            "com.carvetrace.verify.annex_iv.render.AiDecisionAuditHtmlRenderer";
-                    case "pdf" ->
-                            "com.carvetrace.verify.annex_iv.render.AiDecisionAuditPdfRenderer";
-                    case "markdown" ->
-                            "com.carvetrace.verify.annex_iv.render.AiDecisionAuditMarkdownRenderer";
-                    case "json" ->
-                            "com.carvetrace.verify.annex_iv.render.AiDecisionAuditJsonRenderer";
-                    default -> null;
-                };
-        if (cls == null) return Optional.empty();
-        try {
-            Class<?> c = Class.forName(cls);
-            var m = c.getMethod("render", AiDecisionAuditReport.class);
-            return Optional.of((byte[]) m.invoke(null, s));
-        } catch (ClassNotFoundException nf) {
-            return Optional.empty();
-        } catch (Exception e) {
-            throw new IllegalStateException("renderer " + cls + " failed: " + e.getMessage(), e);
-        }
+        RenderedAiDecisionAuditReport rendered = new RenderedAiDecisionAuditReport(s);
+        return switch (fmt) {
+            case "html" -> AiDecisionAuditHtmlRenderer.render(rendered);
+            case "pdf" -> AiDecisionAuditPdfRenderer.render(rendered);
+            case "markdown" -> AiDecisionAuditMarkdownRenderer.render(rendered);
+            case "json" -> AiDecisionAuditJsonRenderer.render(rendered);
+            default -> s.toByteArray();
+        };
     }
 
     static String toUtc(long hlc) {
