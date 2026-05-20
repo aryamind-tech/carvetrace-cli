@@ -13,10 +13,10 @@ import com.carvetrace.cli.annexiv.AiDecisionAuditReportCommand;
 import com.carvetrace.protocol.annex_iv.proto.AiDecisionAuditReport;
 import com.carvetrace.protocol.report.proto.AiEvidenceCoverageReport;
 import com.carvetrace.protocol.report.proto.TsaAnchor;
+import com.carvetrace.sdk.pro.spring.tsa.RocksDbTsaAnchorStore;
 import com.google.protobuf.ByteString;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
@@ -25,8 +25,6 @@ import java.security.spec.ECGenParameterSpec;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.rocksdb.Options;
-import org.rocksdb.RocksDB;
 import picocli.CommandLine;
 
 /**
@@ -54,10 +52,6 @@ import picocli.CommandLine;
  * path = 4 tests total.
  */
 class TsaCoverageContractTest {
-
-    static {
-        RocksDB.loadLibrary();
-    }
 
     // ------------------------------------------------------------------
     // coverage-report : real anchors path + honest-skip path
@@ -249,15 +243,18 @@ class TsaCoverageContractTest {
     // ------------------------------------------------------------------
 
     /**
-     * Build a minimal TSA anchor store with 2 anchors covering the given chain_seq range. Key
-     * format mirrors {@code TsaAnchorStoreReader.KEY_PREFIX} + {@code SEQ_KEY_WIDTH} (zero-padded
-     * 20-char decimal of {@code covers_chain_seq_to}).
+     * Build a minimal TSA anchor store with 2 anchors covering the given chain_seq range using the
+     * PRODUCTION {@link RocksDbTsaAnchorStore} writer (from {@code
+     * carvetrace-sdk-spring-boot-starter}). NOT a JNI-direct format reimplementation — if the
+     * writer's key format ever drifts the test setup itself fails before any assertion is reached,
+     * so the contract tests inherit the writer↔reader format guarantee that {@code
+     * TsaAnchorWriterReaderCrossCompatTest} pins. Avoids the "fixture reimplemented the format and
+     * got out of sync with prod" trap (TD-001 lineage).
      */
     private static Path createAnchorStore(Path tmp, long coversFrom, long coversTo)
             throws Exception {
         Path storePath = tmp.resolve("anchor-store");
-        try (Options opts = new Options().setCreateIfMissing(true);
-                RocksDB db = RocksDB.open(opts, storePath.toAbsolutePath().toString())) {
+        try (RocksDbTsaAnchorStore writer = RocksDbTsaAnchorStore.open(storePath)) {
             for (int i = 0; i < 2; i++) {
                 long subFrom = coversFrom + i * 5L;
                 long subTo = subFrom + 5L;
@@ -270,9 +267,7 @@ class TsaCoverageContractTest {
                                 .setCoversChainSeqFrom(subFrom)
                                 .setCoversChainSeqTo(subTo)
                                 .build();
-                String padded = String.format("%020d", subTo);
-                byte[] key = ("tsa_anchor:" + padded).getBytes(StandardCharsets.UTF_8);
-                db.put(key, anchor.toByteArray());
+                writer.persistFreshAnchor(anchor);
             }
         }
         return storePath;
