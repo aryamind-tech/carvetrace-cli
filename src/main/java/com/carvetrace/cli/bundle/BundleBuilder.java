@@ -111,9 +111,13 @@ public final class BundleBuilder {
         files.add(new BundleFile("raw/events.proto", rawExport.eventsProtoBytes()));
         files.add(new BundleFile("raw/tsa_anchors.proto", rawExport.tsaAnchorsProtoBytes()));
         files.add(new BundleFile("raw/README.md", rawReadmeBytes(rawExport)));
-        // Verification kit (Q5 post-RECON revision) — verifier JAR is downloaded from a public
-        // GitHub Releases URL by verify.sh, NOT embedded inside the bundle. v0.4.1 minimal-
-        // verify profile (TD-013) restores the embedded option.
+        // Verification kit (Path α — unified on WASM, see VerificationKitGenerator javadoc).
+        // Two consumption modes embedded in the bundle :
+        //   Mode A : verify.html (browser, file:// compatible — WASM base64-inlined)
+        //   Mode B : verify-cli.mjs + WASM/glue (Node CLI)
+        // No JAR. No download. No external network at verification time. Closes TD-013
+        // (minimal-verify profile obsolete — the WASM IS the minimal verifier) and TD-014
+        // (Maven release versioning not in the bundle critical path anymore).
         files.add(
                 new BundleFile(
                         "verification/public-key.pem",
@@ -121,8 +125,20 @@ public final class BundleBuilder {
                                 .getBytes(StandardCharsets.UTF_8)));
         files.add(
                 new BundleFile(
-                        "verification/verify.sh",
-                        VerificationKitGenerator.verifyShellScriptBytes()));
+                        "verification/" + VerificationKitGenerator.FILE_VERIFY_HTML,
+                        VerificationKitGenerator.verifyHtmlBytes()));
+        files.add(
+                new BundleFile(
+                        "verification/" + VerificationKitGenerator.FILE_VERIFY_CLI,
+                        VerificationKitGenerator.verifyCliBytes()));
+        files.add(
+                new BundleFile(
+                        "verification/" + VerificationKitGenerator.FILE_WASM_GLUE,
+                        VerificationKitGenerator.wasmGlueBytes()));
+        files.add(
+                new BundleFile(
+                        "verification/" + VerificationKitGenerator.FILE_WASM_BINARY,
+                        VerificationKitGenerator.wasmBinaryBytes()));
         files.add(
                 new BundleFile(
                         "verification/README.md",
@@ -163,9 +179,10 @@ public final class BundleBuilder {
                         .samplingStrategy(spec.samplingStrategy())
                         .verificationInstructions(
                                 new BundleManifest.VerificationInstructions(
-                                        "ma.aryamind:carvetrace-verify:0.4.0",
-                                        "https://github.com/aryamind-tech/carvetrace-verify",
-                                        VerificationKitGenerator.VERIFIER_DOWNLOAD_URL));
+                                        "ma.aryamind:carvetrace-verify-wasm:0.4.0",
+                                        "https://github.com/aryamind-tech/carvetrace-verify-wasm",
+                                        "verification/"
+                                                + VerificationKitGenerator.FILE_VERIFY_HTML));
         for (String mapping : populated.frameworkMappings()) {
             mb.addFrameworkMapping(mapping);
         }

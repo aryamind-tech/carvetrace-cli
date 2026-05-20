@@ -116,14 +116,28 @@ class BundleIntegrationTest {
         assertTrue(entries.contains("raw/tsa_anchors.proto"), "missing raw/tsa_anchors.proto");
         assertTrue(entries.contains("raw/README.md"), "missing raw/README.md");
         assertTrue(entries.contains("COMPLIANCE_NOTE.md"), "missing COMPLIANCE_NOTE.md");
-        // Q5 post-RECON revision : verifier JAR is NOT embedded in the bundle. verify.sh
-        // downloads it from a public GitHub Releases URL. The jar's absence is the contract.
+        // Path α (Étape 2) : the verifier is the WASM crate, embedded directly in the
+        // bundle. No JAR. No verify.sh-download. Two consumption modes inside verification/ :
+        //   Mode A (browser): verify.html (self-contained, file:// compatible)
+        //   Mode B (Node CLI): verify-cli.mjs + raw WASM + Node-target glue
         assertTrue(
                 !entries.contains("verification/carvetrace-verify-cli.jar"),
-                "verifier JAR must NOT be embedded (saves ~33 MB per bundle ; TD-013 tracks the"
-                        + " minimal-verify profile for v0.4.1)");
+                "JAR must not be embedded (Path α retired the JAR — WASM is the verifier of record)");
+        assertTrue(
+                !entries.contains("verification/verify.sh"),
+                "verify.sh must not be present (Path α replaces shell download with embedded WASM)");
         assertTrue(entries.contains("verification/public-key.pem"), "missing public-key.pem");
-        assertTrue(entries.contains("verification/verify.sh"), "missing verify.sh");
+        assertTrue(
+                entries.contains("verification/verify.html"), "missing browser-mode verify.html");
+        assertTrue(
+                entries.contains("verification/verify-cli.mjs"),
+                "missing Node-mode verify-cli.mjs");
+        assertTrue(
+                entries.contains("verification/carvetrace_verify_wasm.js"),
+                "missing Node wasm-bindgen glue (verify-cli.mjs requires it)");
+        assertTrue(
+                entries.contains("verification/carvetrace_verify_wasm_bg.wasm"),
+                "missing embedded WASM verifier binary");
         assertTrue(entries.contains("verification/README.md"), "missing verification/README.md");
     }
 

@@ -4,49 +4,100 @@
  */
 package com.carvetrace.cli.bundle;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
 import java.util.Base64;
 
 /**
- * CARVETRACE.V04.BUNDLE_EXPORT Phase 4a — generates the {@code verification/} kit shipped inside
- * the bundle.
+ * CARVETRACE.V04.VERIFIER_BRANDING Étape 2 — Path α verification kit.
  *
- * <p><b>Q5 operator post-RECON revision</b> : the verifier JAR is NOT embedded inside each bundle.
- * The original RECON proposed embedding the shaded cli jar but it's ~33 MB (dominates bundle size
- * 5× over the actual content). Instead, bundles ship a {@code verify.sh} that downloads the
- * verifier jar from a public GitHub Releases URL (no auth required, unlike GitHub Packages).
- *
- * <p>Trade-offs vs the embedded-jar approach :
+ * <p>The verifier is the WASM crate, embedded directly inside every bundle. Auditors verify offline
+ * via either :
  *
  * <ul>
- *   <li>+ Bundle stays small (saves ~33 MB per bundle ; email-friendly).
- *   <li>+ Auditors always get the latest verifier (security fixes propagate).
- *   <li>- Auditor verifying in an air-gapped environment must pre-download the jar (or wait for
- *       TD-013 minimal-verify profile in v0.4.1 which restores the embedded-jar UX with a 6 MB cost
- *       instead of 33 MB).
+ *   <li><b>Mode A (browser)</b> : open {@code verification/verify.html} in any modern browser
+ *       (works in {@code file://} — WASM is base64-inlined). Drag the bundle ZIP onto the page.
+ *       Zero prerequisites beyond a browser.
+ *   <li><b>Mode B (Node CLI)</b> : {@code node verification/verify-cli.mjs <bundle.zip>} — requires
+ *       Node 17+. Same verifier under the hood (the WASM crate ; byte-identical verdict to Mode A).
  * </ul>
  *
- * <p>Operator action queue : upload {@code carvetrace-verify-X.Y.Z-cli.jar} as a public asset on a
- * {@code carvetrace-verify} GitHub Release before shipping bundles externally. The {@link
- * #VERIFIER_DOWNLOAD_URL} in this file is the URL operators paste into. Tracked in
- * SHIP_BUNDLE_EXPORT.md operator queue.
+ * <p><b>What this replaces</b> (Path α retirement) :
+ *
+ * <ul>
+ *   <li>The 33 MB Java verifier JAR (offline impossible at email-size, also blocked the WASM-vs-JAR
+ *       capability asymmetry from being noticed).
+ *   <li>The {@code verify.sh} download-from-GH-Releases path (failed against private repos ;
+ *       blocked TD-014 Maven release versioning).
+ *   <li>The {@code VERIFIER_DOWNLOAD_URL} constant + auth-wall fallback logic.
+ * </ul>
+ *
+ * <p><b>Kit composition</b> (all classpath resources under {@code /verification-kit/}, copied
+ * verbatim into the bundle's {@code verification/} dir at bundle-build time) :
+ *
+ * <ul>
+ *   <li>{@code verify.html} — self-contained browser verifier (~683 KB ; WASM base64-inlined
+ *       alongside the wasm-bindgen web glue ; drag-drop UI).
+ *   <li>{@code verify-cli.mjs} — Node CLI runner (~6 KB).
+ *   <li>{@code carvetrace_verify_wasm.js} — wasm-bindgen Node-target glue (~14 KB).
+ *   <li>{@code carvetrace_verify_wasm_bg.wasm} — the WASM verifier binary (~478 KB).
+ *   <li>{@code public-key.pem} — generated per-bundle from the producer key.
+ *   <li>{@code README.md} — operator-facing usage doc for the two modes.
+ * </ul>
+ *
+ * <p>Total bundle overhead ~1.2 MB (verify.html + raw WASM + Node glue + cli runner). vs the 33 MB
+ * JAR download of the pre-α design : ~27× smaller AND fully offline.
+ *
+ * <p><b>How the WASM gets here</b> : the {@code carvetrace-verify-wasm} repo's {@code
+ * tools/build-verify-html.mjs} script bakes the WASM artifacts into the three resource files under
+ * {@code src/main/resources/verification-kit/}. Re-run that script when the WASM crate changes ;
+ * commit the regenerated resources alongside the wasm source bump. Keeps the cli's Maven build free
+ * of cargo/wasm-pack/Node dependencies.
  */
 public final class VerificationKitGenerator {
 
-    /**
-     * Public download URL for the verifier shaded jar. v0.4 placeholder ; operator must upload the
-     * actual artifact as a GitHub Release asset for this URL to resolve. Until then verify.sh
-     * surfaces a clear error pointing at this URL + the carvetrace-verify GitHub Releases page.
-     */
-    public static final String VERIFIER_DOWNLOAD_URL =
-            "https://github.com/aryamind-tech/carvetrace-verify/releases/download/v0.4.0/"
-                    + "carvetrace-verify-0.4.0-cli.jar";
-
-    /** Filename verify.sh expects after download. */
-    public static final String VERIFIER_FILENAME = "carvetrace-verify-cli.jar";
+    private static final String RESOURCE_ROOT = "/verification-kit/";
+    static final String FILE_VERIFY_HTML = "verify.html";
+    static final String FILE_VERIFY_CLI = "verify-cli.mjs";
+    static final String FILE_WASM_GLUE = "carvetrace_verify_wasm.js";
+    static final String FILE_WASM_BINARY = "carvetrace_verify_wasm_bg.wasm";
 
     private VerificationKitGenerator() {}
+
+    /** Loaded once per cli JVM. Bytes are immutable resources. */
+    public static byte[] verifyHtmlBytes() throws IOException {
+        return loadResource(FILE_VERIFY_HTML);
+    }
+
+    public static byte[] verifyCliBytes() throws IOException {
+        return loadResource(FILE_VERIFY_CLI);
+    }
+
+    public static byte[] wasmGlueBytes() throws IOException {
+        return loadResource(FILE_WASM_GLUE);
+    }
+
+    public static byte[] wasmBinaryBytes() throws IOException {
+        return loadResource(FILE_WASM_BINARY);
+    }
+
+    private static byte[] loadResource(String name) throws IOException {
+        String path = RESOURCE_ROOT + name;
+        try (InputStream in = VerificationKitGenerator.class.getResourceAsStream(path)) {
+            if (in == null) {
+                throw new IOException(
+                        "verification-kit resource missing at "
+                                + path
+                                + " — the cli build must include the WASM verification kit"
+                                + " under src/main/resources/verification-kit/. Re-run "
+                                + " carvetrace-verify-wasm/tools/build-verify-html.mjs and"
+                                + " copy the WASM artifacts.");
+            }
+            return in.readAllBytes();
+        }
+    }
 
     /** Render the producer's public key as an X.509 SubjectPublicKeyInfo PEM. */
     public static String publicKeyToPem(PublicKey publicKey) {
@@ -61,127 +112,36 @@ public final class VerificationKitGenerator {
         return sb.toString();
     }
 
-    /**
-     * Render a {@code verify.sh} that downloads the verifier from {@link #VERIFIER_DOWNLOAD_URL}
-     * (caching it locally) then invokes {@code verify-bundle}. Falls back with a clear error
-     * message if the download fails (air-gapped environments are documented in
-     * verification/README.md).
-     */
-    public static String renderVerifyShellScript() {
-        return "#!/usr/bin/env bash\n"
-                + "set -euo pipefail\n\n"
-                + "# CarveTrace Evidence Bundle Verification Script\n"
-                + "# Downloads the verifier jar from a public GitHub Releases URL (no\n"
-                + "# authentication required) then verifies this bundle. The jar is cached locally\n"
-                + "# beside this script so subsequent runs don't re-download.\n"
-                + "#\n"
-                + "# Requirements : Java 17+, curl (or wget), sha256sum.\n"
-                + "# Offline / air-gapped : download "
-                + VERIFIER_FILENAME
-                + " manually from the URL\n"
-                + "# below and place it next to this script before running.\n\n"
-                + "SCRIPT_DIR=\"$(cd \"$(dirname \"${BASH_SOURCE[0]}\")\" && pwd)\"\n"
-                + "VERIFIER_URL=\""
-                + VERIFIER_DOWNLOAD_URL
-                + "\"\n"
-                + "VERIFIER_JAR=\"${SCRIPT_DIR}/"
-                + VERIFIER_FILENAME
-                + "\"\n"
-                + "BUNDLE_ZIP=\"${1:-}\"\n\n"
-                + "if [[ -z \"${BUNDLE_ZIP}\" ]]; then\n"
-                + "  # Default : the .zip in the parent directory of this script.\n"
-                + "  BUNDLE_ZIP=\"$(ls \"${SCRIPT_DIR}/../\"*.zip 2>/dev/null | head -1 || true)\"\n"
-                + "fi\n\n"
-                + "if [[ -z \"${BUNDLE_ZIP}\" || ! -f \"${BUNDLE_ZIP}\" ]]; then\n"
-                + "  echo \"usage : verify.sh <bundle.zip>\" >&2\n"
-                + "  echo \"   or  run from inside an extracted bundle (auto-discovers the parent .zip)\" >&2\n"
-                + "  exit 2\n"
-                + "fi\n\n"
-                + "if [[ ! -f \"${VERIFIER_JAR}\" ]]; then\n"
-                + "  echo \"=== Downloading verifier from ${VERIFIER_URL}\"\n"
-                + "  if command -v curl >/dev/null 2>&1; then\n"
-                + "    curl -L --fail -o \"${VERIFIER_JAR}\" \"${VERIFIER_URL}\" || {\n"
-                + "      echo \"\" >&2\n"
-                + "      echo \"error : download failed. Manual recovery :\" >&2\n"
-                + "      echo \"  1. Open ${VERIFIER_URL} in a browser\" >&2\n"
-                + "      echo \"     (or visit https://github.com/aryamind-tech/carvetrace-verify/releases)\" >&2\n"
-                + "      echo \"  2. Save as ${VERIFIER_JAR}\" >&2\n"
-                + "      echo \"  3. Re-run this script.\" >&2\n"
-                + "      exit 3\n"
-                + "    }\n"
-                + "  elif command -v wget >/dev/null 2>&1; then\n"
-                + "    wget -O \"${VERIFIER_JAR}\" \"${VERIFIER_URL}\"\n"
-                + "  else\n"
-                + "    echo \"error : neither curl nor wget available. Download manually :\" >&2\n"
-                + "    echo \"  ${VERIFIER_URL}\" >&2\n"
-                + "    echo \"  save as ${VERIFIER_JAR}\" >&2\n"
-                + "    exit 3\n"
-                + "  fi\n"
-                + "fi\n\n"
-                + "echo \"=== CarveTrace Evidence Bundle — Independent Verification ===\"\n"
-                + "echo \"Bundle  : ${BUNDLE_ZIP}\"\n"
-                + "echo \"Verifier: ${VERIFIER_JAR}\"\n"
-                + "echo \"\"\n"
-                + "java -jar \"${VERIFIER_JAR}\" verify-bundle \"${BUNDLE_ZIP}\" \\\n"
-                + "  --public-key \"${SCRIPT_DIR}/public-key.pem\"\n";
-    }
-
-    /** Render the {@code verification/README.md} for non-technical auditors. */
+    /** Operator-facing README explaining the two verification modes. */
     public static String renderVerificationReadme() {
         return "# How to verify this evidence bundle independently\n\n"
                 + "You don't need to trust CarveTrace SARL to verify this bundle. The cryptographic\n"
-                + "verification is open-source and reproducible from public sources.\n\n"
-                + "## What this kit contains\n\n"
-                + "- `public-key.pem` — the producer's X.509 public key. The bundle signature\n"
-                + "  was computed against this key's private counterpart.\n"
-                + "- `verify.sh` — convenience script that downloads the verifier jar and runs it.\n"
-                + "- `README.md` — this file.\n\n"
-                + "**Note** : the verifier jar itself is NOT bundled inside this ZIP. v0.4 trades\n"
-                + "bundle size (~33 MB shaved off) against a one-time public download from GitHub\n"
-                + "Releases (no authentication required). A `minimal-verify` profile that restores\n"
-                + "the bundled-jar UX with a ~6 MB cost is scheduled for v0.4.1 (TD-013).\n\n"
-                + "## Option A — use the included script (online)\n\n"
-                + "Requirements : Java 17+, curl (or wget).\n\n"
+                + "verification runs entirely on your machine — this directory ships everything\n"
+                + "you need. No network, no credentials, no external tools beyond a browser OR Node.\n\n"
+                + "## Mode A — open `verify.html` in a browser (recommended)\n\n"
+                + "Just open `verify.html` in any modern browser. It works in `file://` —\n"
+                + "no web server needed. Drag the bundle `.zip` onto the page (or click to\n"
+                + "select), and you'll see a verdict in seconds.\n\n"
+                + "Tested on Chromium 100+ / Firefox 113+ / Safari 16.4+ (these all support the\n"
+                + "browser-built-in `DecompressionStream` and Web Crypto APIs the page relies on).\n"
+                + "Opens directly from the bundle's extracted directory ; no server needed.\n\n"
+                + "**Prerequisites** : a browser. That's it.\n\n"
+                + "## Mode B — run `verify-cli.mjs` via Node\n\n"
+                + "For auditors who prefer the command line or want to script verification :\n\n"
                 + "```bash\n"
-                + "chmod +x verify.sh\n"
-                + "./verify.sh\n"
+                + "node verify-cli.mjs <path/to/bundle.zip>\n"
                 + "```\n\n"
-                + "The script downloads `"
-                + VERIFIER_FILENAME
-                + "` from\n"
-                + "<"
-                + VERIFIER_DOWNLOAD_URL
-                + ">\n"
-                + "into this directory (cached for subsequent runs), then runs verify-bundle.\n\n"
-                + "Expected output : `Overall : VERIFIED`.\n\n"
-                + "## Option B — air-gapped / manual\n\n"
-                + "On a machine with internet access :\n\n"
-                + "1. Open <"
-                + VERIFIER_DOWNLOAD_URL
-                + ">\n"
-                + "2. Or browse https://github.com/aryamind-tech/carvetrace-verify/releases\n"
-                + "   for any newer release.\n"
-                + "3. Save the `.jar` as `"
-                + VERIFIER_FILENAME
-                + "` next to this README.\n\n"
-                + "Transfer the bundle + the jar to your air-gapped machine, then :\n\n"
-                + "```bash\n"
-                + "java -jar verification/"
-                + VERIFIER_FILENAME
-                + " verify-bundle <bundle>.zip \\\n"
-                + "  --public-key verification/public-key.pem\n"
-                + "```\n\n"
-                + "## Option C — web verifier (no Java required)\n\n"
-                + "1. Open https://verify.carvetrace.com in your browser.\n"
-                + "2. Drag and drop this entire `.zip` file.\n"
-                + "3. Wait for verification to complete.\n\n"
+                + "Exit code 0 = VERIFIED. Exit code 2 = FAILED.\n\n"
+                + "**Prerequisites** : Node 17+ (for the built-in `DecompressionStream`) and Node\n"
+                + "19+ recommended (for `globalThis.crypto.subtle`).\n\n"
                 + "## What gets verified\n\n"
-                + "- **Bundle signature** : `bundle.sig` ECDSA-P256-SHA256 verified against the\n"
-                + "  canonical bytes of `manifest.json` using the producer's public key. Catches\n"
-                + "  any modification to the manifest after signing.\n"
+                + "Both modes run the SAME WebAssembly verifier and produce SAME verdict :\n\n"
+                + "- **Bundle signature** : `bundle.sig` is an ECDSA-P256 signature over the\n"
+                + "  canonical bytes of `manifest.json`, verified against the producer's public\n"
+                + "  key. Detects any modification to the manifest after signing.\n"
                 + "- **File integrity** : SHA-256 of every file declared in `manifest.files[]`\n"
-                + "  recomputed and matched against the manifest entry. Catches any file inside\n"
-                + "  the ZIP being modified or replaced.\n"
+                + "  is recomputed and matched against the manifest entry. Detects any modified\n"
+                + "  or replaced file inside the ZIP.\n"
                 + "- **Embedded report attestation** : the canonical `report.proto` inside the\n"
                 + "  bundle carries its own ECDSA signature ; the verifier validates it against\n"
                 + "  the same producer public key. Proves the report content is what the producer\n"
@@ -192,23 +152,16 @@ public final class VerificationKitGenerator {
                 + "- Per-event chain signature validation (each `CarveEvent` in `raw/events.proto`\n"
                 + "  carries an ECDSA signature ; v0.4 verifier doesn't iterate them).\n"
                 + "- Per-TSA-anchor RFC 3161 token validation against the QTSP certificate chain.\n"
-                + "- Bitcoin OTS anchor cross-check against a public Bitcoin explorer.\n\n"
-                + "To verify those layers today, extract the bundle and use the full verifier on\n"
-                + "the individual files :\n\n"
-                + "```bash\n"
-                + "unzip <bundle>.zip -d extracted/\n"
-                + "java -jar "
-                + VERIFIER_FILENAME
-                + " verify extracted/report.pdf --public-key public-key.pem\n"
-                + "```\n\n"
+                + "- Bitcoin OTS anchor cross-check against a public Bitcoin block explorer.\n\n"
+                + "## Files in this directory\n\n"
+                + "- `verify.html` — self-contained browser verifier (Mode A, open in a browser).\n"
+                + "- `verify-cli.mjs` — Node CLI runner (Mode B, run with `node`).\n"
+                + "- `carvetrace_verify_wasm.js` — Node-target wasm-bindgen glue (used by Mode B).\n"
+                + "- `carvetrace_verify_wasm_bg.wasm` — the WebAssembly verifier (~478 KB).\n"
+                + "- `public-key.pem` — the producer's X.509 public key.\n\n"
                 + "## Questions ?\n\n"
-                + "- Verifier source : https://github.com/aryamind-tech/carvetrace-verify\n"
-                + "- Bundle format spec : `docs/bundles/format.md` in the same repo\n";
-    }
-
-    /** Convenience : UTF-8 bytes of the verify.sh contents. */
-    public static byte[] verifyShellScriptBytes() {
-        return renderVerifyShellScript().getBytes(StandardCharsets.UTF_8);
+                + "- Verifier source : https://github.com/aryamind-tech/carvetrace-verify-wasm\n"
+                + "- Bundle format spec : `docs/bundles/format.md` in the carvetrace repo\n";
     }
 
     /** Convenience : UTF-8 bytes of the README. */
