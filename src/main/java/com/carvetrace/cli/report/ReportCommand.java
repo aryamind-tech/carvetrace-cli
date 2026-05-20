@@ -50,8 +50,16 @@ import picocli.CommandLine.Spec;
  * <p>Apache 2.0.
  */
 @Command(
-        name = "report",
-        description = "Generate a signed periodic audit report from a CarveTrace RocksDB data dir.",
+        name = "coverage-report",
+        // CARVETRACE.V04.REBRAND Phase 3 — generic name primary, two historical aliases.
+        // "report" was the v0.3-intermediate shipped name ; "article-12-coverage" is the
+        // original v0.3 name (may never have shipped externally, included for completeness).
+        // Deprecation WARN differentiation lives in CarveTraceCli.main() per command.
+        aliases = {"report", "article-12-coverage"},
+        description =
+                "Generate a signed AI evidence coverage report from a CarveTrace RocksDB data dir."
+                        + " (Aliases: 'report' [deprecated v0.4], 'article-12-coverage' [deprecated"
+                        + " v0.3], both removed in v0.5 ; Sunset 2027-01-01.)",
         mixinStandardHelpOptions = true)
 public final class ReportCommand implements Callable<Integer> {
 

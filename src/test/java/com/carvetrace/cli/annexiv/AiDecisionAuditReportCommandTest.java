@@ -14,7 +14,7 @@ import com.carvetrace.cli.aiact.ModelRegisterCommand;
 import com.carvetrace.cli.reconcile.report.PemKeyLoader;
 import com.carvetrace.cli.verify.VerifyCommand;
 import com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement;
-import com.carvetrace.verify.annex_iv.AnnexIvSupplementVerifier;
+import com.carvetrace.verify.annex_iv.AiDecisionAuditVerifier;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
-class AnnexIvReportCommandTest {
+class AiDecisionAuditReportCommandTest {
 
     private static Path writePem(Path dir) throws Exception {
         KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
@@ -163,7 +163,7 @@ class AnnexIvReportCommandTest {
         StringWriter se4 = new StringWriter();
         rc =
                 run(
-                        new AnnexIvReportCommand(),
+                        new AiDecisionAuditReportCommand(),
                         so4,
                         se4,
                         "--carve-data",
@@ -204,7 +204,7 @@ class AnnexIvReportCommandTest {
         assertEquals(32, parsed.getAuditTrail().getRangeMerkleRoot().size());
 
         PublicKey pub = PemKeyLoader.publicFromPrivate(PemKeyLoader.loadPrivate(key));
-        AnnexIvSupplementVerifier.Result vRes = AnnexIvSupplementVerifier.verify(parsed, pub);
+        AiDecisionAuditVerifier.Result vRes = AiDecisionAuditVerifier.verify(parsed, pub);
         assertTrue(vRes.ok(), () -> "supplement MUST verify: " + vRes);
 
         // 6. `carvetrace verify` accepts the proto file.
@@ -241,7 +241,7 @@ class AnnexIvReportCommandTest {
         StringWriter se = new StringWriter();
         int rc =
                 run(
-                        new AnnexIvReportCommand(),
+                        new AiDecisionAuditReportCommand(),
                         so,
                         se,
                         "--carve-data",

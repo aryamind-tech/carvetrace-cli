@@ -7,7 +7,7 @@ package com.carvetrace.cli.server.dto;
 import java.util.List;
 
 /** F3 — POST /api/v1/audits/article-12 response body. */
-public record Article12AuditResultDto(
+public record AiEvidenceAuditResultDto(
         String canonicalHash,
         String reportType,
         String overallStatus,

@@ -4,7 +4,7 @@
  */
 package com.carvetrace.cli.aiact;
 
-import com.carvetrace.cli.annexiv.AnnexIvReportCommand;
+import com.carvetrace.cli.annexiv.AiDecisionAuditReportCommand;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.HelpCommand;
 import picocli.CommandLine.Model.CommandSpec;
@@ -44,7 +44,7 @@ import picocli.CommandLine.Spec;
         mixinStandardHelpOptions = true,
         subcommands = {
             HelpCommand.class,
-            AnnexIvReportCommand.class,
+            AiDecisionAuditReportCommand.class,
             ModelRegisterCommand.class,
             DatasetReferenceCommand.class,
             BiasAttestCommand.class,

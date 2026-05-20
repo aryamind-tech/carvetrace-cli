@@ -7,5 +7,5 @@ package com.carvetrace.cli.server.dto;
 import java.util.List;
 
 /** F3 — POST /api/v1/audits/article-12 request body. */
-public record Article12AuditRequestDto(
+public record AiEvidenceAuditRequestDto(
         long fromHlc, long toHlc, List<String> articles, String format, boolean tsaAnchorNow) {}

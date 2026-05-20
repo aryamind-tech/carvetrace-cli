@@ -170,7 +170,7 @@ public final class VerifyCommand implements Callable<Integer> {
                     com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement supp =
                             com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement
                                     .parseFrom(bytes);
-                    if (com.carvetrace.verify.annex_iv.AnnexIvSupplementVerifier.SCHEMA_VERSION
+                    if (com.carvetrace.verify.annex_iv.AiDecisionAuditVerifier.SCHEMA_VERSION
                             .equals(supp.getSchemaVersion())) {
                         return verifyAnnexIv(out, err, supp);
                     }
@@ -334,8 +334,8 @@ public final class VerifyCommand implements Callable<Integer> {
             err.println("✗ failed to load public key: " + e.getMessage());
             return 3;
         }
-        com.carvetrace.verify.annex_iv.AnnexIvSupplementVerifier.Result res =
-                com.carvetrace.verify.annex_iv.AnnexIvSupplementVerifier.verify(supp, pub);
+        com.carvetrace.verify.annex_iv.AiDecisionAuditVerifier.Result res =
+                com.carvetrace.verify.annex_iv.AiDecisionAuditVerifier.verify(supp, pub);
         if (!res.ok()) {
             out.println("✗ Attestation         : FAILED — " + res.reason() + " : " + res.detail());
             return 2;

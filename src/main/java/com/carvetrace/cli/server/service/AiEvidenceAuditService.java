@@ -5,8 +5,8 @@
 package com.carvetrace.cli.server.service;
 
 import com.carvetrace.cli.server.config.CarveTraceProperties;
-import com.carvetrace.cli.server.dto.Article12AuditRequestDto;
-import com.carvetrace.cli.server.dto.Article12AuditResultDto;
+import com.carvetrace.cli.server.dto.AiEvidenceAuditRequestDto;
+import com.carvetrace.cli.server.dto.AiEvidenceAuditResultDto;
 import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
 import com.carvetrace.protocol.ai.proto.AiInferenceEvent;
 import com.carvetrace.protocol.ai.proto.AiSessionStarted;
@@ -16,8 +16,8 @@ import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
 import com.carvetrace.protocol.report.proto.Article12CoverageReport;
 import com.carvetrace.protocol.report.proto.ArticleVerdict;
 import com.carvetrace.protocol.report.proto.Attestation;
-import com.carvetrace.verify.article12.Article12CoverageBuilder;
-import com.carvetrace.verify.article12.Article12CoverageReportSigner;
+import com.carvetrace.verify.article12.AiEvidenceCoverageBuilder;
+import com.carvetrace.verify.article12.AiEvidenceCoverageReportSigner;
 import com.google.protobuf.ByteString;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,13 +33,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
 
 /**
- * CARVETRACE.UI.PROD_GRADE_ESSENTIAL F3 — on-demand Article 12 coverage audit. Walks the chain over
- * a requested period, counts/samples events for each article, builds + signs a {@link
- * Article12CoverageReport}, persists the proto-binary in-memory keyed by canonical hash, and
- * returns the verdict structure for the UI.
+ * CARVETRACE.UI.PROD_GRADE_ESSENTIAL F3 + CARVETRACE.V04.REBRAND — on-demand AI evidence coverage
+ * audit (formerly framed as "Article 12 coverage audit" pre-v0.4 rebrand ; the Article 12 / Annex
+ * IV mapping is now secondary metadata inside the report, surfaced via {@code
+ * FrameworkMapping.Article12Mapping}). Walks the chain over a requested period, counts/samples
+ * events for each article subsection, builds + signs a {@link Article12CoverageReport} (the v0.3
+ * proto type alias retained for wire-format compatibility per Phase 1), persists the proto-binary
+ * in-memory keyed by canonical hash, and returns the verdict structure for the UI.
  */
 @Service
-public class Article12AuditService {
+public class AiEvidenceAuditService {
 
     private static final HexFormat HEX = HexFormat.of();
 
@@ -47,19 +50,19 @@ public class Article12AuditService {
     private final ProducerSigningKeyService signing;
     private final Map<String, byte[]> reportStore = new ConcurrentHashMap<>();
 
-    public Article12AuditService(CarveTraceProperties props, ProducerSigningKeyService signing) {
+    public AiEvidenceAuditService(CarveTraceProperties props, ProducerSigningKeyService signing) {
         this.props = props;
         this.signing = signing;
     }
 
-    public Article12AuditResultDto run(Article12AuditRequestDto req) throws Exception {
+    public AiEvidenceAuditResultDto run(AiEvidenceAuditRequestDto req) throws Exception {
         long fromHlc = req.fromHlc();
         long toHlc = req.toHlc() == 0 ? Long.MAX_VALUE : req.toHlc();
         List<String> articles =
                 req.articles() == null || req.articles().isEmpty()
-                        ? Article12CoverageBuilder.ALL_ARTICLES
+                        ? AiEvidenceCoverageBuilder.ALL_ARTICLES
                         : req.articles().contains("all")
-                                ? Article12CoverageBuilder.ALL_ARTICLES
+                                ? AiEvidenceCoverageBuilder.ALL_ARTICLES
                                 : req.articles();
 
         // Chain walk : count + sample evidence event hashes for each article-relevant schema.
@@ -99,8 +102,8 @@ public class Article12AuditService {
 
         // Build report envelope.
         byte[] fingerprint = signing.fingerprint();
-        Article12CoverageBuilder builder =
-                new Article12CoverageBuilder()
+        AiEvidenceCoverageBuilder builder =
+                new AiEvidenceCoverageBuilder()
                         .producerId(props.getProducerId())
                         .producerKeyFingerprint(fingerprint)
                         .period(req.fromHlc(), req.toHlc())
@@ -110,7 +113,7 @@ public class Article12AuditService {
 
         // Sign.
         Attestation att =
-                Article12CoverageReportSigner.sign(unsigned, signing.privateKey(), fingerprint);
+                AiEvidenceCoverageReportSigner.sign(unsigned, signing.privateKey(), fingerprint);
         Article12CoverageReport signed = unsigned.toBuilder().setAttestation(att).build();
 
         // Persist proto-binary.
@@ -160,14 +163,14 @@ public class Article12AuditService {
         }
 
         // Convert to DTO.
-        List<Article12AuditResultDto.ArticleVerdictDto> dtoVerdicts = new ArrayList<>();
+        List<AiEvidenceAuditResultDto.ArticleVerdictDto> dtoVerdicts = new ArrayList<>();
         for (ArticleVerdict v : signed.getArticleVerdictsList()) {
             List<String> ev =
                     v.getEvidenceEventHashesList().stream()
                             .map(b -> HEX.formatHex(b.toByteArray()))
                             .toList();
             dtoVerdicts.add(
-                    new Article12AuditResultDto.ArticleVerdictDto(
+                    new AiEvidenceAuditResultDto.ArticleVerdictDto(
                             v.getArticleReference(),
                             v.getVerdict(),
                             v.getMechanism(),
@@ -175,7 +178,7 @@ public class Article12AuditService {
                             v.getRecommendation(),
                             ev));
         }
-        return new Article12AuditResultDto(
+        return new AiEvidenceAuditResultDto(
                 canonicalHex,
                 "article-12-coverage",
                 signed.getOverallStatus(),
@@ -275,7 +278,7 @@ public class Article12AuditService {
             case "12.2c" -> "AiInferenceEvent.input_data_reference or BiometricMatchEvent";
             case "12.2d" -> "HumanOversightEvent on chain";
             case "12.3" -> "RetentionPolicyDeclaration / Enforcement / Proof on chain";
-            case "12.4" -> "BiometricMatchEvent + Article124Audit (per-event)";
+            case "12.4" -> "BiometricMatchEvent + BiometricMatchAudit (per-event)";
             default -> "unknown article";
         };
     }

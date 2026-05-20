@@ -7,7 +7,7 @@ package com.carvetrace.cli.aiact;
 import com.carvetrace.protocol.ai.proto.AiSessionEnded;
 import com.carvetrace.protocol.ai.proto.AiSessionEvent;
 import com.carvetrace.protocol.ai.proto.AiSessionStarted;
-import com.carvetrace.verify.operator.Article122aAudit;
+import com.carvetrace.verify.operator.OperatorSessionAudit;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -69,16 +69,16 @@ public final class OperatorAuditCommand implements Callable<Integer> {
         AiSessionStarted started = readStarted(startedPath);
         AiSessionEnded ended = readEnded(endedPath);
 
-        Article122aAudit.Verdict v =
+        OperatorSessionAudit.Verdict v =
                 permissive
-                        ? Article122aAudit.auditPermissive(started, ended)
-                        : Article122aAudit.audit(started, ended);
+                        ? OperatorSessionAudit.auditPermissive(started, ended)
+                        : OperatorSessionAudit.audit(started, ended);
 
         out.println("session_id = " + started.getSessionId());
         out.println("verdict    = " + (v.ok() ? "PASS" : "FAIL"));
         out.println("summary    = " + v.summary());
         out.println();
-        for (Article122aAudit.Finding f : v.findings()) {
+        for (OperatorSessionAudit.Finding f : v.findings()) {
             out.printf("  [%s] %s : %s%n", f.ok() ? "OK" : "  ", f.item(), f.detail());
         }
         return v.ok() ? 0 : 2;

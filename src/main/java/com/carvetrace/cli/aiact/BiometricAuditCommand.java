@@ -5,7 +5,7 @@
 package com.carvetrace.cli.aiact;
 
 import com.carvetrace.protocol.ai.proto.BiometricMatchEvent;
-import com.carvetrace.verify.biometric.Article124Audit;
+import com.carvetrace.verify.biometric.BiometricMatchAudit;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,13 +47,13 @@ public final class BiometricAuditCommand implements Callable<Integer> {
         PrintWriter out = spec.commandLine().getOut();
         byte[] bytes = Files.readAllBytes(eventPath);
         BiometricMatchEvent event = BiometricMatchEvent.parseFrom(bytes);
-        Article124Audit.Verdict v = Article124Audit.audit(event);
+        BiometricMatchAudit.Verdict v = BiometricMatchAudit.audit(event);
 
         out.println("match_session_id = " + event.getMatchSessionId());
         out.println("verdict          = " + (v.ok() ? "PASS" : "FAIL"));
         out.println("summary          = " + v.summary());
         out.println();
-        for (Article124Audit.Finding f : v.findings()) {
+        for (BiometricMatchAudit.Finding f : v.findings()) {
             out.printf("  [%s] %s : %s%n", f.ok() ? "OK" : "  ", f.item(), f.detail());
         }
         return v.ok() ? 0 : 2;
