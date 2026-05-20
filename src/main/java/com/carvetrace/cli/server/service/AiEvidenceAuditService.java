@@ -8,13 +8,23 @@ import com.carvetrace.cli.article12.Article12VerdictComputer;
 import com.carvetrace.cli.server.config.CarveTraceProperties;
 import com.carvetrace.cli.server.dto.AiEvidenceAuditRequestDto;
 import com.carvetrace.cli.server.dto.AiEvidenceAuditResultDto;
+import com.carvetrace.cli.server.persistence.EnvelopeLogChainEventCursor;
 import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
+import com.carvetrace.cli.server.persistence.TsaAnchorFileReader;
 import com.carvetrace.protocol.event.CarveEvent;
+import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
 import com.carvetrace.protocol.report.proto.AiEvidenceCoverageReport;
 import com.carvetrace.protocol.report.proto.ArticleVerdict;
 import com.carvetrace.protocol.report.proto.Attestation;
+import com.carvetrace.protocol.report.proto.TsaAnchor;
+import com.carvetrace.sdk.pii.IdentityPseudonymizer;
+import com.carvetrace.sdk.report.decoder.PayloadDecoderService;
+import com.carvetrace.sdk.report.decoder.PrivacyMode;
+import com.carvetrace.sdk.report.rich.MostRecentSampling;
+import com.carvetrace.sdk.report.rich.RichReportComputer;
 import com.carvetrace.verify.article12.AiEvidenceCoverageBuilder;
 import com.carvetrace.verify.article12.AiEvidenceCoverageReportSigner;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -22,6 +32,7 @@ import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
 
@@ -33,6 +44,19 @@ import org.springframework.stereotype.Service;
  * events for each article subsection, builds + signs a {@link AiEvidenceCoverageReport} (the v0.3
  * proto type alias retained for wire-format compatibility per Phase 1), persists the proto-binary
  * in-memory keyed by canonical hash, and returns the verdict structure for the UI.
+ *
+ * <p><b>CARVETRACE.V04.BUSINESS_DASHBOARD Phase 3a — TD-010 closure</b> : the produced proto-binary
+ * now embeds the full {@link RichReportComputer} layer (OperationalSummary, RepresentativeSample,
+ * TsaCoverage, privacy_mode) so the HTTP path produces the SAME report shape as the {@code
+ * coverage-report} CLI verb. Pre-closure, the HTTP path emitted verdict-only proto-bytes ;
+ * renderers consuming those bytes saw empty rich sections — that asymmetry between CLI and HTTP is
+ * now gone. The verdict structure exposed via {@link AiEvidenceAuditResultDto} is unchanged ; rich
+ * layers ride inside the downloadable proto-binary only.
+ *
+ * <p><b>Honest TsaCoverage</b> (porting RICH_REPORTS Phase 6.1) : when {@code dataDir/anchors/}
+ * contains no anchors, the {@code tsa_coverage} field is omitted from the report rather than
+ * emitted as "0% coverage" (which would be a flag-that-lies on a chain that simply has no TSA
+ * cadence configured).
  */
 @Service
 public class AiEvidenceAuditService {
@@ -58,49 +82,60 @@ public class AiEvidenceAuditService {
                                 ? AiEvidenceCoverageBuilder.ALL_ARTICLES
                                 : req.articles();
 
-        // Chain walk + per-article verdict computation — delegated to the shared helper so the
-        // CLI command (AiEvidenceCoverageReportCommand) and this HTTP service share ONE source of
-        // truth for the article-walk attribution rules (operator concern Q7, Phase 5).
+        byte[] fingerprint = signing.fingerprint();
+
+        // TD-010 closure (Phase 3a) : the HTTP service now produces the SAME rich-report shape as
+        // the coverage-report CLI verb. Two passes over the same EnvelopeLogReader (cheap — one
+        // RocksDB open, two RocksIterator allocations) :
+        //   pass 1 : Article12VerdictComputer (article-walk attribution)
+        //   pass 2 : RichReportComputer (OperationalSummary + RepresentativeSample + TsaCoverage)
+        // The CLI command holds a single RocksDbCarveDataReader and shares it between the two
+        // computers ; the HTTP path uses EnvelopeLogReader (read-only, server-friendly) which
+        // doesn't expose IndexedCarveEvent — hence the EnvelopeLogChainEventCursor adapter.
         List<ArticleVerdict> verdicts;
+        RichReportComputer.RichLayer richLayer;
+        List<TsaAnchor> anchors = loadAnchors();
         try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
-            final long fromFinal = fromHlc;
-            final long toFinal = toHlc;
-            Iterator<CarveEvent> base = reader.iterator();
-            Iterator<CarveEvent> filtered =
-                    new Iterator<>() {
-                        CarveEvent next = advance();
+            verdicts =
+                    Article12VerdictComputer.compute(
+                            hlcFilteredEvents(reader, fromHlc, toHlc), articles, 10);
 
-                        private CarveEvent advance() {
-                            while (base.hasNext()) {
-                                CarveEvent c = base.next();
-                                if (c.hlc() >= fromFinal && c.hlc() <= toFinal) return c;
-                            }
-                            return null;
-                        }
-
-                        @Override
-                        public boolean hasNext() {
-                            return next != null;
-                        }
-
-                        @Override
-                        public CarveEvent next() {
-                            CarveEvent r = next;
-                            next = advance();
-                            return r;
-                        }
-                    };
-            verdicts = Article12VerdictComputer.compute(filtered, articles, 10);
+            RichReportComputer.EventClassification classification =
+                    new RichReportComputer.EventClassification(
+                            Set.of(hexOf(LifecycleSchemaHashes.HUMAN_OVERSIGHT)),
+                            Set.of(hexOf(LifecycleSchemaHashes.BIOMETRIC_MATCH)));
+            EnvelopeLogChainEventCursor cursor =
+                    new EnvelopeLogChainEventCursor(reader, fromHlc, toHlc);
+            richLayer =
+                    RichReportComputer.compute(
+                            cursor,
+                            PayloadDecoderService.withDefaults(),
+                            IdentityPseudonymizer.INSTANCE,
+                            PrivacyMode.INTERNAL,
+                            new MostRecentSampling(20),
+                            classification,
+                            anchors,
+                            "configured",
+                            false);
         }
 
-        // Build report envelope.
-        byte[] fingerprint = signing.fingerprint();
+        // Build report envelope — with rich layers attached (TD-010).
         AiEvidenceCoverageBuilder builder =
                 new AiEvidenceCoverageBuilder()
                         .producerId(props.getProducerId())
                         .producerKeyFingerprint(fingerprint)
                         .period(req.fromHlc(), req.toHlc())
-                        .generatedAtHlc(System.currentTimeMillis());
+                        .generatedAtHlc(System.currentTimeMillis())
+                        .operationalSummary(richLayer.operationalSummary())
+                        .representativeSample(richLayer.representativeSample())
+                        .privacyMode(richLayer.privacyMode());
+        // Honest TsaCoverage skip : attach only when real anchors exist. Without this, an empty
+        // anchors/ dir would yield "0/0 anchors, 0% coverage" — the renderer would faithfully
+        // display that misleading "0% coverage" line on a chain that simply has no cadence
+        // configured. Matches AiEvidenceCoverageReportCommand:336 (Phase 6.1).
+        if (!anchors.isEmpty()) {
+            builder.tsaCoverage(richLayer.tsaCoverage());
+        }
         verdicts.forEach(builder::verdict);
         AiEvidenceCoverageReport unsigned = builder.build();
 
@@ -188,5 +223,51 @@ public class AiEvidenceAuditService {
                     "article-12-coverage report not found: " + canonicalHex);
         }
         return bytes;
+    }
+
+    /**
+     * Best-effort anchor load for the honest-skip path. Failures (missing dir, malformed file)
+     * yield an empty list rather than aborting the audit — the report still ships, just without the
+     * TsaCoverage section.
+     */
+    private List<TsaAnchor> loadAnchors() {
+        try {
+            return TsaAnchorFileReader.readAll(Path.of(props.getDataPath()).resolve("anchors"));
+        } catch (IOException io) {
+            return List.of();
+        }
+    }
+
+    /** Streaming HLC-filtered view over the envelope log — feeds the Article 12 verdict walk. */
+    private static Iterator<CarveEvent> hlcFilteredEvents(
+            EnvelopeLogReader reader, long fromHlc, long toHlc) {
+        Iterator<CarveEvent> base = reader.iterator();
+        return new Iterator<>() {
+            CarveEvent next = advance();
+
+            private CarveEvent advance() {
+                while (base.hasNext()) {
+                    CarveEvent c = base.next();
+                    if (c.hlc() >= fromHlc && c.hlc() <= toHlc) return c;
+                }
+                return null;
+            }
+
+            @Override
+            public boolean hasNext() {
+                return next != null;
+            }
+
+            @Override
+            public CarveEvent next() {
+                CarveEvent r = next;
+                next = advance();
+                return r;
+            }
+        };
+    }
+
+    private static String hexOf(byte[] b) {
+        return HEX.formatHex(b);
     }
 }
