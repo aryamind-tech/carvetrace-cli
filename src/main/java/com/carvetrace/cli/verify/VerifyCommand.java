@@ -170,8 +170,12 @@ public final class VerifyCommand implements Callable<Integer> {
                     com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement supp =
                             com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement
                                     .parseFrom(bytes);
-                    if (com.carvetrace.verify.annex_iv.AiDecisionAuditVerifier.SCHEMA_VERSION
-                            .equals(supp.getSchemaVersion())) {
+                    // Accept BOTH the v0.3 legacy and v0.4 schema_version strings (allow-set
+                    // pinned by AiDecisionAuditVerifier.SCHEMA_VERSIONS). RICH_REPORTS Phase 3
+                    // (B1) — the v0.4 builder defaults to the v0.4 schema_version string ; the
+                    // single-string SCHEMA_VERSION constant is the deprecated v0.3 alias.
+                    if (com.carvetrace.verify.annex_iv.AiDecisionAuditVerifier.SCHEMA_VERSIONS
+                            .contains(supp.getSchemaVersion())) {
                         return verifyAnnexIv(out, err, supp);
                     }
                     throw new IllegalArgumentException("not an annex-iv supplement schema");

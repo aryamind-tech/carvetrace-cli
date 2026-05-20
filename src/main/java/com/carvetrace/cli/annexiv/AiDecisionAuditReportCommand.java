@@ -12,7 +12,7 @@ import com.carvetrace.protocol.ai.proto.AiInferenceEvent;
 import com.carvetrace.protocol.ai.proto.BiasMonitoringEvent;
 import com.carvetrace.protocol.ai.proto.DatasetReferenceEvent;
 import com.carvetrace.protocol.ai.proto.HumanOversightEvent;
-import com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement;
+import com.carvetrace.protocol.annex_iv.proto.AiDecisionAuditReport;
 import com.carvetrace.protocol.annex_iv.proto.AuditTrailIntegrity;
 import com.carvetrace.protocol.annex_iv.proto.BiasMonitoringSummary;
 import com.carvetrace.protocol.annex_iv.proto.DatasetReferenceSummary;
@@ -54,7 +54,7 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code carvetrace ai-act-report} — generate a signed {@code AnnexIvAuditTrailSupplement} over a
+ * {@code carvetrace ai-act-report} — generate a signed {@code AiDecisionAuditReport} over a
  * producer's chain period. CARVETRACE.AI_ACT.ANNEX_IV_REPORT Phase 3.
  *
  * <p>HONEST SCOPE NOTICE : this command produces the SECTION of an AI Act Annex IV documentation
@@ -508,14 +508,14 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
             return 3;
         }
 
-        AnnexIvAuditTrailSupplement unsigned = ab.build();
+        AiDecisionAuditReport unsigned = ab.build();
         Attestation att = AiDecisionAuditSigner.sign(unsigned, priv, fingerprint);
-        AnnexIvAuditTrailSupplement signed = unsigned.toBuilder().setAttestation(att).build();
+        AiDecisionAuditReport signed = unsigned.toBuilder().setAttestation(att).build();
 
         byte[] rendered = render(fmt, signed);
         Files.write(output, rendered);
         out.println(
-                "AnnexIvAuditTrailSupplement written : models="
+                "AiDecisionAuditReport written : models="
                         + models.size()
                         + " datasets="
                         + datasets.size()
@@ -553,7 +553,7 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
         return 0;
     }
 
-    private static byte[] render(String fmt, AnnexIvAuditTrailSupplement s) {
+    private static byte[] render(String fmt, AiDecisionAuditReport s) {
         // Default proto-binary output ; the 4 rendered formats live in carvetrace-verify
         // (annex_iv/render) and are wired here via reflection so this module avoids a
         // compile-time dep when those renderers aren't yet on the classpath.
@@ -561,7 +561,7 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
         return tryRender(fmt, s).orElseGet(s::toByteArray);
     }
 
-    private static Optional<byte[]> tryRender(String fmt, AnnexIvAuditTrailSupplement s) {
+    private static Optional<byte[]> tryRender(String fmt, AiDecisionAuditReport s) {
         String cls =
                 switch (fmt) {
                     case "html" ->
@@ -577,7 +577,7 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
         if (cls == null) return Optional.empty();
         try {
             Class<?> c = Class.forName(cls);
-            var m = c.getMethod("render", AnnexIvAuditTrailSupplement.class);
+            var m = c.getMethod("render", AiDecisionAuditReport.class);
             return Optional.of((byte[]) m.invoke(null, s));
         } catch (ClassNotFoundException nf) {
             return Optional.empty();

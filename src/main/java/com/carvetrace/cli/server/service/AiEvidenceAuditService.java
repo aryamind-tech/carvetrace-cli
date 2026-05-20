@@ -13,7 +13,7 @@ import com.carvetrace.protocol.ai.proto.AiSessionStarted;
 import com.carvetrace.protocol.ai.proto.HumanOversightEvent;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
-import com.carvetrace.protocol.report.proto.Article12CoverageReport;
+import com.carvetrace.protocol.report.proto.AiEvidenceCoverageReport;
 import com.carvetrace.protocol.report.proto.ArticleVerdict;
 import com.carvetrace.protocol.report.proto.Attestation;
 import com.carvetrace.verify.article12.AiEvidenceCoverageBuilder;
@@ -37,7 +37,7 @@ import org.springframework.stereotype.Service;
  * audit (formerly framed as "Article 12 coverage audit" pre-v0.4 rebrand ; the Article 12 / Annex
  * IV mapping is now secondary metadata inside the report, surfaced via {@code
  * FrameworkMapping.Article12Mapping}). Walks the chain over a requested period, counts/samples
- * events for each article subsection, builds + signs a {@link Article12CoverageReport} (the v0.3
+ * events for each article subsection, builds + signs a {@link AiEvidenceCoverageReport} (the v0.3
  * proto type alias retained for wire-format compatibility per Phase 1), persists the proto-binary
  * in-memory keyed by canonical hash, and returns the verdict structure for the UI.
  */
@@ -109,12 +109,12 @@ public class AiEvidenceAuditService {
                         .period(req.fromHlc(), req.toHlc())
                         .generatedAtHlc(System.currentTimeMillis());
         verdicts.forEach(builder::verdict);
-        Article12CoverageReport unsigned = builder.build();
+        AiEvidenceCoverageReport unsigned = builder.build();
 
         // Sign.
         Attestation att =
                 AiEvidenceCoverageReportSigner.sign(unsigned, signing.privateKey(), fingerprint);
-        Article12CoverageReport signed = unsigned.toBuilder().setAttestation(att).build();
+        AiEvidenceCoverageReport signed = unsigned.toBuilder().setAttestation(att).build();
 
         // Persist proto-binary.
         String canonicalHex = HEX.formatHex(att.getCanonicalHash().toByteArray());

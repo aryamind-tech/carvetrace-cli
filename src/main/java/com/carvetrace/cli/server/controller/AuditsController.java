@@ -32,12 +32,11 @@ import org.springframework.web.bind.annotation.RestController;
  *       proto-binary.
  * </ul>
  *
- * <p>v0.3 backward-compat routes (ACTIVE — NOT 302 redirects) per operator decision : routes
- * {@code /api/v1/audits/article-12} + download stay live and produce identical responses.
- * Responses include {@code Deprecation: true} + {@code Sunset: 2027-01-01} headers so
- * compliant HTTP clients (per RFC 8594 + draft-ietf-httpapi-deprecation-header) detect the
- * lifecycle status. Active-alias avoids breaking customer integrations mid-flight ; 302
- * would force them to handle redirects.
+ * <p>v0.3 backward-compat routes (ACTIVE — NOT 302 redirects) per operator decision : routes {@code
+ * /api/v1/audits/article-12} + download stay live and produce identical responses. Responses
+ * include {@code Deprecation: true} + {@code Sunset: 2027-01-01} headers so compliant HTTP clients
+ * (per RFC 8594 + draft-ietf-httpapi-deprecation-header) detect the lifecycle status. Active-alias
+ * avoids breaking customer integrations mid-flight ; 302 would force them to handle redirects.
  */
 @RestController
 @RequestMapping("/api/v1/audits")
@@ -115,11 +114,13 @@ public class AuditsController {
         }
     }
 
-    private ResponseEntity<byte[]> downloadInternal(String canonicalHash, boolean withDeprecationHeaders) {
+    private ResponseEntity<byte[]> downloadInternal(
+            String canonicalHash, boolean withDeprecationHeaders) {
         byte[] body = service.download(canonicalHash);
         // Keep the v0.3 filename convention on BOTH routes so a v0.3 client downloading via the
         // new route still gets a recognizable filename. Phase 5 docs cover the migration path.
-        String filename = "carvetrace-ai-evidence-coverage-" + canonicalHash.substring(0, 16) + ".pb";
+        String filename =
+                "carvetrace-ai-evidence-coverage-" + canonicalHash.substring(0, 16) + ".pb";
         ResponseEntity.BodyBuilder b =
                 ResponseEntity.ok()
                         .header(
@@ -131,7 +132,9 @@ public class AuditsController {
                     .header("Sunset", SUNSET_DATE)
                     .header(
                             "Link",
-                            "</api/v1/audits/ai-evidence/" + canonicalHash + "/download>;"
+                            "</api/v1/audits/ai-evidence/"
+                                    + canonicalHash
+                                    + "/download>;"
                                     + " rel=\"successor-version\","
                                     + " </docs/migration-v0.3-to-v0.4.md>; rel=\"deprecation\"");
         }

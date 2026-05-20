@@ -39,15 +39,15 @@ public final class CarveTraceCli implements Runnable {
     }
 
     /**
-     * CARVETRACE.V04.REBRAND Phase 3 — differentiated deprecation warnings for the historical
-     * CLI verbs accepted as aliases. Surfaces a per-alias message so customers know whether
-     * they're using the v0.3 original name (sunset 2027-01-01) or the v0.3-intermediate name
-     * (deprecated in v0.4).
+     * CARVETRACE.V04.REBRAND Phase 3 — differentiated deprecation warnings for the historical CLI
+     * verbs accepted as aliases. Surfaces a per-alias message so customers know whether they're
+     * using the v0.3 original name (sunset 2027-01-01) or the v0.3-intermediate name (deprecated in
+     * v0.4).
      *
-     * <p>Operator decision : aliases live in the picocli {@code @Command(aliases = {...})}
-     * array on each subcommand ; the differentiated WARN lives here, before parse dispatch,
-     * because picocli's parse-result API doesn't preserve which alias was typed (it normalises
-     * to the primary name).
+     * <p>Operator decision : aliases live in the picocli {@code @Command(aliases = {...})} array on
+     * each subcommand ; the differentiated WARN lives here, before parse dispatch, because
+     * picocli's parse-result API doesn't preserve which alias was typed (it normalises to the
+     * primary name).
      */
     static void warnIfDeprecatedAlias(String[] args) {
         if (args.length == 0) {
@@ -55,20 +55,24 @@ public final class CarveTraceCli implements Runnable {
         }
         String verb = args[0];
         switch (verb) {
-            case "report" -> System.err.println(
-                    "WARNING: 'report' is deprecated since v0.4. Use 'coverage-report' instead."
-                            + " This alias will be removed in v0.5 (Sunset: 2027-01-01).");
-            case "article-12-coverage" -> System.err.println(
-                    "WARNING: 'article-12-coverage' is deprecated since v0.3 intermediate."
-                            + " Use 'coverage-report' instead. Removed in v0.5 (Sunset: 2027-01-01).");
-            case "ai-act-report" -> System.err.println(
-                    "WARNING: 'ai-act-report' is deprecated since v0.4."
-                            + " Use 'decision-audit-report' instead."
-                            + " This alias will be removed in v0.5 (Sunset: 2027-01-01).");
-            case "annex-iv-supplement" -> System.err.println(
-                    "WARNING: 'annex-iv-supplement' is deprecated since v0.3 intermediate."
-                            + " Use 'decision-audit-report' instead. Removed in v0.5"
-                            + " (Sunset: 2027-01-01).");
+            case "report" ->
+                    System.err.println(
+                            "WARNING: 'report' is deprecated since v0.4. Use 'coverage-report' instead."
+                                    + " This alias will be removed in v0.5 (Sunset: 2027-01-01).");
+            case "article-12-coverage" ->
+                    System.err.println(
+                            "WARNING: 'article-12-coverage' is deprecated since v0.3 intermediate."
+                                    + " Use 'coverage-report' instead. Removed in v0.5 (Sunset: 2027-01-01).");
+            case "ai-act-report" ->
+                    System.err.println(
+                            "WARNING: 'ai-act-report' is deprecated since v0.4."
+                                    + " Use 'decision-audit-report' instead."
+                                    + " This alias will be removed in v0.5 (Sunset: 2027-01-01).");
+            case "annex-iv-supplement" ->
+                    System.err.println(
+                            "WARNING: 'annex-iv-supplement' is deprecated since v0.3 intermediate."
+                                    + " Use 'decision-audit-report' instead. Removed in v0.5"
+                                    + " (Sunset: 2027-01-01).");
             default -> {
                 /* current name or unknown verb — no warning */
             }
