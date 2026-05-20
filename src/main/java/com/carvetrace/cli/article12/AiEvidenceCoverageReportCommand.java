@@ -88,11 +88,13 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
      * any is set on the new {@code coverage-report} command, the smart-error fires and redirects
      * the user to {@code reconcile-report}.
      */
+    // Phase 6.1 NOTE — --tsa-anchor-store-dir is NO LONGER in this set because it's now a
+    // legit shared flag on coverage-report too (anchors are needed for TsaCoverage compute).
+    // The remaining 7 flags are still reconcile-only signals.
     static final Set<String> SMART_ERROR_RECONCILE_FLAGS =
             Set.of(
                     "--source-name",
                     "--tsa-anchors-dir",
-                    "--tsa-anchor-store-dir",
                     "--tsa-provider-url",
                     "--opentimestamps",
                     "--opentimestamps-calendar",
@@ -146,6 +148,18 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
     @Option(names = "--read-only", description = "Open RocksDB read-only (default: secondary).")
     boolean readOnly;
 
+    @Option(
+            names = "--tsa-anchor-store-dir",
+            description =
+                    "Optional — path to the RocksDB-backed TSA anchor store maintained by the"
+                            + " v0.4 TSA cadence scheduler. When set, anchors covering the"
+                            + " report's chain_seq range are loaded and the TsaCoverage section"
+                            + " is computed honestly. When unset, the TsaCoverage section is"
+                            + " omitted from the rendered report (NOT rendered as 0% coverage,"
+                            + " which would be misleading on a chain that actually has"
+                            + " scheduled anchors).")
+    Path tsaAnchorStoreDir;
+
     // Hidden reconcile-only flags — declared so picocli accepts them on the command line, then
     // detected at call() entry to fire the smart-error pointing at reconcile-report (Q1).
     // Without these declarations picocli would throw "Unknown option" before we can render the
@@ -155,9 +169,6 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
 
     @Option(names = "--tsa-anchors-dir", hidden = true)
     String hiddenTsaAnchorsDir;
-
-    @Option(names = "--tsa-anchor-store-dir", hidden = true)
-    String hiddenTsaAnchorStoreDir;
 
     @Option(names = "--tsa-provider-url", hidden = true)
     String hiddenTsaProviderUrl;
@@ -274,6 +285,28 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
                         new RichReportComputer.EventClassification(
                                 Set.of(hexOf(LifecycleSchemaHashes.HUMAN_OVERSIGHT)),
                                 Set.of(hexOf(LifecycleSchemaHashes.BIOMETRIC_MATCH)));
+
+                // Phase 6.1 — load real TSA anchors when the operator points at the cadence-
+                // scheduler's RocksDB store. Without this, RichReportComputer used to receive
+                // List.of() and produce a "0 anchors / 0% coverage" TsaCoverage that the
+                // renderer faithfully displayed — a misleading flag-that-lies. Now : if the
+                // flag is set, load anchors via TsaAnchorStoreReader.anchorsForRange. If unset,
+                // we keep List.of() but ALSO refrain from setting tsa_coverage on the builder
+                // (renderer skips the section — honest "not computed").
+                List<com.carvetrace.protocol.report.proto.TsaAnchor> anchors = List.of();
+                String cadence = "configured";
+                if (tsaAnchorStoreDir != null) {
+                    try (com.carvetrace.cli.report.TsaAnchorStoreReader ar =
+                            com.carvetrace.cli.report.TsaAnchorStoreReader.openReadOnly(
+                                    tsaAnchorStoreDir)) {
+                        anchors = ar.anchorsForRange(0L, Long.MAX_VALUE / 2);
+                    } catch (Exception e) {
+                        err.println(
+                                "⚠ --tsa-anchor-store-dir read failed (continuing without scheduled"
+                                        + " anchors ; TsaCoverage section will be omitted) : "
+                                        + e.getMessage());
+                    }
+                }
                 RichReportComputer.RichLayer richLayer =
                         RichReportComputer.compute(
                                 cursor,
@@ -282,8 +315,8 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
                                 privacyMode,
                                 strategy,
                                 classification,
-                                List.of(),
-                                "on_report_only",
+                                anchors,
+                                cadence,
                                 false);
 
                 // Build report.
@@ -295,8 +328,14 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
                                 .generatedAtHlc(System.currentTimeMillis())
                                 .operationalSummary(richLayer.operationalSummary())
                                 .representativeSample(richLayer.representativeSample())
-                                .tsaCoverage(richLayer.tsaCoverage())
                                 .privacyMode(richLayer.privacyMode());
+                // Phase 6.1 — honest TsaCoverage : only attach the section when we have real
+                // anchor data. If --tsa-anchor-store-dir was not provided, skipping the
+                // setter leaves tsa_coverage unset on the proto, which the renderer's
+                // hasTsaCoverage() gate then correctly omits from the rendered output.
+                if (!anchors.isEmpty()) {
+                    builder.tsaCoverage(richLayer.tsaCoverage());
+                }
                 for (ArticleVerdict v : verdicts) builder.verdict(v);
                 AiEvidenceCoverageReport unsigned = builder.build();
 

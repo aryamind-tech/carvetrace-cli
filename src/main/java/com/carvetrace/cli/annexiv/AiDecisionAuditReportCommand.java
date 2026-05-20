@@ -158,6 +158,17 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
     Path tsaAnchorsDir;
 
     @Option(
+            names = "--tsa-anchor-store-dir",
+            description =
+                    "Optional — path to the RocksDB-backed TSA anchor store maintained by the"
+                            + " v0.4 TSA cadence scheduler. When set, scheduled anchors covering"
+                            + " the audit's chain_seq range are loaded into both the legacy"
+                            + " tsa_anchors field AND the rich tsa_coverage section. When unset"
+                            + " (and --tsa-anchors-dir also empty), the rich tsa_coverage section"
+                            + " is omitted (NOT rendered as 0% — honest skip).")
+    Path tsaAnchorStoreDir;
+
+    @Option(
             names = "--low-confidence-threshold",
             defaultValue = "0.5",
             description = "AI inference confidence below this counts as low-confidence.")
@@ -276,6 +287,10 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
                                 .getDefaultInstance(),
                         com.carvetrace.protocol.report.proto.TsaCoverage.getDefaultInstance(),
                         privacyModeStr);
+        // Phase 6.1 — TSA anchors aggregated inside the try block (needs firstSeq / lastSeq
+        // populated by the chain walk). Declared here so the builder code further down can
+        // read it.
+        List<TsaAnchor> tsaAnchors = new ArrayList<>();
 
         RocksDbCarveDataReader.OpenMode mode =
                 readOnly
@@ -445,6 +460,28 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
                 }
             }
 
+            // Phase 6.1 — aggregate TSA anchors INSIDE the try block (Q4 single-RocksDB-
+            // connection invariant : the anchor store opens its OWN connection on a different
+            // path so this is fine ; the carve-data RocksDB stays open via `reader`). Loaded
+            // here so the Phase 5 RichLayer compute below can pass real anchors instead of
+            // List.of().
+            if (tsaAnchorsDir != null) {
+                tsaAnchors.addAll(
+                        CanonicalReportFromReconcileAdapter.loadAnchorsFromDir(tsaAnchorsDir));
+            }
+            if (tsaAnchorStoreDir != null) {
+                try (com.carvetrace.cli.report.TsaAnchorStoreReader ar =
+                        com.carvetrace.cli.report.TsaAnchorStoreReader.openReadOnly(
+                                tsaAnchorStoreDir)) {
+                    tsaAnchors.addAll(ar.anchorsForRange(firstSeq, lastSeq));
+                } catch (Exception ex) {
+                    err.println(
+                            "⚠ --tsa-anchor-store-dir read failed (continuing without scheduled"
+                                    + " anchors ; TsaCoverage may be omitted) : "
+                                    + ex.getMessage());
+                }
+            }
+
             // CARVETRACE.V04.RICH_REPORTS Phase 5 — full RichLayer wiring (Option A parity with
             // coverage-report). After the existing audit pass, open a second iterator on the
             // SAME reader (no new RocksDB connection — Q4 invariant preserved) and feed it to
@@ -488,6 +525,10 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
                                                                 com.carvetrace.protocol.lifecycle
                                                                         .LifecycleSchemaHashes
                                                                         .BIOMETRIC_MATCH)));
+                // Phase 6.1 — feed real TSA anchors (loaded above into tsaAnchors via legacy
+                // dir + scheduler store) instead of List.of(). Honest "configured" cadence
+                // when anchors present ; empty list flows through to a default TsaCoverage that
+                // we then refrain from attaching to the builder (honest skip — see below).
                 richLayer =
                         com.carvetrace.sdk.report.rich.RichReportComputer.compute(
                                 richCursor,
@@ -497,8 +538,8 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
                                 pm,
                                 strat,
                                 classification,
-                                java.util.List.of(),
-                                "on_report_only",
+                                tsaAnchors,
+                                "configured",
                                 false);
             } catch (IllegalArgumentException iae) {
                 err.println("ERROR: " + iae.getMessage());
@@ -545,10 +586,8 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
                         .setOversightRatioPercent(oversightRatio);
         distinctReviewers.forEach(hosb::addDistinctReviewerFingerprints);
 
-        List<TsaAnchor> tsaAnchors =
-                tsaAnchorsDir != null
-                        ? CanonicalReportFromReconcileAdapter.loadAnchorsFromDir(tsaAnchorsDir)
-                        : List.of();
+        // tsaAnchors aggregated inside the try block above (Phase 6.1 — firstSeq/lastSeq
+        // available at that point).
 
         // Build BiometricMatchStatistics + OperatorActivityStatistics (only populated when
         // chain contained those events ; default-zero otherwise).
@@ -601,12 +640,17 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
                         .operatorStats(operatorStatsB.build())
                         .tsaAnchors(tsaAnchors)
                         // Phase 5 — full RichLayer parity with coverage-report (Option A).
-                        // operational_summary / representative_sample / tsa_coverage all wired
-                        // through ; privacy_mode flows from the --privacy-mode flag.
+                        // operational_summary / representative_sample wired through ;
+                        // privacy_mode flows from the --privacy-mode flag.
                         .privacyMode(privacyModeStr)
                         .operationalSummary(richLayer.operationalSummary())
-                        .representativeSample(richLayer.representativeSample())
-                        .tsaCoverage(richLayer.tsaCoverage());
+                        .representativeSample(richLayer.representativeSample());
+        // Phase 6.1 — honest TsaCoverage : attach only when we have real anchor data
+        // (--tsa-anchor-store-dir or --tsa-anchors-dir provided). Unset → renderer skips the
+        // section. Avoids the "0 anchors / 0% coverage" flag-that-lies surface bug.
+        if (!tsaAnchors.isEmpty()) {
+            ab.tsaCoverage(richLayer.tsaCoverage());
+        }
         byte[] parentHash = hexToBytes(parentCanonicalHashHex);
         if (parentHash.length == 32) ab.parentCanonicalHash(parentHash);
         else if (parentHash.length > 0) {
