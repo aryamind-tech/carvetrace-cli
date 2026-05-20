@@ -18,4 +18,5 @@ com.carvetrace.cli.aiact.SessionStartSubcommand
 com.carvetrace.cli.aiact.SessionEndSubcommand
 com.carvetrace.cli.aiact.SessionHandoverSubcommand
 com.carvetrace.cli.annexiv.AiDecisionAuditReportSubcommand
+com.carvetrace.cli.article12.AiEvidenceCoverageReportSubcommand
 com.carvetrace.cli.tsa.TsaUpgradeOtsSubcommand

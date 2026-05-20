@@ -50,16 +50,24 @@ import picocli.CommandLine.Spec;
  * <p>Apache 2.0.
  */
 @Command(
-        name = "coverage-report",
-        // CARVETRACE.V04.REBRAND Phase 3 — generic name primary, two historical aliases.
-        // "report" was the v0.3-intermediate shipped name ; "article-12-coverage" is the
-        // original v0.3 name (may never have shipped externally, included for completeness).
-        // Deprecation WARN differentiation lives in CarveTraceCli.main() per command.
-        aliases = {"report", "article-12-coverage"},
+        name = "reconcile-report",
+        // CARVETRACE.V04.RICH_REPORTS Phase 5 — verb rename. This command produces a v0.3-era
+        // CanonicalReport (reconcile audit comparing carve-data to an external source-of-truth ;
+        // surfaces tampering). The "coverage-report" verb was rebound in Phase 5 to the v0.4
+        // AiEvidenceCoverageReportCommand (Article 12 evidence coverage) — semantically distinct
+        // from reconcile. The "article-12-coverage" alias likewise moved to the new command
+        // (the name literally describes article 12 coverage, not reconcile).
+        //
+        // "report" alias retained here as a deprecated v0.3-intermediate alias on this command
+        // since reconcile is what "report" historically did. WARN message lives in
+        // CarveTraceCli.warnIfDeprecatedAlias.
+        aliases = {"report"},
         description =
-                "Generate a signed AI evidence coverage report from a CarveTrace RocksDB data dir."
-                        + " (Aliases: 'report' [deprecated v0.4], 'article-12-coverage' [deprecated"
-                        + " v0.3], both removed in v0.5 ; Sunset 2027-01-01.)",
+                "Generate a signed reconcile audit report (CanonicalReport) comparing carve-data"
+                        + " to an external source-of-truth and surfacing tampering anomalies."
+                        + " (Alias: 'report' [deprecated v0.4-intermediate], removed in v0.5 ;"
+                        + " Sunset 2027-01-01.) Note: this command is NOT the AI Act Article 12"
+                        + " coverage report — that moved to 'coverage-report' in Phase 5.",
         mixinStandardHelpOptions = true)
 public final class ReportCommand implements Callable<Integer> {
 

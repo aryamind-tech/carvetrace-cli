@@ -56,13 +56,20 @@ public final class CarveTraceCli implements Runnable {
         String verb = args[0];
         switch (verb) {
             case "report" ->
+                    // RICH_REPORTS Phase 5 — 'report' is now an alias on reconcile-report (the
+                    // renamed v0.3 CanonicalReport command). It used to alias coverage-report
+                    // before the verb rebind ; the WARN reflects the new target.
                     System.err.println(
-                            "WARNING: 'report' is deprecated since v0.4. Use 'coverage-report' instead."
-                                    + " This alias will be removed in v0.5 (Sunset: 2027-01-01).");
+                            "WARNING: 'report' is deprecated since v0.4. Use 'reconcile-report'"
+                                    + " instead. This alias will be removed in v0.5 (Sunset:"
+                                    + " 2027-01-01).");
             case "article-12-coverage" ->
+                    // 'article-12-coverage' is an alias on coverage-report (the new v0.4 AI
+                    // Act evidence coverage command). Semantically correct destination.
                     System.err.println(
                             "WARNING: 'article-12-coverage' is deprecated since v0.3 intermediate."
-                                    + " Use 'coverage-report' instead. Removed in v0.5 (Sunset: 2027-01-01).");
+                                    + " Use 'coverage-report' instead. Removed in v0.5 (Sunset:"
+                                    + " 2027-01-01).");
             case "ai-act-report" ->
                     System.err.println(
                             "WARNING: 'ai-act-report' is deprecated since v0.4."

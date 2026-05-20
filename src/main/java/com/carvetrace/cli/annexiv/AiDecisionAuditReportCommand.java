@@ -120,9 +120,34 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
 
     @Option(
             names = "--format",
-            description = "html | pdf | markdown | json | proto (default: pdf)",
+            description = "html | pdf | markdown | json | xml | proto (default: pdf)",
             defaultValue = "pdf")
     String format;
+
+    // CARVETRACE.V04.RICH_REPORTS Phase 5 — rich-report flags (Option A parity with coverage).
+    // Full RichLayer wiring : --privacy-mode flows into AiDecisionAuditReport.privacy_mode ;
+    // --sample-size + --sampling-strategy drive a RichReportComputer pass on the same RocksDB
+    // reader that the existing audit-trail walk uses (Q4 — single RocksDB connection). The
+    // resulting OperationalSummary, RepresentativeSample, and TsaCoverage are passed through
+    // to AiDecisionAuditBuilder. Pinned by
+    // AiDecisionAuditReportFormatDispatchTest.decision_audit_report_with_rich_flags_produces_non_empty_rich_layer.
+    @Option(
+            names = "--privacy-mode",
+            defaultValue = "internal",
+            description = "internal | auditor | regulator | public (default: internal)")
+    String privacyModeStr;
+
+    @Option(
+            names = "--sample-size",
+            defaultValue = "20",
+            description = "Representative-sample size (default: 20)")
+    int sampleSize;
+
+    @Option(
+            names = "--sampling-strategy",
+            defaultValue = "most_recent",
+            description = "most_recent | stratified | seeded_random (default: most_recent)")
+    String samplingStrategyStr;
 
     @Option(names = "--read-only", description = "Open RocksDB read-only (default: secondary).")
     boolean readOnly;
@@ -195,7 +220,7 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
         PublicKey pub = PemKeyLoader.publicFromPrivate(priv);
         byte[] fingerprint = PemKeyLoader.fingerprintOf(pub);
         String fmt = format.toLowerCase(Locale.ROOT);
-        if (!List.of("html", "pdf", "markdown", "json", "proto").contains(fmt)) {
+        if (!List.of("html", "pdf", "markdown", "json", "xml", "proto").contains(fmt)) {
             err.println("unknown --format: " + format);
             return 3;
         }
@@ -239,6 +264,18 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
         long sessionWithoutOperator = 0;
         Map<String, Long> sessionsByOperatorType = new LinkedHashMap<>();
         Map<String, Long> sessionsByOperatorPseudonym = new LinkedHashMap<>();
+
+        // Phase 5 — RichLayer captured by the in-try block below, threaded into the builder at
+        // the end. Default-instance so the builder setters are a no-op if the chain is empty
+        // (then the early return below fires before we ever build).
+        com.carvetrace.sdk.report.rich.RichReportComputer.RichLayer richLayer =
+                new com.carvetrace.sdk.report.rich.RichReportComputer.RichLayer(
+                        com.carvetrace.protocol.report.proto.OperationalSummary
+                                .getDefaultInstance(),
+                        com.carvetrace.protocol.report.proto.RepresentativeSample
+                                .getDefaultInstance(),
+                        com.carvetrace.protocol.report.proto.TsaCoverage.getDefaultInstance(),
+                        privacyModeStr);
 
         RocksDbCarveDataReader.OpenMode mode =
                 readOnly
@@ -407,6 +444,66 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
                     }
                 }
             }
+
+            // CARVETRACE.V04.RICH_REPORTS Phase 5 — full RichLayer wiring (Option A parity with
+            // coverage-report). After the existing audit pass, open a second iterator on the
+            // SAME reader (no new RocksDB connection — Q4 invariant preserved) and feed it to
+            // RichReportComputer for OperationalSummary + RepresentativeSample + TsaCoverage.
+            // Reuses lastEventHash as the chain_root for seeded_random reproducibility.
+            try {
+                com.carvetrace.cli.reconcile.carve.RocksDbChainEventCursor richCursor =
+                        new com.carvetrace.cli.reconcile.carve.RocksDbChainEventCursor(
+                                reader, since, until);
+                com.carvetrace.sdk.report.decoder.PrivacyMode pm =
+                        com.carvetrace.sdk.report.decoder.PrivacyMode.valueOf(
+                                privacyModeStr.toUpperCase(java.util.Locale.ROOT));
+                com.carvetrace.sdk.report.rich.SamplingStrategy strat =
+                        switch (samplingStrategyStr) {
+                            case "most_recent" ->
+                                    new com.carvetrace.sdk.report.rich.MostRecentSampling(
+                                            sampleSize);
+                            case "stratified" ->
+                                    new com.carvetrace.sdk.report.rich.StratifiedSampling(
+                                            sampleSize, lastEventHash, firstSeq, lastSeq);
+                            case "seeded_random" ->
+                                    new com.carvetrace.sdk.report.rich.SeededRandomSampling(
+                                            sampleSize, lastEventHash, firstSeq, lastSeq);
+                            default ->
+                                    throw new IllegalArgumentException(
+                                            "unknown --sampling-strategy: " + samplingStrategyStr);
+                        };
+                com.carvetrace.sdk.report.rich.RichReportComputer.EventClassification
+                        classification =
+                                new com.carvetrace.sdk.report.rich.RichReportComputer
+                                        .EventClassification(
+                                        java.util.Set.of(
+                                                java.util.HexFormat.of()
+                                                        .formatHex(
+                                                                com.carvetrace.protocol.lifecycle
+                                                                        .LifecycleSchemaHashes
+                                                                        .HUMAN_OVERSIGHT)),
+                                        java.util.Set.of(
+                                                java.util.HexFormat.of()
+                                                        .formatHex(
+                                                                com.carvetrace.protocol.lifecycle
+                                                                        .LifecycleSchemaHashes
+                                                                        .BIOMETRIC_MATCH)));
+                richLayer =
+                        com.carvetrace.sdk.report.rich.RichReportComputer.compute(
+                                richCursor,
+                                com.carvetrace.sdk.report.decoder.PayloadDecoderService
+                                        .withDefaults(),
+                                com.carvetrace.sdk.pii.IdentityPseudonymizer.INSTANCE,
+                                pm,
+                                strat,
+                                classification,
+                                java.util.List.of(),
+                                "on_report_only",
+                                false);
+            } catch (IllegalArgumentException iae) {
+                err.println("ERROR: " + iae.getMessage());
+                return 2;
+            }
         }
         if (totalEvents == 0) {
             err.println("no events in the requested period");
@@ -502,7 +599,14 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
                         .inferenceStats(isb.build())
                         .biometricStats(biometricStatsB.build())
                         .operatorStats(operatorStatsB.build())
-                        .tsaAnchors(tsaAnchors);
+                        .tsaAnchors(tsaAnchors)
+                        // Phase 5 — full RichLayer parity with coverage-report (Option A).
+                        // operational_summary / representative_sample / tsa_coverage all wired
+                        // through ; privacy_mode flows from the --privacy-mode flag.
+                        .privacyMode(privacyModeStr)
+                        .operationalSummary(richLayer.operationalSummary())
+                        .representativeSample(richLayer.representativeSample())
+                        .tsaCoverage(richLayer.tsaCoverage());
         byte[] parentHash = hexToBytes(parentCanonicalHashHex);
         if (parentHash.length == 32) ab.parentCanonicalHash(parentHash);
         else if (parentHash.length > 0) {
@@ -572,6 +676,9 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
             case "pdf" -> AiDecisionAuditPdfRenderer.render(rendered);
             case "markdown" -> AiDecisionAuditMarkdownRenderer.render(rendered);
             case "json" -> AiDecisionAuditJsonRenderer.render(rendered);
+            case "xml" ->
+                    com.carvetrace.verify.annex_iv.render.AiDecisionAuditXmlRenderer.render(
+                            rendered);
             default -> s.toByteArray();
         };
     }

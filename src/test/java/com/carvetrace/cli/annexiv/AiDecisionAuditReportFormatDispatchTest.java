@@ -53,7 +53,7 @@ import picocli.CommandLine;
 class AiDecisionAuditReportFormatDispatchTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"html", "markdown", "json"})
+    @ValueSource(strings = {"html", "markdown", "json", "xml"})
     void decision_audit_report_dispatches_to_non_proto_renderer_without_throwing(
             String format, @TempDir Path tmp) throws Exception {
         Path carve = tmp.resolve("carve");
@@ -138,6 +138,106 @@ class AiDecisionAuditReportFormatDispatchTest {
                                 + " MUST be non-empty (was "
                                 + size
                                 + " bytes)");
+    }
+
+    @org.junit.jupiter.api.Test
+    void decision_audit_report_with_rich_flags_produces_non_empty_rich_layer(@TempDir Path tmp)
+            throws Exception {
+        // CARVETRACE.V04.RICH_REPORTS Phase 5 Option A — audit RichLayer parity with coverage.
+        // Pins the contract that --privacy-mode + --sample-size + --sampling-strategy on
+        // decision-audit-report actually produce a populated OperationalSummary +
+        // RepresentativeSample on the resulting report (NOT a silent no-op).
+        Path carve = tmp.resolve("carve");
+        Files.createDirectories(carve);
+        Path key = writePem(tmp);
+
+        // Seed a few events so the rich-layer compute has content to summarise.
+        for (int i = 0; i < 3; i++) {
+            StringWriter so = new StringWriter();
+            StringWriter se = new StringWriter();
+            int rc =
+                    run(
+                            new ModelRegisterCommand(),
+                            so,
+                            se,
+                            "--carve-data",
+                            carve.toString(),
+                            "--signing-key",
+                            key.toString(),
+                            "--model-id",
+                            "rich-test-model-" + i,
+                            "--version",
+                            "1.0." + i,
+                            "--version-hash",
+                            "a".repeat(64),
+                            "--framework",
+                            "pytorch",
+                            "--domain",
+                            "essential_services",
+                            "--status",
+                            "ACTIVE",
+                            "--operator-org-id",
+                            "test-org");
+            assertEquals(0, rc, () -> "seed " + se);
+        }
+
+        Path output = tmp.resolve("audit-rich.proto");
+        StringWriter so = new StringWriter();
+        StringWriter se = new StringWriter();
+        int rc =
+                run(
+                        new AiDecisionAuditReportCommand(),
+                        so,
+                        se,
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--signing-key",
+                        key.toString(),
+                        "--output",
+                        output.toString(),
+                        "--format",
+                        "proto",
+                        "--privacy-mode",
+                        "auditor",
+                        "--sample-size",
+                        "2",
+                        "--sampling-strategy",
+                        "most_recent",
+                        "--producer-id",
+                        "rich-parity-test",
+                        "--producer-display-name",
+                        "Rich Parity",
+                        "--operator-org-id",
+                        "test-org",
+                        "--shard-id",
+                        "0",
+                        "--source-name",
+                        "rich-parity-source",
+                        "--supplement-id",
+                        "supp-rich-parity");
+        assertEquals(0, rc, () -> "audit report MUST succeed. stderr : " + se);
+
+        com.carvetrace.protocol.annex_iv.proto.AiDecisionAuditReport report =
+                com.carvetrace.protocol.annex_iv.proto.AiDecisionAuditReport.parseFrom(
+                        Files.readAllBytes(output));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "auditor",
+                report.getPrivacyMode(),
+                "privacy_mode flag MUST flow into the report (no silent no-op)");
+        org.junit.jupiter.api.Assertions.assertTrue(
+                report.hasOperationalSummary(),
+                "--sample-size + --sampling-strategy MUST populate operational_summary"
+                        + " (anti-silent-no-op contract)");
+        org.junit.jupiter.api.Assertions.assertTrue(
+                report.hasRepresentativeSample(), "rich flags MUST populate representative_sample");
+        org.junit.jupiter.api.Assertions.assertTrue(
+                report.getRepresentativeSample().getSamplesCount() > 0,
+                "sample list MUST be non-empty when the chain has events and --sample-size > 0");
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "most_recent",
+                report.getRepresentativeSample().getSamplingStrategy(),
+                "sampling strategy MUST be recorded honestly inside the report");
     }
 
     private static int run(Object cmd, StringWriter out, StringWriter err, String... args) {
