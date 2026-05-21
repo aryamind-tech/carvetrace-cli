@@ -55,7 +55,8 @@ public class AnchorQueryService {
                             a.getBtcBlockHeight(),
                             btcHash,
                             a.getBtcBlockTimeUnix(),
-                            a.getOtsUpgradeAttempts() == null ? "" : a.getOtsUpgradeAttempts()));
+                            a.getOtsUpgradeAttempts() == null ? "" : a.getOtsUpgradeAttempts(),
+                            a.getQualificationOid() == null ? "" : a.getQualificationOid()));
         }
         out.sort(Comparator.comparingLong(AnchorDto::anchorTimeHlc).reversed());
         return out;

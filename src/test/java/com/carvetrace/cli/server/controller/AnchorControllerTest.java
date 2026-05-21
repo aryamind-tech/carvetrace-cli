@@ -40,6 +40,7 @@ class AnchorControllerTest {
                                         0L,
                                         "",
                                         0L,
+                                        "",
                                         ""),
                                 new AnchorDto(
                                         1_000L,
@@ -50,6 +51,7 @@ class AnchorControllerTest {
                                         0L,
                                         "",
                                         0L,
+                                        "",
                                         "")));
 
         mvc.perform(get("/api/v1/anchors"))

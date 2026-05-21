@@ -497,6 +497,21 @@ public final class VerifyCommand implements Callable<Integer> {
                     TsaAnchorVerifier.verify(a, r.getChainRoot().toByteArray());
             if (ar.ok()) {
                 tsaOk++;
+                // SERVICE_MODE TSA-hardening O1 — surface the qualification claim for auditor
+                // visibility. Empty OID = FreeTSA / generic commercial (not qualified). Non-empty
+                // with the eIDAS prefix = qualified electronic time stamp. Other OIDs = some
+                // qualification scheme ; we record what the cert claimed without honouring it
+                // implicitly. Auditor decides whether the claimed regime satisfies their policy.
+                String qOid = a.getQualificationOid() == null ? "" : a.getQualificationOid();
+                String qualSuffix;
+                if (qOid.isEmpty()) {
+                    qualSuffix = ", qualification=none";
+                } else if (qOid.startsWith(
+                        "0.4.0.194112.")) { // EIDAS_QUALIFIED_OID_PREFIX, mirrored from starter
+                    qualSuffix = ", qualification=eIDAS-qualified [" + qOid + "]";
+                } else {
+                    qualSuffix = ", qualification=other [" + qOid + "]";
+                }
                 out.println(
                         "✓ TSA anchor "
                                 + (i + 1)
@@ -506,6 +521,7 @@ public final class VerifyCommand implements Callable<Integer> {
                                 + a.getTsaProvider()
                                 + ", "
                                 + ar.tsaGenTime()
+                                + qualSuffix
                                 + ")");
             } else {
                 out.println(
