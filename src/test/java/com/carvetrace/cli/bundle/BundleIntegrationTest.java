@@ -108,12 +108,28 @@ class BundleIntegrationTest {
         assertTrue(
                 entries.contains("manifest.json"), () -> "missing manifest.json — got " + entries);
         assertTrue(entries.contains("bundle.sig"), () -> "missing bundle.sig — got " + entries);
+        // SHIPPED 2026-05-21 — finding 2 of the bundle-cleanup work order : the default
+        // rendered set narrowed from {PDF, JSON, XML, PROTO} to {PDF, PROTO}. PROTO is
+        // the canonical signed record ; PDF is the human presentation. JSON / XML are
+        // opt-in convenience via `--bundle-formats pdf,json,xml`.
         assertTrue(entries.contains("report.pdf"), "missing report.pdf");
-        assertTrue(entries.contains("report.json"), "missing report.json");
-        assertTrue(entries.contains("report.xml"), "missing report.xml");
         assertTrue(entries.contains("report.proto"), "missing report.proto");
+        assertFalse(
+                entries.contains("report.json"),
+                "report.json must NOT ship by default (opt-in via --bundle-formats)");
+        assertFalse(
+                entries.contains("report.xml"),
+                "report.xml must NOT ship by default (opt-in via --bundle-formats)");
         assertTrue(entries.contains("raw/events.proto"), "missing raw/events.proto");
-        assertTrue(entries.contains("raw/tsa_anchors.proto"), "missing raw/tsa_anchors.proto");
+        // SHIPPED 2026-05-21 — finding 1 of the bundle-cleanup work order : the
+        // `raw/tsa_anchors.proto` slot is OMITTED from the bundle when no anchors cover
+        // the period (was previously shipped as a signed zero-byte file). The
+        // seedEvents helper writes no anchors, so this bundle must omit the slot.
+        // See bundle_includes_tsa_anchors_when_period_has_coverage below for the
+        // present-when-anchors-exist invariant.
+        assertFalse(
+                entries.contains("raw/tsa_anchors.proto"),
+                "raw/tsa_anchors.proto must be OMITTED when no anchors covered the period");
         assertTrue(entries.contains("raw/README.md"), "missing raw/README.md");
         assertTrue(entries.contains("COMPLIANCE_NOTE.md"), "missing COMPLIANCE_NOTE.md");
         // Path α (Étape 2) : the verifier is the WASM crate, embedded directly in the
@@ -139,6 +155,152 @@ class BundleIntegrationTest {
                 entries.contains("verification/carvetrace_verify_wasm_bg.wasm"),
                 "missing embedded WASM verifier binary");
         assertTrue(entries.contains("verification/README.md"), "missing verification/README.md");
+
+        // SHIPPED 2026-05-21 — finding 1 anti-regression : the manifest itself must not
+        // list raw/tsa_anchors.proto when the file is omitted. Otherwise a verifier
+        // walking files[] would 404 looking for it.
+        String manifest;
+        try (ZipFile zf = new ZipFile(bundle.toFile())) {
+            try (var in = zf.getInputStream(zf.getEntry("manifest.json"))) {
+                manifest = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+        }
+        assertFalse(
+                manifest.contains("raw/tsa_anchors.proto"),
+                "manifest.json must NOT list raw/tsa_anchors.proto when file is omitted");
+        assertFalse(
+                manifest.contains("report.json"),
+                "manifest.json must NOT list report.json under default formats");
+        assertFalse(
+                manifest.contains("report.xml"),
+                "manifest.json must NOT list report.xml under default formats");
+        // COMPLIANCE_NOTE explains the TSA absence in prose (finding 1's "absence
+        // explained, not silent" requirement).
+        String complianceNote;
+        try (ZipFile zf = new ZipFile(bundle.toFile())) {
+            try (var in = zf.getInputStream(zf.getEntry("COMPLIANCE_NOTE.md"))) {
+                complianceNote =
+                        new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+        }
+        assertTrue(
+                complianceNote.contains("No RFC 3161 anchors covered")
+                        || complianceNote.contains("tsa_anchors.proto"),
+                "COMPLIANCE_NOTE must surface the no-TSA-anchors-for-this-period case in prose");
+    }
+
+    /**
+     * SHIPPED 2026-05-21 — finding 1 positive-case pin : when at least one TSA anchor covers the
+     * period, the bundle MUST ship {@code raw/tsa_anchors.proto} with the length-prefixed anchor
+     * bytes. The previous "always include the slot" plumbing was replaced with
+     * "include-when-covered, omit-when-empty" ; this test guards the include-when-covered side.
+     */
+    @Test
+    void bundle_includes_tsa_anchors_when_period_has_coverage(@TempDir Path tmp) throws Exception {
+        Path carve = tmp.resolve("carve");
+        Files.createDirectories(carve);
+        Path key = writePem(tmp);
+        seedEvents(carve, key, 2);
+
+        // Pre-seed one synthetic anchor file under carve/anchors/. TsaAnchorFileReader
+        // recognises `anchor-*.tsaa` files containing a serialized TsaAnchor proto.
+        // We construct a minimal anchor with implicit-full-coverage semantics
+        // (covers_chain_seq_from = 0, to = 0 → "covers the whole chain known at anchor
+        // time" per RawEventsExporter.export()'s implicit-coverage filter).
+        Path anchorsDir = carve.resolve("anchors");
+        Files.createDirectories(anchorsDir);
+        com.carvetrace.protocol.report.proto.TsaAnchor anchor =
+                com.carvetrace.protocol.report.proto.TsaAnchor.newBuilder()
+                        .setAnchorTimeHlc(System.currentTimeMillis())
+                        .setTsaProvider("test-tsa")
+                        .build();
+        Files.write(anchorsDir.resolve("anchor-test.tsaa"), anchor.toByteArray());
+
+        Path bundle = tmp.resolve("bundle-with-anchors.zip");
+        StringWriter so = new StringWriter();
+        StringWriter se = new StringWriter();
+        int rc =
+                run(
+                        new AiEvidenceCoverageReportCommand(),
+                        so,
+                        se,
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--signing-key",
+                        key.toString(),
+                        "--output",
+                        bundle.toString(),
+                        "--format",
+                        "bundle",
+                        "--producer-id",
+                        "anchor-test");
+        assertEquals(0, rc, () -> "bundle with anchors MUST succeed. stderr : " + se);
+
+        Set<String> entries = new HashSet<>();
+        try (ZipFile zf = new ZipFile(bundle.toFile())) {
+            var it = zf.entries();
+            while (it.hasMoreElements()) {
+                entries.add(it.nextElement().getName());
+            }
+        }
+        assertTrue(
+                entries.contains("raw/tsa_anchors.proto"),
+                "raw/tsa_anchors.proto MUST be present when at least one anchor covers the period");
+
+        // And the round-trip must still verify.
+        PublicKey pub = PemKeyLoader.publicFromPrivate(PemKeyLoader.loadPrivate(key));
+        BundleVerificationResult result = BundleVerifier.verify(bundle, pub);
+        assertTrue(
+                result.overallVerified(),
+                () -> "anchor-bearing bundle must verify ; got\n" + result.renderSummary());
+    }
+
+    /**
+     * SHIPPED 2026-05-21 — finding 2 override pin : {@code --bundle-formats pdf,json,xml} MUST
+     * still produce all four files (PDF + JSON + XML + PROTO ; PROTO is forced). Guards the
+     * "operator can opt in" half of the finding-2 narrowing.
+     */
+    @Test
+    void bundle_formats_override_restores_json_and_xml(@TempDir Path tmp) throws Exception {
+        Path carve = tmp.resolve("carve");
+        Files.createDirectories(carve);
+        Path key = writePem(tmp);
+        seedEvents(carve, key, 2);
+        Path bundle = tmp.resolve("bundle-all-formats.zip");
+        StringWriter so = new StringWriter();
+        StringWriter se = new StringWriter();
+        int rc =
+                run(
+                        new AiEvidenceCoverageReportCommand(),
+                        so,
+                        se,
+                        "--carve-data",
+                        carve.toString(),
+                        "--read-only",
+                        "--signing-key",
+                        key.toString(),
+                        "--output",
+                        bundle.toString(),
+                        "--format",
+                        "bundle",
+                        "--bundle-formats",
+                        "pdf,json,xml",
+                        "--producer-id",
+                        "format-override-test");
+        assertEquals(0, rc, () -> "bundle with format override MUST succeed. stderr : " + se);
+
+        Set<String> entries = new HashSet<>();
+        try (ZipFile zf = new ZipFile(bundle.toFile())) {
+            var it = zf.entries();
+            while (it.hasMoreElements()) {
+                entries.add(it.nextElement().getName());
+            }
+        }
+        assertTrue(entries.contains("report.pdf"), "report.pdf must be present");
+        assertTrue(entries.contains("report.json"), "report.json must be present under override");
+        assertTrue(entries.contains("report.xml"), "report.xml must be present under override");
+        assertTrue(entries.contains("report.proto"), "report.proto must be present (forced)");
     }
 
     @Test

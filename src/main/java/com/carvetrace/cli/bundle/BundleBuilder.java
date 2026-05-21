@@ -107,9 +107,17 @@ public final class BundleBuilder {
             if (body == null) continue; // populator may decline a format (e.g. HTML for v0.4)
             files.add(new BundleFile(reportFileName(fmt), body));
         }
-        // Raw chain data — always shipped.
+        // Raw chain data.
         files.add(new BundleFile("raw/events.proto", rawExport.eventsProtoBytes()));
-        files.add(new BundleFile("raw/tsa_anchors.proto", rawExport.tsaAnchorsProtoBytes()));
+        // SHIPPED 2026-05-21 — finding 1 of the bundle-cleanup work order : omit the
+        // tsa_anchors.proto slot entirely when no anchors cover the period. The earlier
+        // "always include the slot" plumbing produced a 0-byte file with the empty-bytes
+        // SHA-256 (e3b0c442…) listed + signed in the manifest, requiring an auditor to
+        // know the empty-hash convention to read "no TSA coverage". Honest absence beats
+        // signed emptiness ; the COMPLIANCE_NOTE explains the absence in prose.
+        if (rawExport.anchorCount() > 0) {
+            files.add(new BundleFile("raw/tsa_anchors.proto", rawExport.tsaAnchorsProtoBytes()));
+        }
         files.add(new BundleFile("raw/README.md", rawReadmeBytes(rawExport)));
         // Verification kit (Path α — unified on WASM, see VerificationKitGenerator javadoc).
         // Two consumption modes embedded in the bundle :
@@ -229,6 +237,22 @@ public final class BundleBuilder {
     }
 
     private static byte[] rawReadmeBytes(RawEventsExporter.RawEventsExport export) {
+        // SHIPPED 2026-05-21 — finding 1 of the bundle-cleanup work order : the
+        // tsa_anchors.proto file is omitted from the bundle when no anchors cover the
+        // period. The README describes the file only when it's present, and surfaces
+        // the absence explicitly otherwise so an auditor reading raw/README.md knows
+        // the convention.
+        String tsaAnchorsLine =
+                export.anchorCount() > 0
+                        ? "- `tsa_anchors.proto` : "
+                                + export.anchorCount()
+                                + " length-prefixed `TsaAnchor` proto messages covering the period.\n"
+                                + "  Same framing convention.\n"
+                        : "- `tsa_anchors.proto` : OMITTED — no RFC 3161 anchors covered this\n"
+                                + "  period. The file is intentionally absent from the bundle (rather than\n"
+                                + "  shipped as a signed zero-byte slot). Temporal attestation for events\n"
+                                + "  in this bundle relies on the ECDSA per-event signatures + the Bitcoin\n"
+                                + "  OTS layer described in `../COMPLIANCE_NOTE.md`.\n";
         String body =
                 "# Raw signed events — independent verification\n\n"
                         + "This directory contains the original signed chain events covering the\n"
@@ -241,10 +265,8 @@ public final class BundleBuilder {
                         + " length-prefixed `CarveEvent` proto messages.\n"
                         + "  Each message is a 4-byte big-endian length followed by the raw\n"
                         + "  proto-binary bytes — concatenate-friendly framing, no wrapper proto.\n"
-                        + "- `tsa_anchors.proto` : "
-                        + export.anchorCount()
-                        + " length-prefixed `TsaAnchor` proto messages covering the period.\n"
-                        + "  Same framing convention.\n\n"
+                        + tsaAnchorsLine
+                        + "\n"
                         + "## Verifying these independently\n\n"
                         + "The embedded verifier (`../verification/carvetrace-verify-cli.jar`) reads\n"
                         + "these files and validates :\n\n"

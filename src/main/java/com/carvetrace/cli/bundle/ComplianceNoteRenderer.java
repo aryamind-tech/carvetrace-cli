@@ -68,13 +68,27 @@ public final class ComplianceNoteRenderer {
                 .append(" (recorded as `")
                 .append(c.cadence())
                 .append("` for this bundle), an eIDAS-qualified Trust Service Provider issues")
-                .append(" an RFC 3161 timestamp token bound to the chain head. The bundle")
-                .append(" contains ")
-                .append(c.tsaAnchorCount())
-                .append(" such anchor(s) covering its period, with a maximum gap between any")
-                .append(" event and its first covering TSA anchor of ")
-                .append(c.maxEventToFirstAnchorGapSeconds())
-                .append(" seconds.\n\n");
+                .append(" an RFC 3161 timestamp token bound to the chain head.");
+        if (c.tsaAnchorCount() > 0) {
+            sb.append(" The bundle")
+                    .append(" contains ")
+                    .append(c.tsaAnchorCount())
+                    .append(" such anchor(s) covering its period, with a maximum gap between any")
+                    .append(" event and its first covering TSA anchor of ")
+                    .append(c.maxEventToFirstAnchorGapSeconds())
+                    .append(" seconds.\n\n");
+        } else {
+            // SHIPPED 2026-05-21 — finding 1 of the bundle-cleanup work order : the
+            // bundle ships NO `raw/tsa_anchors.proto` file when zero anchors cover the
+            // period. The COMPLIANCE_NOTE explains the absence in prose so an auditor
+            // reading the bundle root doesn't have to know the empty-hash convention to
+            // interpret "no anchors" — the file is honestly absent rather than signed-empty.
+            sb.append(" No RFC 3161 anchors covered this bundle's period")
+                    .append(" (the `raw/tsa_anchors.proto` file is therefore omitted from")
+                    .append(" this bundle ; the manifest does not list it). Temporal")
+                    .append(" attestation for this period relies on the ECDSA per-event")
+                    .append(" signatures and the Bitcoin OTS layer above.\n\n");
+        }
         sb.append("The combination of these three layers provides cryptographic and legal")
                 .append(" attestation of temporal precedence under EU Regulation 910/2014")
                 .append(" (eIDAS) Article 41.\n\n");

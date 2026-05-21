@@ -28,9 +28,15 @@ import java.util.Set;
  *   <li>{@code sampleSize}, {@code samplingStrategy} — rich-report knobs forwarded to the report
  *       builder.
  *   <li>{@code formats} — which rendered formats to include inside the ZIP. {@link
- *       BundleFormat#PROTO} is always included (it's the canonical machine-readable record). The
- *       three rendered formats default to {@code PDF + JSON + XML} matching the prompt's default
- *       composition.
+ *       BundleFormat#PROTO} is always included (it's the canonical machine-readable record signed
+ *       by the producer ; auditors verifying forensically only need this + the public key + the
+ *       verifier). Default rendered format is {@link BundleFormat#PDF} alone — the human-readable
+ *       presentation of the canonical content. JSON / XML are optional convenience presentations
+ *       (same content as PDF and PROTO, different parsers) and ship only when explicitly requested
+ *       via {@code --bundle-formats}. The pre-2026-05-21 default of {@code PDF + JSON + XML +
+ *       PROTO} was inherited from a work-order prompt without independent justification and shipped
+ *       duplicate content ; finding 2 of the bundle-cleanup work order narrowed the default to
+ *       {@code PDF + PROTO} : canonical + human-readable, no unrequested copies.
  *   <li>{@code outputPath} — where to write the final {@code .zip}.
  *   <li>{@code carveDataDir} — RocksDB chain data directory ({@code envelopes/} + {@code anchors/}
  *       subdirs).
@@ -67,8 +73,12 @@ public record BundleSpec(
     }
 
     public static Set<BundleFormat> defaultFormats() {
-        return EnumSet.of(
-                BundleFormat.PDF, BundleFormat.JSON, BundleFormat.XML, BundleFormat.PROTO);
+        // SHIPPED 2026-05-21 — finding 2 of the bundle-cleanup work order : narrowed
+        // from {PDF, JSON, XML, PROTO} to {PDF, PROTO}. PROTO is the canonical signed
+        // record (load-bearing for forensic verification) ; PDF is the human-readable
+        // presentation. JSON / XML are alternative parser surfaces over the same
+        // content — operators that need them opt in via `--bundle-formats pdf,json,xml`.
+        return EnumSet.of(BundleFormat.PDF, BundleFormat.PROTO);
     }
 
     /** Which v0.4 report command produced this bundle. */

@@ -150,8 +150,10 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
             description =
                     "Comma-separated list of formats to include INSIDE the bundle (only when"
                             + " --format=bundle). Choices : pdf, json, xml, html, markdown. Proto"
-                            + " is always included as the canonical machine-readable record."
-                            + " Default : pdf,json,xml.")
+                            + " is always included as the canonical machine-readable record signed"
+                            + " by the producer. Default : pdf (the human-readable presentation"
+                            + " of the canonical proto). Pass `pdf,json,xml` to include alternate"
+                            + " parser surfaces.")
     String bundleFormats;
 
     @Option(names = "--read-only", description = "Open RocksDB read-only (default: secondary).")
