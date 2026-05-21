@@ -152,11 +152,23 @@ class UserReportE2EHappyPathTest {
         assertTrue(rcRes.ok(), () -> "range completeness MUST verify: " + rcRes);
 
         // 5. carvetrace verify CLI returns 0 (or 1 for warnings).
+        //
+        // SERVICE_MODE TSA-hardening B2 — the new fail-closed default rejects TSA anchors
+        // whose signing cert does not chain to a root in the bundled / configured trust
+        // store. The TestTsa fixture this test uses produces a SYNTHETIC RSA cert that
+        // chains to no real CA — under the new audit-grade default, that's a correct
+        // rejection (exit 2). This test exercises the report-generation + verify wiring,
+        // NOT the production-grade TSA trust posture, so we mark it dev/test explicitly :
         Path pubPem = writePubPem(opPem, tmp);
         CommandLine verify = new CommandLine(new VerifyCommand());
         verify.setOut(new PrintWriter(new StringWriter()));
         verify.setErr(new PrintWriter(new StringWriter()));
-        int verifyRc = verify.execute(output.toString(), "--public-key", pubPem.toString());
+        int verifyRc =
+                verify.execute(
+                        output.toString(),
+                        "--public-key",
+                        pubPem.toString(),
+                        "--allow-unverified-anchors");
         assertTrue(
                 verifyRc == 0 || verifyRc == 1,
                 "carvetrace verify on a healthy v0.1.2 report MUST exit 0 or 1 (got "

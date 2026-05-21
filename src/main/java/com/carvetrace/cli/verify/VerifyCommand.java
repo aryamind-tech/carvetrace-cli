@@ -75,6 +75,23 @@ public final class VerifyCommand implements Callable<Integer> {
     @Option(names = "--verbose", description = "Verbose output")
     boolean verbose;
 
+    @Option(
+            names = "--tsa-trust-store-path",
+            description =
+                    "SERVICE_MODE B2 — directory of PEM files containing trusted TSA root certs."
+                            + " When supplied, overrides the bundled default trust store. Default :"
+                            + " carvetrace-verify's bundled 7 roots (6 eIDAS QTSPs + FreeTSA).")
+    Path tsaTrustStorePath;
+
+    @Option(
+            names = "--allow-unverified-anchors",
+            description =
+                    "SERVICE_MODE B2 — DEV / TEST ONLY. When set, TSA anchors verify in self-"
+                            + "validating mode (the embedded cert verifies its own signature, no"
+                            + " trust-store check). Default fail-closed against the trust store."
+                            + " Production deployments MUST NOT enable this.")
+    boolean allowUnverifiedAnchors;
+
     @Override
     public Integer call() {
         // v0.2.1 — Micrometer wrap. The verdict tag is set after we know the outcome;
@@ -493,8 +510,19 @@ public final class VerifyCommand implements Callable<Integer> {
                 }
                 continue;
             }
-            TsaAnchorVerifier.AnchorResult ar =
-                    TsaAnchorVerifier.verify(a, r.getChainRoot().toByteArray());
+            // SERVICE_MODE B2 — fail-closed by default. PKIX CertPath validation against the
+            // bundled trust store (or the operator-supplied --tsa-trust-store-path directory).
+            // The --allow-unverified-anchors flag falls back to v0.1.1 self-validating mode for
+            // dev / test only ; production deployments MUST leave it false.
+            TsaAnchorVerifier.AnchorResult ar;
+            if (allowUnverifiedAnchors) {
+                ar = TsaAnchorVerifier.verify(a, r.getChainRoot().toByteArray());
+            } else {
+                com.carvetrace.verify.anchor.TsaTrustStore trustStore =
+                        com.carvetrace.verify.anchor.TsaTrustStore.loadFromPathOrBundled(
+                                tsaTrustStorePath);
+                ar = TsaAnchorVerifier.verify(a, r.getChainRoot().toByteArray(), trustStore);
+            }
             if (ar.ok()) {
                 tsaOk++;
                 // SERVICE_MODE TSA-hardening O1 — surface the qualification claim for auditor
