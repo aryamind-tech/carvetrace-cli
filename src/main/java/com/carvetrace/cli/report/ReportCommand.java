@@ -378,8 +378,10 @@ public final class ReportCommand implements Callable<Integer> {
                         builder.addProvider("custom-" + (++idx), u.trim());
                     }
                 } else {
-                    builder.addProvider("DigiCert", "http://timestamp.digicert.com")
-                            .addProvider("Sectigo", "http://timestamp.sectigo.com");
+                    for (com.carvetrace.cli.tsa.TsaDefaults.Provider p :
+                            com.carvetrace.cli.tsa.TsaDefaults.PROVIDERS) {
+                        builder.addProvider(p.name(), p.url());
+                    }
                 }
                 com.carvetrace.verify.tsa.TsaClient client = builder.build();
                 com.carvetrace.verify.tsa.TsaClient.TsaResult tsa = client.requestToken(lastHash);

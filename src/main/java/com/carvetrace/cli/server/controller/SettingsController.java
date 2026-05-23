@@ -55,6 +55,14 @@ public class SettingsController {
         out.put("version", build.getOrDefault("version", "v0.2.2"));
         out.put("buildTimestamp", build.getOrDefault("buildTimestamp", ""));
         out.put("buildCommit", build.getOrDefault("buildCommit", ""));
+
+        // CLI-side TSA defaults — what the `report` command would use when --tsa-provider-url is
+        // unset. These are the cli serve's local knowledge ; the UI uses them to render the
+        // "Default providers" tile on the Anchoring page. NOTE : this does NOT reflect the
+        // producer / ingestion service's TSA state (that's a separate process, no inter-process
+        // signal). The Anchoring page's empty-state copy remains the honest answer for
+        // "is TSA enabled in this deployment".
+        out.put("cliReportTsaDefaults", com.carvetrace.cli.tsa.TsaDefaults.PROVIDERS);
         return out;
     }
 
