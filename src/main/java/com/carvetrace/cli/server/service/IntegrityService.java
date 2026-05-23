@@ -16,7 +16,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 /**
@@ -31,12 +36,44 @@ import org.springframework.stereotype.Service;
 @Service
 public class IntegrityService {
 
+    private static final Logger LOG = LoggerFactory.getLogger(IntegrityService.class);
+
     private final CarveTraceProperties props;
     private final AtomicReference<IntegrityResultDto> last =
             new AtomicReference<>(IntegrityResultDto.pending());
 
     public IntegrityService(CarveTraceProperties props) {
         this.props = props;
+    }
+
+    /**
+     * Eagerly verify the chain on startup, fire-and-forget. Without this, the cached {@link #last}
+     * stays at {@code IntegrityResultDto.pending()} until an OPERATOR/ADMIN visits the dashboard
+     * and triggers a manual check — a VIEWER landing first sees a "PENDING" badge even on a
+     * known-good chain. The check runs on a non-Tomcat thread so it doesn't delay readiness ; on a
+     * 1M-event chain the walk completes in seconds, and only the first /integrity read during that
+     * window may still see PENDING (acceptable).
+     *
+     * <p>Listens to {@link ApplicationReadyEvent} (not {@code @PostConstruct}) so the data path is
+     * in its final state when the check runs.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void onStartup() {
+        CompletableFuture.runAsync(
+                () -> {
+                    try {
+                        IntegrityResultDto r = runCheck();
+                        LOG.info(
+                                "Startup integrity check : status={} events={} elapsedMs={}",
+                                r.status(),
+                                r.eventsChecked(),
+                                r.durationMillis());
+                    } catch (RuntimeException e) {
+                        LOG.warn(
+                                "Startup integrity check failed (cached as ERROR) : {}",
+                                e.toString());
+                    }
+                });
     }
 
     public IntegrityResultDto last() {
