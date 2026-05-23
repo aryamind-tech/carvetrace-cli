@@ -222,7 +222,7 @@ public class EventQueryService {
                 ev.hlc(),
                 eventType,
                 HEX.formatHex(ev.schemaHash()),
-                payloadPreview(ev.payload()));
+                shortPreview(ev));
     }
 
     private EventDetailDto toDetail(CarveEvent ev, long seq) {
@@ -249,7 +249,7 @@ public class EventQueryService {
                 HEX.formatHex(ev.producerKeyFingerprint()),
                 HEX.formatHex(ev.producerSignature()),
                 HEX.formatHex(ev.payload()),
-                payloadPreview(ev.payload()),
+                fullPreview(ev),
                 intendedAfter,
                 nextHash,
                 preAnchorHlc,
@@ -310,9 +310,11 @@ public class EventQueryService {
         return s.substring(quoteStart + 1, quoteEnd);
     }
 
-    private static String payloadPreview(byte[] payload) {
-        if (payload == null) return null;
-        String s = new String(payload, StandardCharsets.UTF_8);
-        return s.length() > 80 ? s.substring(0, 80) + "…" : s;
+    private static String shortPreview(CarveEvent ev) {
+        return PayloadPreviewBuilder.truncate(PayloadPreviewBuilder.preview(ev), 120);
+    }
+
+    private static String fullPreview(CarveEvent ev) {
+        return PayloadPreviewBuilder.preview(ev);
     }
 }
