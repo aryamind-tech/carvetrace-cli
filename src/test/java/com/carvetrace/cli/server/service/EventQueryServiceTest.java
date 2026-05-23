@@ -13,6 +13,7 @@ import com.carvetrace.cli.server.dto.EventSummaryDto;
 import com.carvetrace.cli.server.dto.PageResultDto;
 import com.carvetrace.cli.server.error.NotFoundException;
 import com.carvetrace.cli.server.testfixture.ServerTestFixture;
+import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.util.Map;
@@ -80,6 +81,40 @@ class EventQueryServiceTest {
     void events_by_type_aggregates_correctly() throws Exception {
         Map<String, Long> byType = svc.eventsByType();
         assertThat(byType).containsEntry("created", 2L).containsEntry("updated", 1L);
+    }
+
+    @Test
+    void event_type_resolves_via_schemaHash_for_protobuf_payloads(@TempDir Path protoDir)
+            throws Exception {
+        // Producers that write protobuf payloads (AI inference, human oversight, etc.) cannot be
+        // discovered by the JSON-scan path. They are resolved via the schemaHash → label registry,
+        // which uses the same discriminator the proof / bundle / AI Act report categorize on.
+        KeyPair kp = ServerTestFixture.newKeyPair();
+        ServerTestFixture.seedEventWithSchemaHash(
+                protoDir, kp, LifecycleSchemaHashes.AI_INFERENCE, new byte[] {0x01, 0x02, 0x03});
+        EventQueryService protoSvc =
+                new EventQueryService(ServerTestFixture.props(protoDir, null, null));
+
+        Map<String, Long> byType = protoSvc.eventsByType();
+
+        assertThat(byType).containsKey("ai.inference");
+        assertThat(byType.get("ai.inference")).isEqualTo(1L);
+        assertThat(byType).doesNotContainKey("(untyped)");
+    }
+
+    @Test
+    void event_type_remains_null_for_unknown_schemaHash(@TempDir Path unknownDir) throws Exception {
+        // Genuinely unknown event types (no JSON field, no schemaHash match) still return null —
+        // preserves the historical contract for callers that branch on it.
+        KeyPair kp = ServerTestFixture.newKeyPair();
+        ServerTestFixture.seedEventWithSchemaHash(unknownDir, kp, new byte[32], new byte[] {0x42});
+        EventQueryService unknownSvc =
+                new EventQueryService(ServerTestFixture.props(unknownDir, null, null));
+
+        Map<String, Long> byType = unknownSvc.eventsByType();
+
+        assertThat(byType).containsKey("(untyped)");
+        assertThat(byType).doesNotContainKey("raw_payload");
     }
 
     @Test

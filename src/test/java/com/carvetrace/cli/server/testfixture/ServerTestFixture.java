@@ -60,13 +60,25 @@ public final class ServerTestFixture {
 
     /**
      * Seed an envelope log under {@code dataDir} with each of the given JSON payloads. Producer id
-     * = {@code "p"}, shard = 0, key pair = {@code kp}.
+     * = {@code "p"}, shard = 0, key pair = {@code kp}. Schema hash is left at the zero-filled
+     * default — for tests that need a specific schema, see {@link #seedEventWithSchemaHash}.
      */
     public static void seedEvents(Path dataDir, KeyPair kp, String... payloads) throws IOException {
         try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, dataDir, kp)) {
             for (String p : payloads) {
                 ctx.writeEvent(p.getBytes(StandardCharsets.UTF_8), new byte[32], List.of());
             }
+        }
+    }
+
+    /**
+     * Seed a single event with a caller-chosen {@code schemaHash}. Lets tests exercise the
+     * schemaHash → decoder-label resolution path without depending on payload shape.
+     */
+    public static void seedEventWithSchemaHash(
+            Path dataDir, KeyPair kp, byte[] schemaHash, byte[] payload) throws IOException {
+        try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, dataDir, kp)) {
+            ctx.writeEvent(payload, schemaHash, List.of());
         }
     }
 

@@ -12,6 +12,9 @@ import com.carvetrace.cli.server.error.NotFoundException;
 import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.event.EventHash;
+import com.carvetrace.sdk.report.decoder.PayloadDecoder;
+import com.carvetrace.sdk.report.decoder.PayloadDecoderRegistry;
+import com.carvetrace.sdk.report.decoder.RawPayloadFallbackDecoder;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,6 +43,15 @@ public class EventQueryService {
 
     private static final HexFormat HEX = HexFormat.of();
     private static final String DEFAULT_TX_FIELD = "tx_id";
+
+    // Shared decoder registry — pre-populated with the 5 first-class decoders (AI inference,
+    // human oversight, biometric match, model registration, inference) + compound + raw fallback.
+    // schemaHash-indexed lookup is O(1) ; the registry is stateless after construction so it's safe
+    // to reuse across threads. Aligned with how the proof / bundle / AI Act report categorize
+    // events — schemaHash is the canonical discriminator (in the chain preimage). The dashboard's
+    // eventType label is derived from the same source of truth.
+    private static final PayloadDecoderRegistry DECODER_REGISTRY =
+            PayloadDecoderRegistry.withDefaults();
 
     private final CarveTraceProperties props;
 
@@ -253,9 +265,29 @@ public class EventQueryService {
                 java.time.Instant.ofEpochMilli(hlc));
     }
 
-    /** Best-effort tx-id + event-type extraction from a payload presumed to be JSON. */
+    /**
+     * Resolve an event's human-readable type label. Two paths, in order :
+     *
+     * <ol>
+     *   <li><b>JSON scan</b> — legacy convention for producers whose payload is a JSON document
+     *       with an {@code "event_type"} field (e.g. v0.2.x tests + JSON-shaped lifecycle events).
+     *   <li><b>schemaHash registry</b> — for protobuf-shaped events (AI inference, human oversight,
+     *       biometric match, model registration, etc.), the JSON scan can never match. Resolve via
+     *       {@link PayloadDecoderRegistry#forSchemaHash(byte[])} which dispatches off the same
+     *       discriminator the proof / bundle uses.
+     * </ol>
+     *
+     * Returns {@code null} for genuinely unknown event types — the raw-payload fallback label
+     * ({@link RawPayloadFallbackDecoder#EVENT_TYPE}) is suppressed so callers see the historical
+     * {@code null} contract for events outside both code paths.
+     */
     private static String extractEventType(CarveEvent ev) {
-        return extractStringField(ev, "event_type");
+        String fromJson = extractStringField(ev, "event_type");
+        if (fromJson != null) return fromJson;
+        PayloadDecoder decoder = DECODER_REGISTRY.forSchemaHash(ev.schemaHash());
+        String label = decoder.eventTypeLabel();
+        if (RawPayloadFallbackDecoder.EVENT_TYPE.equals(label)) return null;
+        return label;
     }
 
     private static String extractTxId(CarveEvent ev) {
