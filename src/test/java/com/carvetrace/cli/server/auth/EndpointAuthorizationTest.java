@@ -91,7 +91,13 @@ class EndpointAuthorizationTest {
     @Test
     @WithMockUser(roles = "VIEWER")
     void events_list_VIEWER_200() throws Exception {
-        Mockito.when(eventQuery.page(Mockito.any(), Mockito.anyInt(), Mockito.any()))
+        Mockito.when(
+                        eventQuery.page(
+                                Mockito.any(),
+                                Mockito.anyInt(),
+                                Mockito.any(),
+                                Mockito.any(),
+                                Mockito.any()))
                 .thenReturn(new PageResultDto<EventSummaryDto>(List.of(), null, false));
         mvc.perform(get("/api/v1/events")).andExpect(status().isOk());
     }
@@ -110,7 +116,13 @@ class EndpointAuthorizationTest {
     @Test
     @WithMockUser(roles = {"VIEWER", "OPERATOR", "ADMIN"})
     void events_list_ADMIN_200() throws Exception {
-        Mockito.when(eventQuery.page(Mockito.any(), Mockito.anyInt(), Mockito.any()))
+        Mockito.when(
+                        eventQuery.page(
+                                Mockito.any(),
+                                Mockito.anyInt(),
+                                Mockito.any(),
+                                Mockito.any(),
+                                Mockito.any()))
                 .thenReturn(new PageResultDto<EventSummaryDto>(List.of(), null, false));
         mvc.perform(get("/api/v1/events")).andExpect(status().isOk());
     }
@@ -119,7 +131,13 @@ class EndpointAuthorizationTest {
     @Test
     @WithMockUser(roles = {"VIEWER", "OPERATOR"})
     void events_list_OPERATOR_200() throws Exception {
-        Mockito.when(eventQuery.page(Mockito.any(), Mockito.anyInt(), Mockito.any()))
+        Mockito.when(
+                        eventQuery.page(
+                                Mockito.any(),
+                                Mockito.anyInt(),
+                                Mockito.any(),
+                                Mockito.any(),
+                                Mockito.any()))
                 .thenReturn(new PageResultDto<EventSummaryDto>(List.of(), null, false));
         mvc.perform(get("/api/v1/events")).andExpect(status().isOk());
     }

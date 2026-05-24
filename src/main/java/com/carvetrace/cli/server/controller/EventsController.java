@@ -32,9 +32,11 @@ public class EventsController {
     public PageResultDto<EventSummaryDto> list(
             @RequestParam Optional<String> cursor,
             @RequestParam(defaultValue = "50") int limit,
-            @RequestParam Optional<String> type)
+            @RequestParam Optional<String> type,
+            @RequestParam Optional<Long> from,
+            @RequestParam Optional<Long> to)
             throws IOException {
-        return service.page(cursor, Math.min(limit, 500), type);
+        return service.page(cursor, Math.min(limit, 500), type, from, to);
     }
 
     @GetMapping("/{hash}")

@@ -60,7 +60,12 @@ public class EventQueryService {
     }
 
     public PageResultDto<EventSummaryDto> page(
-            Optional<String> cursor, int limit, Optional<String> typeFilter) throws IOException {
+            Optional<String> cursor,
+            int limit,
+            Optional<String> typeFilter,
+            Optional<Long> fromHlc,
+            Optional<Long> toHlc)
+            throws IOException {
         long startSeq = cursor.map(Long::parseLong).orElse(-1L);
         List<EventSummaryDto> out = new ArrayList<>();
         long nextCursor = startSeq;
@@ -71,6 +76,8 @@ public class EventQueryService {
                 CarveEvent ev = it.next();
                 seq++;
                 if (seq <= startSeq) continue;
+                if (fromHlc.isPresent() && ev.hlc() < fromHlc.get()) continue;
+                if (toHlc.isPresent() && ev.hlc() > toHlc.get()) continue;
                 String eventType = extractEventType(ev);
                 if (typeFilter.isPresent()
                         && !typeFilter.get().isBlank()

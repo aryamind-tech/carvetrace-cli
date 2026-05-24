@@ -33,7 +33,7 @@ class EventsControllerTest {
     void GET_events_returns_page() throws Exception {
         EventSummaryDto s =
                 new EventSummaryDto("h", "p", 0L, 1L, "tx_created", "schema-h", "{...}");
-        when(service.page(any(), anyInt(), any()))
+        when(service.page(any(), anyInt(), any(), any(), any()))
                 .thenReturn(new PageResultDto<>(List.of(s), null, false));
 
         mvc.perform(get("/api/v1/events?limit=10"))

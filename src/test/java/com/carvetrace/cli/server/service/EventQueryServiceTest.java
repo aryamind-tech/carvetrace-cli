@@ -41,7 +41,9 @@ class EventQueryServiceTest {
 
     @Test
     void page_returns_summaries_in_seq_order() throws Exception {
-        PageResultDto<EventSummaryDto> page = svc.page(Optional.empty(), 10, Optional.empty());
+        PageResultDto<EventSummaryDto> page =
+                svc.page(
+                        Optional.empty(), 10, Optional.empty(), Optional.empty(), Optional.empty());
         assertThat(page.items()).hasSize(3);
         assertThat(page.hasMore()).isFalse();
         assertThat(page.items().get(0).hash()).isNotBlank();
@@ -50,9 +52,56 @@ class EventQueryServiceTest {
     @Test
     void page_filters_by_event_type() throws Exception {
         PageResultDto<EventSummaryDto> page =
-                svc.page(Optional.empty(), 10, Optional.of("created"));
+                svc.page(
+                        Optional.empty(),
+                        10,
+                        Optional.of("created"),
+                        Optional.empty(),
+                        Optional.empty());
         assertThat(page.items()).hasSize(2);
         assertThat(page.items()).allMatch(e -> "created".equals(e.eventType()));
+    }
+
+    @Test
+    void page_filters_by_hlc_window() throws Exception {
+        // The 3 seed events were written in quick succession ; capture their actual HLCs and
+        // exercise from/to filtering against narrow windows.
+        PageResultDto<EventSummaryDto> all =
+                svc.page(
+                        Optional.empty(), 10, Optional.empty(), Optional.empty(), Optional.empty());
+        long firstHlc = all.items().get(0).hlc();
+        long secondHlc = all.items().get(1).hlc();
+        long lastHlc = all.items().get(2).hlc();
+        // Pin to >= second event only — exact-match on secondHlc must be included.
+        PageResultDto<EventSummaryDto> fromSecond =
+                svc.page(
+                        Optional.empty(),
+                        10,
+                        Optional.empty(),
+                        Optional.of(secondHlc),
+                        Optional.empty());
+        assertThat(fromSecond.items()).hasSize(2);
+        assertThat(fromSecond.items().get(0).hlc()).isEqualTo(secondHlc);
+        // Cap to <= second event only — first + second visible, third filtered.
+        PageResultDto<EventSummaryDto> toSecond =
+                svc.page(
+                        Optional.empty(),
+                        10,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(secondHlc));
+        assertThat(toSecond.items()).hasSize(2);
+        assertThat(toSecond.items().get(1).hlc()).isEqualTo(secondHlc);
+        // Window between first and last excluded — only the middle event.
+        PageResultDto<EventSummaryDto> windowed =
+                svc.page(
+                        Optional.empty(),
+                        10,
+                        Optional.empty(),
+                        Optional.of(firstHlc + 1),
+                        Optional.of(lastHlc - 1));
+        // The window may be empty if HLCs are too close, but it must never return excluded ones.
+        assertThat(windowed.items()).allMatch(e -> e.hlc() > firstHlc && e.hlc() < lastHlc);
     }
 
     @Test
@@ -126,7 +175,9 @@ class EventQueryServiceTest {
         // bubbling a 500 to the UI.
         EventQueryService freshSvc =
                 new EventQueryService(ServerTestFixture.props(emptyDir, null, null));
-        PageResultDto<EventSummaryDto> page = freshSvc.page(Optional.empty(), 10, Optional.empty());
+        PageResultDto<EventSummaryDto> page =
+                freshSvc.page(
+                        Optional.empty(), 10, Optional.empty(), Optional.empty(), Optional.empty());
         assertThat(page.items()).isEmpty();
         assertThat(page.hasMore()).isFalse();
         assertThat(page.nextCursor()).isNull();
