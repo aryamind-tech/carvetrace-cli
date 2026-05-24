@@ -94,7 +94,7 @@ public final class AnchorReconcileCommand implements Callable<Integer> {
                     "Path to the external anchor archive : either a directory of"
                             + " FileAnchorPublisher JSONL files OR a single JSONL file. Each line"
                             + " is the canonical AnchorRecord JSON produced by"
-                            + " carvetrace-sdk-java-pro/AnchorRecordJson.")
+                            + " carvetrace-sdk-java/AnchorRecordJson.")
     Path archive;
 
     @Option(

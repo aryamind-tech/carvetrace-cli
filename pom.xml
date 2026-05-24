@@ -97,8 +97,8 @@
             <releases><enabled>true</enabled></releases>
         </repository>
         <repository>
-            <id>github-carvetrace-sdk-java-core</id>
-            <url>https://maven.pkg.github.com/aryamind-tech/carvetrace-sdk-java-core</url>
+            <id>github-carvetrace-sdk-java</id>
+            <url>https://maven.pkg.github.com/aryamind-tech/carvetrace-sdk-java</url>
             <snapshots><enabled>true</enabled></snapshots>
             <releases><enabled>true</enabled></releases>
         </repository>
@@ -212,7 +212,7 @@
 
         <dependency>
             <groupId>com.carvetrace</groupId>
-            <artifactId>carvetrace-sdk-java-core</artifactId>
+            <artifactId>carvetrace-sdk-java</artifactId>
             <version>0.3.0-SNAPSHOT</version>
         </dependency>
 
