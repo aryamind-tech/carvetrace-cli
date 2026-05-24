@@ -10,6 +10,7 @@ import com.carvetrace.cli.server.dto.EventSummaryDto;
 import com.carvetrace.cli.server.dto.PageResultDto;
 import com.carvetrace.cli.server.error.NotFoundException;
 import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
+import com.carvetrace.cli.server.persistence.PayloadFieldIndexReader;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.event.EventHash;
 import com.carvetrace.sdk.report.decoder.PayloadDecoder;
@@ -97,6 +98,46 @@ public class EventQueryService {
             if (io.getMessage() == null || !io.getMessage().contains("no envelope log")) throw io;
         }
         return new PageResultDto<>(out, hasMore ? String.valueOf(nextCursor) : null, hasMore);
+    }
+
+    /**
+     * Look up events via the payload-field side-index ({@code idx:...} keys in the eventLog). Until
+     * Phase D.2 lands the write hook, the index is empty and this always returns an empty page —
+     * the API shape is in place for the writer to drop into.
+     *
+     * <p>Value comparison is case-insensitive (the index keys are lowercased at write time).
+     * Returns events in HLC-ascending order ; cursor pagination is not supported on this endpoint
+     * yet (limit is the only knob — typical index queries return small result sets).
+     */
+    public PageResultDto<EventSummaryDto> findByField(
+            byte[] schemaHash, String field, String value, int limit) throws IOException {
+        List<EventSummaryDto> out = new ArrayList<>();
+        try (PayloadFieldIndexReader idx =
+                        new PayloadFieldIndexReader(Path.of(props.getDataPath()));
+                EnvelopeLogReader env = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
+            List<byte[]> hashes = idx.findEventHashes(schemaHash, field, value, limit);
+            if (hashes.isEmpty()) return new PageResultDto<>(List.of(), null, false);
+            // Walk the envelope log once and pick events whose hash is in the lookup set. Cheaper
+            // than N byHash() calls which would each open + close a RocksIterator.
+            java.util.Set<String> wanted = new java.util.HashSet<>(hashes.size());
+            for (byte[] h : hashes) wanted.add(HEX.formatHex(h));
+            long seq = -1L;
+            for (Iterator<CarveEvent> it = env.iterator(); it.hasNext(); ) {
+                CarveEvent ev = it.next();
+                seq++;
+                String hex = HEX.formatHex(ev.hash().toByteArray());
+                if (wanted.contains(hex)) {
+                    out.add(toSummary(ev, seq, extractEventType(ev)));
+                    if (out.size() == hashes.size()) break;
+                }
+            }
+        } catch (IOException io) {
+            // Empty data dir = empty result. Same treatment as page().
+            if (io.getMessage() == null
+                    || (!io.getMessage().contains("no envelope log")
+                            && !io.getMessage().contains("no event log"))) throw io;
+        }
+        return new PageResultDto<>(out, null, false);
     }
 
     public EventDetailDto byHash(String hash) throws IOException {

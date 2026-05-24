@@ -39,6 +39,25 @@ public class EventsController {
         return service.page(cursor, Math.min(limit, 500), type, from, to);
     }
 
+    @GetMapping("/by-field")
+    public PageResultDto<EventSummaryDto> byField(
+            @RequestParam String schema,
+            @RequestParam String field,
+            @RequestParam String value,
+            @RequestParam(defaultValue = "50") int limit)
+            throws IOException {
+        byte[] schemaHash;
+        try {
+            schemaHash = java.util.HexFormat.of().parseHex(schema);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("schema must be a 64-char hex string");
+        }
+        if (schemaHash.length != 32) {
+            throw new IllegalArgumentException("schema must decode to 32 bytes");
+        }
+        return service.findByField(schemaHash, field, value, Math.min(limit, 500));
+    }
+
     @GetMapping("/{hash}")
     public EventDetailDto byHash(@PathVariable String hash) throws IOException {
         return service.byHash(hash);

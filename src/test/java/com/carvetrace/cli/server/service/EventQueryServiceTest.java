@@ -167,6 +167,27 @@ class EventQueryServiceTest {
     }
 
     @Test
+    void findByField_returns_empty_when_index_not_populated() throws Exception {
+        // Phase D.1 ships the reader + endpoint with no write hook yet. With the seed events
+        // (JSON payloads, no schemaHash in PARSERS, and crucially no extractor wired), the idx:
+        // namespace in the eventLog is empty. The query must return an empty page cleanly —
+        // no exceptions, no spurious results.
+        PageResultDto<EventSummaryDto> page =
+                svc.findByField(LifecycleSchemaHashes.AI_INFERENCE, "model_id", "anything", 50);
+        assertThat(page.items()).isEmpty();
+        assertThat(page.hasMore()).isFalse();
+    }
+
+    @Test
+    void findByField_returns_empty_on_unknown_schema() throws Exception {
+        // 32 zero bytes is the JSON-payload "default" schemaHash used by ServerTestFixture ;
+        // no index entries exist for it either. Still no exception, empty result.
+        PageResultDto<EventSummaryDto> page =
+                svc.findByField(new byte[32], "any_field", "any_value", 50);
+        assertThat(page.items()).isEmpty();
+    }
+
+    @Test
     void page_returns_empty_when_envelope_log_absent(@TempDir Path emptyDir) throws Exception {
         // Fresh-start scenario: the carve-data dir exists but has no envelopes/
         // sub-dir yet (typical of a brand-new `carvetrace serve` against a
