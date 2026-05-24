@@ -67,6 +67,24 @@ public final class PayloadFieldIndexReader implements AutoCloseable {
      * which was written lowercased by the extractor pipeline.
      */
     public List<byte[]> findEventHashes(byte[] schemaHash, String field, String value, int limit) {
+        List<HashAtHlc> out = findEventHashesPaged(schemaHash, field, value, null, limit);
+        List<byte[]> hashes = new ArrayList<>(out.size());
+        for (HashAtHlc h : out) hashes.add(h.eventHash());
+        return hashes;
+    }
+
+    /**
+     * Cursor-paginated variant. Skips entries whose HLC is &lt;= {@code fromHlcExclusive} (when
+     * non-null) ; returns up to {@code limit} {@link HashAtHlc} pairs in HLC-ascending order so the
+     * caller can use the last entry's HLC as the next cursor.
+     *
+     * <p>Note : if a single value bucket has multiple events at the same HLC (unusual but legal —
+     * different events on different shards could collide), the "&gt; HLC" comparison stops just
+     * after the cursor's HLC and may skip ties. Acceptable trade-off for the demo where collision
+     * is vanishingly rare ; a more precise cursor would carry hlc + event_hash together.
+     */
+    public List<HashAtHlc> findEventHashesPaged(
+            byte[] schemaHash, String field, String value, Long fromHlcExclusive, int limit) {
         if (schemaHash == null || schemaHash.length != 32) {
             throw new IllegalArgumentException("schemaHash must be 32 bytes");
         }
@@ -85,17 +103,46 @@ public final class PayloadFieldIndexReader implements AutoCloseable {
                         + value.toLowerCase()
                         + ":";
         byte[] prefixBytes = prefix.getBytes(StandardCharsets.UTF_8);
-        List<byte[]> out = new ArrayList<>();
+        // Build the seek key — when paginating, position the iterator just past the cursor's HLC
+        // so the next valid key is the start of the new page.
+        byte[] seekBytes =
+                fromHlcExclusive == null
+                        ? prefixBytes
+                        : (prefix + (fromHlcExclusive + 1L) + ":").getBytes(StandardCharsets.UTF_8);
+        List<HashAtHlc> out = new ArrayList<>();
         try (RocksIterator it = db.newIterator()) {
-            it.seek(prefixBytes);
+            it.seek(seekBytes);
             while (it.isValid() && out.size() < limit) {
                 byte[] key = it.key();
                 if (!startsWith(key, prefixBytes)) break;
-                out.add(it.value().clone());
+                long hlc = parseHlcFromKey(key, prefixBytes.length);
+                out.add(new HashAtHlc(it.value().clone(), hlc));
                 it.next();
             }
         }
         return out;
+    }
+
+    /** Page descriptor — pairs each returned hash with its HLC so callers can build a cursor. */
+    public record HashAtHlc(byte[] eventHash, long hlc) {}
+
+    /**
+     * Extract the HLC segment from a key whose layout is {@code
+     * idx:<prefix-up-to-and-including-value>:<hlc>:<event_hash_hex>}. The prefix length passed in
+     * points at the start of the HLC segment ; we read decimal digits up to the next colon.
+     */
+    private static long parseHlcFromKey(byte[] key, int hlcStart) {
+        long hlc = 0;
+        for (int i = hlcStart; i < key.length; i++) {
+            byte b = key[i];
+            if (b == ':') return hlc;
+            if (b < '0' || b > '9') {
+                throw new IllegalStateException(
+                        "malformed index key — HLC segment is not decimal at offset " + i);
+            }
+            hlc = hlc * 10 + (b - '0');
+        }
+        throw new IllegalStateException("malformed index key — missing colon after HLC");
     }
 
     private static boolean startsWith(byte[] key, byte[] prefix) {

@@ -101,33 +101,46 @@ public class EventQueryService {
     }
 
     /**
-     * Look up events via the payload-field side-index ({@code idx:...} keys in the eventLog). Until
-     * Phase D.2 lands the write hook, the index is empty and this always returns an empty page —
-     * the API shape is in place for the writer to drop into.
+     * Look up events via the payload-field side-index ({@code idx:...} keys in the eventLog).
      *
      * <p>Value comparison is case-insensitive (the index keys are lowercased at write time).
-     * Returns events in HLC-ascending order ; cursor pagination is not supported on this endpoint
-     * yet (limit is the only knob — typical index queries return small result sets).
+     * Returns events in HLC-ascending order. Cursor pagination : pass the {@code nextCursor} from
+     * the previous result as {@code cursor} on the next call ; the cursor encodes the last returned
+     * event's HLC, and the index scan resumes strictly after it.
      */
     public PageResultDto<EventSummaryDto> findByField(
-            byte[] schemaHash, String field, String value, int limit) throws IOException {
+            byte[] schemaHash, String field, String value, Optional<String> cursor, int limit)
+            throws IOException {
+        Long fromHlcExclusive = cursor.filter(s -> !s.isBlank()).map(Long::parseLong).orElse(null);
         List<EventSummaryDto> out = new ArrayList<>();
+        long lastHlc = -1L;
+        boolean hasMore = false;
         try (PayloadFieldIndexReader idx =
                         new PayloadFieldIndexReader(Path.of(props.getDataPath()));
                 EnvelopeLogReader env = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
-            List<byte[]> hashes = idx.findEventHashes(schemaHash, field, value, limit);
+            // Over-fetch by 1 to detect hasMore : if the index has exactly `limit+1` matches we
+            // know another page is available, but we only materialise the first `limit` into the
+            // response (the +1 entry stays on the index iterator).
+            List<PayloadFieldIndexReader.HashAtHlc> hashes =
+                    idx.findEventHashesPaged(schemaHash, field, value, fromHlcExclusive, limit + 1);
             if (hashes.isEmpty()) return new PageResultDto<>(List.of(), null, false);
+            hasMore = hashes.size() > limit;
+            if (hasMore) hashes = hashes.subList(0, limit);
             // Walk the envelope log once and pick events whose hash is in the lookup set. Cheaper
             // than N byHash() calls which would each open + close a RocksIterator.
-            java.util.Set<String> wanted = new java.util.HashSet<>(hashes.size());
-            for (byte[] h : hashes) wanted.add(HEX.formatHex(h));
+            java.util.Map<String, Long> wantedHlcByHex = new java.util.HashMap<>(hashes.size());
+            for (PayloadFieldIndexReader.HashAtHlc h : hashes) {
+                wantedHlcByHex.put(HEX.formatHex(h.eventHash()), h.hlc());
+            }
             long seq = -1L;
             for (Iterator<CarveEvent> it = env.iterator(); it.hasNext(); ) {
                 CarveEvent ev = it.next();
                 seq++;
                 String hex = HEX.formatHex(ev.hash().toByteArray());
-                if (wanted.contains(hex)) {
+                Long hlc = wantedHlcByHex.get(hex);
+                if (hlc != null) {
                     out.add(toSummary(ev, seq, extractEventType(ev)));
+                    if (hlc > lastHlc) lastHlc = hlc;
                     if (out.size() == hashes.size()) break;
                 }
             }
@@ -137,7 +150,8 @@ public class EventQueryService {
                     || (!io.getMessage().contains("no envelope log")
                             && !io.getMessage().contains("no event log"))) throw io;
         }
-        return new PageResultDto<>(out, null, false);
+        String nextCursor = hasMore && lastHlc >= 0 ? String.valueOf(lastHlc) : null;
+        return new PageResultDto<>(out, nextCursor, hasMore);
     }
 
     public EventDetailDto byHash(String hash) throws IOException {

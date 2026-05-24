@@ -63,6 +63,12 @@ public class SettingsController {
         // signal). The Anchoring page's empty-state copy remains the honest answer for
         // "is TSA enabled in this deployment".
         out.put("cliReportTsaDefaults", com.carvetrace.cli.tsa.TsaDefaults.PROVIDERS);
+
+        // Payload-field index catalog — what the UI's per-type filter form (Events page) renders
+        // as schema dropdown + field list. Single source of truth shared with the ingestion
+        // service's AiActPayloadFieldExtractor via com.carvetrace.sdk.aiact.AiActIndexableFields.
+        // Adding a new indexable field in that catalog auto-propagates here at next cli restart.
+        out.put("indexableSchemas", com.carvetrace.sdk.aiact.AiActIndexableFields.SCHEMAS);
         return out;
     }
 

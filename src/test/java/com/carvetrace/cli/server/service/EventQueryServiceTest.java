@@ -173,7 +173,12 @@ class EventQueryServiceTest {
         // namespace in the eventLog is empty. The query must return an empty page cleanly —
         // no exceptions, no spurious results.
         PageResultDto<EventSummaryDto> page =
-                svc.findByField(LifecycleSchemaHashes.AI_INFERENCE, "model_id", "anything", 50);
+                svc.findByField(
+                        LifecycleSchemaHashes.AI_INFERENCE,
+                        "model_id",
+                        "anything",
+                        Optional.empty(),
+                        50);
         assertThat(page.items()).isEmpty();
         assertThat(page.hasMore()).isFalse();
     }
@@ -183,7 +188,7 @@ class EventQueryServiceTest {
         // 32 zero bytes is the JSON-payload "default" schemaHash used by ServerTestFixture ;
         // no index entries exist for it either. Still no exception, empty result.
         PageResultDto<EventSummaryDto> page =
-                svc.findByField(new byte[32], "any_field", "any_value", 50);
+                svc.findByField(new byte[32], "any_field", "any_value", Optional.empty(), 50);
         assertThat(page.items()).isEmpty();
     }
 

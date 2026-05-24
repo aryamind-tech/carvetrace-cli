@@ -44,6 +44,7 @@ public class EventsController {
             @RequestParam String schema,
             @RequestParam String field,
             @RequestParam String value,
+            @RequestParam Optional<String> cursor,
             @RequestParam(defaultValue = "50") int limit)
             throws IOException {
         byte[] schemaHash;
@@ -55,7 +56,7 @@ public class EventsController {
         if (schemaHash.length != 32) {
             throw new IllegalArgumentException("schema must decode to 32 bytes");
         }
-        return service.findByField(schemaHash, field, value, Math.min(limit, 500));
+        return service.findByField(schemaHash, field, value, cursor, Math.min(limit, 500));
     }
 
     @GetMapping("/{hash}")
