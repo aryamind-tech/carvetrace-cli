@@ -75,6 +75,17 @@ public final class EventTypeClassifier {
                         com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.BIOMETRIC_MATCH),
                 "ai.biometric.match");
         m.put(
+                HEX.formatHex(com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.AI_INFERENCE),
+                "ai.inference");
+        m.put(
+                HEX.formatHex(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.HUMAN_OVERSIGHT),
+                "ai.oversight");
+        m.put(
+                HEX.formatHex(
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.AI_SESSION_EVENT),
+                "ai.session.started");
+        m.put(
                 HEX.formatHex(
                         com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes
                                 .RETENTION_POLICY_DECLARATION),

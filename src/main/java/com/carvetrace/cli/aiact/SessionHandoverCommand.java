@@ -10,6 +10,7 @@ import com.carvetrace.protocol.ai.proto.EndReason;
 import com.carvetrace.protocol.ai.proto.OperatorHandover;
 import com.carvetrace.protocol.ai.proto.OperatorIdentity;
 import com.carvetrace.protocol.ai.proto.OperatorType;
+import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
 import com.carvetrace.protocol.producer.WriteResult;
 import com.carvetrace.sdk.adapter.rocksdb.RocksDbProducerContext;
 import com.google.protobuf.ByteString;
@@ -132,7 +133,7 @@ public final class SessionHandoverCommand implements Callable<Integer> {
                         ctx.writeEvent(
                                 envelope.toByteArray(),
                                 "ai.session.ended",
-                                new byte[32],
+                                LifecycleSchemaHashes.AI_SESSION_EVENT,
                                 List.of());
                 out.println(
                         "AiSessionEnded (with handover) written : hash=" + res.eventHash().toHex());

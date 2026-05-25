@@ -4,6 +4,7 @@
  */
 package com.carvetrace.cli.server.service;
 
+import com.carvetrace.cli.report.EventTypeClassifier;
 import com.carvetrace.cli.server.config.CarveTraceProperties;
 import com.carvetrace.cli.server.dto.EventDetailDto;
 import com.carvetrace.cli.server.dto.EventSummaryDto;
@@ -13,9 +14,6 @@ import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
 import com.carvetrace.cli.server.persistence.PayloadFieldIndexReader;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.event.EventHash;
-import com.carvetrace.sdk.report.decoder.PayloadDecoder;
-import com.carvetrace.sdk.report.decoder.PayloadDecoderRegistry;
-import com.carvetrace.sdk.report.decoder.RawPayloadFallbackDecoder;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -42,15 +40,6 @@ public class EventQueryService {
 
     private static final HexFormat HEX = HexFormat.of();
     private static final String DEFAULT_TX_FIELD = "tx_id";
-
-    // Shared decoder registry — pre-populated with the 5 first-class decoders (AI inference,
-    // human oversight, biometric match, model registration, inference) + compound + raw fallback.
-    // schemaHash-indexed lookup is O(1) ; the registry is stateless after construction so it's safe
-    // to reuse across threads. Aligned with how the proof / bundle / AI Act report categorize
-    // events — schemaHash is the canonical discriminator (in the chain preimage). The dashboard's
-    // eventType label is derived from the same source of truth.
-    private static final PayloadDecoderRegistry DECODER_REGISTRY =
-            PayloadDecoderRegistry.withDefaults();
 
     private final CarveTraceProperties props;
 
@@ -331,23 +320,29 @@ public class EventQueryService {
      * <ol>
      *   <li><b>JSON scan</b> — legacy convention for producers whose payload is a JSON document
      *       with an {@code "event_type"} field (e.g. v0.2.x tests + JSON-shaped lifecycle events).
-     *   <li><b>schemaHash registry</b> — for protobuf-shaped events (AI inference, human oversight,
-     *       biometric match, model registration, etc.), the JSON scan can never match. Resolve via
-     *       {@link PayloadDecoderRegistry#forSchemaHash(byte[])} which dispatches off the same
-     *       discriminator the proof / bundle uses.
+     *   <li><b>EventTypeClassifier</b> — the same classifier the report / bundle / coverage-report
+     *       paths use. Resolves via the full schema-hash registry (model registration, dataset
+     *       reference, bias monitoring, retention policy declaration / enforcement / proof,
+     *       biometric match, etc.) PLUS proto auto-detection for AI session started/ended events
+     *       whose payload parses as the canonical proto.
      * </ol>
      *
-     * Returns {@code null} for genuinely unknown event types — the raw-payload fallback label
-     * ({@link RawPayloadFallbackDecoder#EVENT_TYPE}) is suppressed so callers see the historical
+     * <p>Single source of truth : both the dashboard's {@code /chain/stats.eventsByType} and the
+     * report's {@code event_manifest.event_type} resolve via the same classifier so they cannot
+     * disagree. Before this consolidation (pre-2026-05-25), the dashboard used a smaller decoder
+     * registry that bucketed dataset / bias / retention / session events as {@code (untyped)} even
+     * though the report knew their types — a structural inconsistency between two classifiers for
+     * the same job. Fixed by deferring to {@link EventTypeClassifier#classify}.
+     *
+     * <p>Returns {@code null} for genuinely unknown event types so callers see the historical
      * {@code null} contract for events outside both code paths.
      */
     private static String extractEventType(CarveEvent ev) {
         String fromJson = extractStringField(ev, "event_type");
         if (fromJson != null) return fromJson;
-        PayloadDecoder decoder = DECODER_REGISTRY.forSchemaHash(ev.schemaHash());
-        String label = decoder.eventTypeLabel();
-        if (RawPayloadFallbackDecoder.EVENT_TYPE.equals(label)) return null;
-        return label;
+        String classified = EventTypeClassifier.DEFAULT.classify(ev.schemaHash(), ev.payload());
+        if (classified == null || classified.isEmpty()) return null;
+        return classified;
     }
 
     private static String extractTxId(CarveEvent ev) {
