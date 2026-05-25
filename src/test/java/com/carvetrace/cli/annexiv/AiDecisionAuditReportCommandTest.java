@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.carvetrace.cli.aiact.BiasAttestCommand;
 import com.carvetrace.cli.aiact.DatasetReferenceCommand;
 import com.carvetrace.cli.aiact.ModelRegisterCommand;
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import com.carvetrace.cli.verify.VerifyCommand;
 import com.carvetrace.protocol.annex_iv.proto.AnnexIvAuditTrailSupplement;
 import com.carvetrace.verify.annex_iv.AiDecisionAuditVerifier;

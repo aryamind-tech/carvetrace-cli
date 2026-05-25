@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Aryamind SARL
  * Licensed under the Apache License, Version 2.0
  */
-package com.carvetrace.cli.reconcile.carve;
+package com.carvetrace.cli.persistence;
 
 import com.carvetrace.cli.reconcile.ctp.CtpRecord;
 import com.carvetrace.protocol.event.CarveEvent;

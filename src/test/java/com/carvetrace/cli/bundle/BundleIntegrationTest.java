@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.carvetrace.cli.aiact.ModelRegisterCommand;
 import com.carvetrace.cli.article12.AiEvidenceCoverageReportCommand;
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import com.carvetrace.cli.verify.VerifyBundleCommand;
 import com.carvetrace.verify.bundle.BundleVerificationResult;
 import com.carvetrace.verify.bundle.BundleVerifier;

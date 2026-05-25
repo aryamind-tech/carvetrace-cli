@@ -4,7 +4,7 @@
  */
 package com.carvetrace.cli.server.service;
 
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import com.carvetrace.cli.server.config.CarveTraceProperties;
 import com.carvetrace.protocol.crypto.KeyFingerprint;
 import jakarta.annotation.PostConstruct;

@@ -4,7 +4,7 @@
  */
 package com.carvetrace.cli.aiact;
 
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import com.carvetrace.sdk.adapter.rocksdb.RocksDbProducerContext;
 import java.io.IOException;
 import java.nio.file.Path;

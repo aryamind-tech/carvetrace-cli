@@ -7,7 +7,7 @@ package com.carvetrace.cli.e2e;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import com.carvetrace.cli.report.MockTsaHttpServer;
 import com.carvetrace.cli.report.ReportCommand;
 import com.carvetrace.cli.verify.VerifyCommand;

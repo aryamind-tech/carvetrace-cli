@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.carvetrace.cli.aiact.ModelRegisterCommand;
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import com.carvetrace.protocol.report.proto.AiEvidenceCoverageReport;
 import com.carvetrace.verify.article12.AiEvidenceCoverageReportVerifier;
 import java.io.PrintWriter;

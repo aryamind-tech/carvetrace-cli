@@ -14,15 +14,11 @@ import com.carvetrace.protocol.report.proto.Methodology;
 import com.carvetrace.protocol.report.proto.TsaAnchor;
 import com.carvetrace.verify.report.CanonicalReportBuilder;
 import com.google.protobuf.ByteString;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
 
 /**
  * Maps the cli-side {@link ReconcileReport} (Java record) onto the protocol-side {@link
@@ -125,7 +121,7 @@ public final class CanonicalReportFromReconcileAdapter {
         // the directory and embed them in the report. The Phase 4.4 verifier will validate each.
         List<TsaAnchor> tsaAnchors =
                 options.tsaAnchorsDir()
-                        .map(CanonicalReportFromReconcileAdapter::loadAnchorsFromDir)
+                        .map(com.carvetrace.cli.report.TsaAnchorsLoader::loadAnchorsFromDir)
                         .orElse(List.of());
 
         // USER.REPORT.UPGRADE.V2 Phase 1 full wiring for the reconcile path :
@@ -166,25 +162,6 @@ public final class CanonicalReportFromReconcileAdapter {
                 .generatedAtUtc(
                         DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(generatedAtHlc)))
                 .build();
-    }
-
-    /** Read every .tsaa file in {@code dir} and parse as TsaAnchor protos. Sorted by hlc. */
-    public static List<TsaAnchor> loadAnchorsFromDir(Path dir) {
-        List<TsaAnchor> out = new ArrayList<>();
-        if (!Files.isDirectory(dir)) return out;
-        try (Stream<Path> walk = Files.list(dir)) {
-            for (Path p : walk.filter(p -> p.getFileName().toString().endsWith(".tsaa")).toList()) {
-                try {
-                    out.add(TsaAnchor.parseFrom(Files.readAllBytes(p)));
-                } catch (Exception ignored) {
-                    // skip malformed file
-                }
-            }
-        } catch (IOException ignored) {
-            // directory unreadable — return whatever we collected so far
-        }
-        out.sort((a, b) -> Long.compare(a.getAnchorTimeHlc(), b.getAnchorTimeHlc()));
-        return out;
     }
 
     private static String safe(String s) {

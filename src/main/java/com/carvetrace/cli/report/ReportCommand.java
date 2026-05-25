@@ -4,8 +4,8 @@
  */
 package com.carvetrace.cli.report;
 
-import com.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.persistence.RocksDbCarveDataReader;
 import com.carvetrace.cli.report.ReportEventManifestBuilder.ManifestAndOversight;
 import com.carvetrace.cli.tamper.TamperReportEmitter;
 import com.carvetrace.protocol.event.EventHash;
@@ -324,9 +324,7 @@ public final class ReportCommand implements Callable<Integer> {
         java.util.List<com.carvetrace.protocol.report.proto.TsaAnchor> tsaAnchors =
                 tsaAnchorsDir != null
                         ? new java.util.ArrayList<>(
-                                com.carvetrace.cli.reconcile.report
-                                        .CanonicalReportFromReconcileAdapter.loadAnchorsFromDir(
-                                        tsaAnchorsDir))
+                                TsaAnchorsLoader.loadAnchorsFromDir(tsaAnchorsDir))
                         : new java.util.ArrayList<>();
 
         // CARVETRACE.V04.TSA_CADENCE_REFACTOR Phase 5 — aggregate scheduled anchors covering

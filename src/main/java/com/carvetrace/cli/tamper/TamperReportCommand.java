@@ -4,8 +4,8 @@
  */
 package com.carvetrace.cli.tamper;
 
-import com.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.persistence.RocksDbCarveDataReader;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.event.EventHash;
 import com.carvetrace.protocol.tamper.proto.TamperType;

@@ -4,10 +4,10 @@
  */
 package com.carvetrace.cli.annexiv;
 
-import com.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
-import com.carvetrace.cli.reconcile.report.CanonicalReportFromReconcileAdapter;
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.persistence.RocksDbCarveDataReader;
 import com.carvetrace.cli.report.EventTypeClassifier;
+import com.carvetrace.cli.report.TsaAnchorsLoader;
 import com.carvetrace.protocol.ai.proto.AiInferenceEvent;
 import com.carvetrace.protocol.ai.proto.BiasMonitoringEvent;
 import com.carvetrace.protocol.ai.proto.DatasetReferenceEvent;
@@ -479,8 +479,7 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
             // here so the Phase 5 RichLayer compute below can pass real anchors instead of
             // List.of().
             if (tsaAnchorsDir != null) {
-                tsaAnchors.addAll(
-                        CanonicalReportFromReconcileAdapter.loadAnchorsFromDir(tsaAnchorsDir));
+                tsaAnchors.addAll(TsaAnchorsLoader.loadAnchorsFromDir(tsaAnchorsDir));
             }
             if (tsaAnchorStoreDir != null) {
                 try (com.carvetrace.cli.report.TsaAnchorStoreReader ar =
@@ -501,8 +500,8 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
             // RichReportComputer for OperationalSummary + RepresentativeSample + TsaCoverage.
             // Reuses lastEventHash as the chain_root for seeded_random reproducibility.
             try {
-                com.carvetrace.cli.reconcile.carve.RocksDbChainEventCursor richCursor =
-                        new com.carvetrace.cli.reconcile.carve.RocksDbChainEventCursor(
+                com.carvetrace.cli.persistence.RocksDbChainEventCursor richCursor =
+                        new com.carvetrace.cli.persistence.RocksDbChainEventCursor(
                                 reader, since, until);
                 com.carvetrace.sdk.report.decoder.PrivacyMode pm =
                         com.carvetrace.sdk.report.decoder.PrivacyMode.valueOf(

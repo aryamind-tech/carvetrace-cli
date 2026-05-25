@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Aryamind SARL
  * Licensed under the Apache License, Version 2.0
  */
-package com.carvetrace.cli.reconcile.report;
+package com.carvetrace.cli.crypto;
 
 import java.io.IOException;
 import java.nio.file.Files;

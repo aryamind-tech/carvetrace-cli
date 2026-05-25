@@ -6,7 +6,7 @@ package com.carvetrace.cli.bundle;
 
 import com.carvetrace.cli.bundle.BundleSpec.BundleFormat;
 import com.carvetrace.cli.bundle.BundleSpec.ReportType;
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

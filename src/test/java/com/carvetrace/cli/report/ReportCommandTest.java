@@ -7,7 +7,7 @@ package com.carvetrace.cli.report;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import com.carvetrace.protocol.report.proto.CanonicalReport;
 import com.carvetrace.sdk.adapter.rocksdb.RocksDbProducerContext;
 import com.carvetrace.verify.report.AttestationVerifier;

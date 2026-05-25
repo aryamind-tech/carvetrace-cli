@@ -7,7 +7,7 @@ package com.carvetrace.cli.aiact;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
+import com.carvetrace.cli.persistence.RocksDbCarveDataReader;
 import com.carvetrace.protocol.ai.proto.BiasMonitoringEvent;
 import com.carvetrace.protocol.ai.proto.DatasetReferenceEvent;
 import com.carvetrace.protocol.evidence_ai.proto.ModelRegistrationEvent;

@@ -4,7 +4,7 @@
  */
 package com.carvetrace.cli.verify;
 
-import com.carvetrace.cli.reconcile.report.PemKeyLoader;
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import com.carvetrace.protocol.report.proto.Attestation;
 import com.carvetrace.protocol.report.proto.CanonicalReport;
 import com.carvetrace.protocol.report.proto.SpotlightProof;
@@ -345,7 +345,7 @@ public final class VerifyCommand implements Callable<Integer> {
         }
         java.security.PublicKey pub;
         try {
-            pub = com.carvetrace.cli.reconcile.report.PemKeyLoader.loadPublic(publicKey);
+            pub = com.carvetrace.cli.crypto.PemKeyLoader.loadPublic(publicKey);
         } catch (Exception e) {
             err.println("could not load --public-key : " + e.getMessage());
             return 3;

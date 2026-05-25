@@ -6,8 +6,8 @@ package com.carvetrace.cli.bundle;
 
 import com.carvetrace.cli.article12.Article12VerdictComputer;
 import com.carvetrace.cli.bundle.BundleSpec.BundleFormat;
-import com.carvetrace.cli.reconcile.carve.RocksDbCarveDataReader;
-import com.carvetrace.cli.reconcile.carve.RocksDbChainEventCursor;
+import com.carvetrace.cli.persistence.RocksDbCarveDataReader;
+import com.carvetrace.cli.persistence.RocksDbChainEventCursor;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
 import com.carvetrace.protocol.report.proto.AiEvidenceCoverageReport;

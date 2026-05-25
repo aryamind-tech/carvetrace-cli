@@ -4,7 +4,7 @@
  */
 package com.carvetrace.cli.tamper;
 
-import com.carvetrace.cli.reconcile.report.CanonicalReportFromReconcileAdapter;
+import com.carvetrace.cli.report.TsaAnchorsLoader;
 import com.carvetrace.protocol.report.proto.Attestation;
 import com.carvetrace.protocol.report.proto.TsaAnchor;
 import com.carvetrace.protocol.tamper.proto.TamperReport;
@@ -75,7 +75,7 @@ public final class TamperReportEmitter {
 
         List<TsaAnchor> anchors =
                 tsaAnchorsDir != null
-                        ? CanonicalReportFromReconcileAdapter.loadAnchorsFromDir(tsaAnchorsDir)
+                        ? TsaAnchorsLoader.loadAnchorsFromDir(tsaAnchorsDir)
                         : List.of();
         TamperWindowCalculator.Window window =
                 TamperWindowCalculator.compute(anchors, divergence.divergenceHlc());

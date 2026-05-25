@@ -49,10 +49,9 @@ class VerifyCommandTest {
 
     private static Path pubPem(Path opPem, Path dir) throws Exception {
         // Derive public from private + write as X.509 PEM.
-        java.security.PrivateKey priv =
-                com.carvetrace.cli.reconcile.report.PemKeyLoader.loadPrivate(opPem);
+        java.security.PrivateKey priv = com.carvetrace.cli.crypto.PemKeyLoader.loadPrivate(opPem);
         java.security.PublicKey pub =
-                com.carvetrace.cli.reconcile.report.PemKeyLoader.publicFromPrivate(priv);
+                com.carvetrace.cli.crypto.PemKeyLoader.publicFromPrivate(priv);
         byte[] x509 = pub.getEncoded();
         String b64 = Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(x509);
         String pem = "-----BEGIN PUBLIC KEY-----\n" + b64 + "\n-----END PUBLIC KEY-----\n";
