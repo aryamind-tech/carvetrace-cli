@@ -268,8 +268,7 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
                     readOnly
                             ? RocksDbCarveDataReader.OpenMode.READ_ONLY
                             : RocksDbCarveDataReader.OpenMode.SECONDARY;
-            try (RocksDbCarveDataReader reader =
-                    new RocksDbCarveDataReader(carveData, "id", mode)) {
+            try (RocksDbCarveDataReader reader = new RocksDbCarveDataReader(carveData, mode)) {
 
                 // Pass 1 — Article 12 verdicts via the shared helper. Uses the reader's events()
                 // iterator with HLC filter applied at the helper boundary.

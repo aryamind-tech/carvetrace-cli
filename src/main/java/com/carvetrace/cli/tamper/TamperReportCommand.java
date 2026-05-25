@@ -128,8 +128,7 @@ public final class TamperReportCommand implements Callable<Integer> {
                 readOnly
                         ? RocksDbCarveDataReader.OpenMode.READ_ONLY
                         : RocksDbCarveDataReader.OpenMode.SECONDARY;
-        try (RocksDbCarveDataReader reader =
-                new RocksDbCarveDataReader(carveData, "<no-tx-id>", mode)) {
+        try (RocksDbCarveDataReader reader = new RocksDbCarveDataReader(carveData, mode)) {
             Iterator<RocksDbCarveDataReader.IndexedCarveEvent> it =
                     reader.events(Optional.empty(), Optional.empty());
             while (it.hasNext()) {

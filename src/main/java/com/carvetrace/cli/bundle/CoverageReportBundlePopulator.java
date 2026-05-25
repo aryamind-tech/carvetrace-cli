@@ -67,7 +67,7 @@ public final class CoverageReportBundlePopulator implements ReportBundlePopulato
 
         try (RocksDbCarveDataReader reader =
                 new RocksDbCarveDataReader(
-                        spec.carveDataDir(), "id", RocksDbCarveDataReader.OpenMode.READ_ONLY)) {
+                        spec.carveDataDir(), RocksDbCarveDataReader.OpenMode.READ_ONLY)) {
             List<ArticleVerdict> verdicts =
                     Article12VerdictComputer.compute(
                             filteredEvents(reader, fromHlc, toHlc),

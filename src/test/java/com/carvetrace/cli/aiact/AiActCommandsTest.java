@@ -88,8 +88,7 @@ class AiActCommandsTest {
 
         // Verify the event landed in the chain and parses as ModelRegistrationEvent.
         try (RocksDbCarveDataReader reader =
-                new RocksDbCarveDataReader(
-                        carve, "<no-tx-id>", RocksDbCarveDataReader.OpenMode.READ_ONLY)) {
+                new RocksDbCarveDataReader(carve, RocksDbCarveDataReader.OpenMode.READ_ONLY)) {
             Iterator<RocksDbCarveDataReader.IndexedCarveEvent> it =
                     reader.events(Optional.empty(), Optional.empty());
             assertTrue(it.hasNext(), "chain must contain the registration event");
@@ -172,8 +171,7 @@ class AiActCommandsTest {
         assertTrue(so.toString().contains("DatasetReferenceEvent written"));
 
         try (RocksDbCarveDataReader reader =
-                new RocksDbCarveDataReader(
-                        carve, "<no-tx-id>", RocksDbCarveDataReader.OpenMode.READ_ONLY)) {
+                new RocksDbCarveDataReader(carve, RocksDbCarveDataReader.OpenMode.READ_ONLY)) {
             DatasetReferenceEvent ev =
                     DatasetReferenceEvent.parseFrom(
                             reader.events(Optional.empty(), Optional.empty())
@@ -246,8 +244,7 @@ class AiActCommandsTest {
         assertTrue(so.toString().contains("BiasMonitoringEvent written : 2 metrics attested"));
 
         try (RocksDbCarveDataReader reader =
-                new RocksDbCarveDataReader(
-                        carve, "<no-tx-id>", RocksDbCarveDataReader.OpenMode.READ_ONLY)) {
+                new RocksDbCarveDataReader(carve, RocksDbCarveDataReader.OpenMode.READ_ONLY)) {
             BiasMonitoringEvent ev =
                     BiasMonitoringEvent.parseFrom(
                             reader.events(Optional.empty(), Optional.empty())

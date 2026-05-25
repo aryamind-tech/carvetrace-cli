@@ -40,7 +40,6 @@ class AuthControllerTest {
                                 org.hamcrest.Matchers.hasItems(
                                         "view_events",
                                         "verify_file",
-                                        "run_reconcile",
                                         "generate_report",
                                         "generate_spotlight",
                                         "trigger_manual_anchor",
@@ -62,7 +61,7 @@ class AuthControllerTest {
                         jsonPath(
                                 "$.permittedOperations",
                                 org.hamcrest.Matchers.not(
-                                        org.hamcrest.Matchers.hasItem("run_reconcile"))))
+                                        org.hamcrest.Matchers.hasItem("generate_report"))))
                 .andExpect(
                         jsonPath(
                                 "$.permittedOperations",
@@ -80,12 +79,30 @@ class AuthControllerTest {
                 .andExpect(
                         jsonPath(
                                 "$.permittedOperations",
-                                org.hamcrest.Matchers.hasItem("run_reconcile")))
+                                org.hamcrest.Matchers.hasItem("generate_report")))
                 .andExpect(
                         jsonPath(
                                 "$.permittedOperations",
                                 org.hamcrest.Matchers.not(
                                         org.hamcrest.Matchers.hasItem("trigger_manual_anchor"))));
+    }
+
+    /**
+     * Phase B regression guard : the reconcile feature was removed in v0.4. The {@code
+     * run_reconcile} permission must never reappear in any role tier — assert against ADMIN (the
+     * highest tier ; if absent there, absent everywhere).
+     */
+    @Test
+    @WithMockUser(username = "alice", roles = "ADMIN")
+    void GET_auth_me_must_not_expose_run_reconcile_permission() throws Exception {
+        org.mockito.Mockito.when(authProps.getSignInUrl()).thenReturn("/oauth2/sign_in");
+        mvc.perform(get("/api/v1/auth/me"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(
+                                "$.permittedOperations",
+                                org.hamcrest.Matchers.not(
+                                        org.hamcrest.Matchers.hasItem("run_reconcile"))));
     }
 
     /** AUDIT.FIX G.2 : signInUrl default ships as /oauth2/sign_in for backward-compat. */

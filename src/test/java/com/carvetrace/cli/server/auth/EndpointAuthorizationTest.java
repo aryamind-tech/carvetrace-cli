@@ -14,14 +14,12 @@ import com.carvetrace.cli.server.controller.AnchorController;
 import com.carvetrace.cli.server.controller.ChainController;
 import com.carvetrace.cli.server.controller.EventsController;
 import com.carvetrace.cli.server.controller.ProveEventController;
-import com.carvetrace.cli.server.controller.ReconcileController;
 import com.carvetrace.cli.server.controller.ReportController;
 import com.carvetrace.cli.server.controller.SettingsController;
 import com.carvetrace.cli.server.controller.VerifyController;
 import com.carvetrace.cli.server.dto.ChainStatusDto;
 import com.carvetrace.cli.server.dto.EventSummaryDto;
 import com.carvetrace.cli.server.dto.PageResultDto;
-import com.carvetrace.cli.server.dto.ReconcileJobDto;
 import com.carvetrace.cli.server.dto.ReportJobDto;
 import com.carvetrace.cli.server.dto.SpotlightProofDto;
 import com.carvetrace.cli.server.dto.VerifyResultDto;
@@ -30,7 +28,6 @@ import com.carvetrace.cli.server.service.AnchorQueryService;
 import com.carvetrace.cli.server.service.ChainStatusService;
 import com.carvetrace.cli.server.service.EventQueryService;
 import com.carvetrace.cli.server.service.ProducerKeyService;
-import com.carvetrace.cli.server.service.ReconcileJobService;
 import com.carvetrace.cli.server.service.ReportJobService;
 import com.carvetrace.cli.server.service.SpotlightService;
 import com.carvetrace.cli.server.service.VerifyApiService;
@@ -63,7 +60,6 @@ import org.springframework.test.web.servlet.MockMvc;
             EventsController.class,
             ChainController.class,
             VerifyController.class,
-            ReconcileController.class,
             ReportController.class,
             ProveEventController.class,
             AnchorController.class,
@@ -78,7 +74,6 @@ class EndpointAuthorizationTest {
     @MockBean EventQueryService eventQuery;
     @MockBean ChainStatusService chainStatus;
     @MockBean VerifyApiService verifyApi;
-    @MockBean ReconcileJobService reconcileService;
     @MockBean ReportJobService reportService;
     @MockBean SpotlightService spotlightService;
     @MockBean AnchorQueryService anchorQuery;
@@ -182,43 +177,6 @@ class EndpointAuthorizationTest {
         MockMultipartFile f =
                 new MockMultipartFile("file", "x.pdf", "application/pdf", "%PDF-1.4".getBytes());
         mvc.perform(multipart("/api/v1/verify").file(f)).andExpect(status().isOk());
-    }
-
-    // ---- /api/v1/reconcile POST (OPERATOR) ----
-
-    @Test
-    @WithMockUser(roles = "OPERATOR")
-    void reconcile_submit_OPERATOR_202() throws Exception {
-        Mockito.when(reconcileService.submit(Mockito.any()))
-                .thenReturn(new ReconcileJobDto("j", "QUEUED", "ok", 0L, null, null, 0, null));
-        mvc.perform(
-                        post("/api/v1/reconcile")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        "{\"sourceType\":\"csv\",\"sourceUrl\":\"/tmp/x.csv\","
-                                                + "\"txIdColumn\":\"tx_id\",\"compareColumns\":[],"
-                                                + "\"piiColumns\":[]}"))
-                .andExpect(status().isAccepted());
-    }
-
-    @Test
-    @WithMockUser(roles = "VIEWER")
-    void reconcile_submit_VIEWER_403() throws Exception {
-        mvc.perform(
-                        post("/api/v1/reconcile")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        "{\"sourceType\":\"csv\",\"sourceUrl\":\"/tmp/x.csv\","
-                                                + "\"txIdColumn\":\"tx_id\",\"compareColumns\":[],"
-                                                + "\"piiColumns\":[]}"))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    @WithMockUser(roles = "VIEWER")
-    void reconcile_history_VIEWER_200() throws Exception {
-        Mockito.when(reconcileService.history()).thenReturn(List.of());
-        mvc.perform(get("/api/v1/reconcile/history")).andExpect(status().isOk());
     }
 
     // ---- /api/v1/reports POST (OPERATOR) ----

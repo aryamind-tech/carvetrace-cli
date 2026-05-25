@@ -4,18 +4,13 @@
  */
 package com.carvetrace.cli.persistence;
 
-import com.carvetrace.cli.reconcile.ctp.CtpRecord;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.sdk.adapter.rocksdb.CarveEventEnvelopeCodec;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -25,18 +20,17 @@ import org.rocksdb.RocksDBException;
 import org.rocksdb.RocksIterator;
 
 /**
- * v0.1.1 — reads {@link CtpRecord}s straight out of a producer's RocksDB data dir ({@code
- * dataDir/envelopes/}). The reconcile-direct alternative to {@code --ctp <json>} : no intermediate
- * file, no JSON synthetic fixture, just the real signed envelopes the {@code
- * RocksDbProducerContext} persisted at write time.
+ * Reads {@link CarveEvent}s straight out of a producer's RocksDB data dir ({@code
+ * dataDir/envelopes/}). Used by the report/coverage commands to walk the chain without disturbing
+ * the live writer.
  *
  * <p>Two open modes :
  *
  * <ul>
  *   <li>{@link OpenMode#SECONDARY} — opens via {@link RocksDB#openAsSecondary} so the live
- *       application's RocksDB primary writer is undisturbed. Default for live reconcile.
+ *       application's RocksDB primary writer is undisturbed. Default for live audit.
  *   <li>{@link OpenMode#READ_ONLY} — opens via {@link RocksDB#openReadOnly}. Faster, but requires
- *       no live writer (e.g. nightly batch reconcile after the app stopped).
+ *       no live writer (e.g. nightly batch audit after the app stopped).
  * </ul>
  *
  * <p>Constructor errors clearly when the RocksDB lock prevents open ; operators see a message
@@ -59,24 +53,18 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
         READ_ONLY
     }
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
-
     private final RocksDB envelopeLog;
     private final Options options;
     private final Path secondaryPath;
-    private final String txIdField;
 
     /**
-     * Open a reader against {@code carveData/envelopes/}. The {@code txIdField} is the JSON key the
-     * reader extracts from each event payload to produce {@link CtpRecord#txId()}.
+     * Open a reader against {@code carveData/envelopes/}.
      *
      * @throws IOException if the envelope log directory does not exist, the lock cannot be acquired
      *     (under {@link OpenMode#READ_ONLY}), or the secondary checkpoint dir cannot be prepared.
      */
-    public RocksDbCarveDataReader(Path carveData, String txIdField, OpenMode mode)
-            throws IOException {
+    public RocksDbCarveDataReader(Path carveData, OpenMode mode) throws IOException {
         Objects.requireNonNull(carveData, "carveData");
-        this.txIdField = Objects.requireNonNull(txIdField, "txIdField");
         Objects.requireNonNull(mode, "mode");
 
         Path envDir = carveData.resolve("envelopes");
@@ -127,8 +115,7 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
 
     /**
      * One {@link CarveEvent} paired with its 0-based chain position. Used by report-side callers
-     * (USER.REPORT.UPGRADE.V2 Phase 1) that need the full event for manifest construction, not the
-     * narrow {@link CtpRecord} projection used by reconcile-side comparison.
+     * (USER.REPORT.UPGRADE.V2 Phase 1) that need the full event for manifest construction.
      */
     public record IndexedCarveEvent(CarveEvent event, int chainPosition) {}
 
@@ -177,87 +164,6 @@ public final class RocksDbCarveDataReader implements AutoCloseable {
                 return out;
             }
         };
-    }
-
-    /**
-     * Return an iterator over {@link CtpRecord}s, optionally filtered by HLC range. The HLC of an
-     * event is compared as epoch-millis ; records with HLC outside {@code [since, until]}
-     * (inclusive) are skipped.
-     */
-    public Iterator<CtpRecord> records(Optional<Instant> since, Optional<Instant> until) {
-        Objects.requireNonNull(since, "since");
-        Objects.requireNonNull(until, "until");
-        long sinceMs = since.map(Instant::toEpochMilli).orElse(Long.MIN_VALUE);
-        long untilMs = until.map(Instant::toEpochMilli).orElse(Long.MAX_VALUE);
-
-        RocksIterator it = envelopeLog.newIterator();
-        it.seekToFirst();
-        return new Iterator<CtpRecord>() {
-            int chainPosition = 0;
-            CtpRecord nextOne = advanceToNext();
-
-            private CtpRecord advanceToNext() {
-                while (it.isValid()) {
-                    byte[] envelopeBytes = it.value();
-                    CarveEvent event = CarveEventEnvelopeCodec.decode(envelopeBytes);
-                    int pos = chainPosition++;
-                    it.next();
-                    if (event.hlc() < sinceMs || event.hlc() > untilMs) {
-                        continue;
-                    }
-                    return projectToCtpRecord(event, pos);
-                }
-                it.close();
-                return null;
-            }
-
-            @Override
-            public boolean hasNext() {
-                return nextOne != null;
-            }
-
-            @Override
-            public CtpRecord next() {
-                if (nextOne == null) throw new NoSuchElementException();
-                CtpRecord out = nextOne;
-                nextOne = advanceToNext();
-                return out;
-            }
-        };
-    }
-
-    private CtpRecord projectToCtpRecord(CarveEvent event, int chainPosition) {
-        Map<String, Object> payloadMap = new LinkedHashMap<>();
-        String txId = "<no-tx-id>";
-        try {
-            JsonNode node = MAPPER.readTree(event.payload());
-            if (node.isObject()) {
-                JsonNode txIdNode = node.get(txIdField);
-                if (txIdNode != null) {
-                    txId = txIdNode.asText();
-                }
-                node.fields()
-                        .forEachRemaining(
-                                e -> {
-                                    String name = e.getKey();
-                                    if (name.equals(txIdField)) return;
-                                    payloadMap.put(name.toLowerCase(), coerce(e.getValue()));
-                                });
-            }
-        } catch (IOException jsonProblem) {
-            // Payload is not JSON — surface the raw bytes as a single "_raw" field.
-            payloadMap.put("_raw", new String(event.payload()));
-        }
-        return new CtpRecord(
-                txId, payloadMap, Instant.ofEpochMilli(event.hlc()), event.hash(), chainPosition);
-    }
-
-    private static Object coerce(JsonNode v) {
-        if (v == null || v.isNull()) return null;
-        if (v.isTextual()) return v.asText();
-        if (v.isNumber()) return v.numberValue();
-        if (v.isBoolean()) return v.booleanValue();
-        return v.toString();
     }
 
     /**

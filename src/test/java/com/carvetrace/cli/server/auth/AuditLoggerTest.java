@@ -57,7 +57,7 @@ class AuditLoggerTest {
 
     @Test
     void denial_log_entry_includes_required_role_when_present() {
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/reconcile");
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/reports");
         req.setRemoteAddr("10.0.0.5");
 
         new AuditLogger().logDenial("bob@example.com", Role.VIEWER, req, Role.OPERATOR);

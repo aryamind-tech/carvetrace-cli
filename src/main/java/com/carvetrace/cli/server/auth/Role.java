@@ -10,8 +10,8 @@ package com.carvetrace.cli.server.auth;
  * <ul>
  *   <li>{@link #VIEWER} — read-only : browse events, view reports + anchors, verify uploaded files,
  *       view settings.
- *   <li>{@link #OPERATOR} — VIEWER plus generation : run reconciles, generate reports, generate
- *       spotlight proofs.
+ *   <li>{@link #OPERATOR} — VIEWER plus generation : generate reports, generate spotlight proofs,
+ *       run integrity checks.
  *   <li>{@link #ADMIN} — OPERATOR plus system operations : trigger manual TSA anchors, access the
  *       actuator endpoints.
  * </ul>

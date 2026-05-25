@@ -1,5 +1,4 @@
 com.carvetrace.cli.retention.RetentionSubcommand
-com.carvetrace.cli.reconcile.ReconcileSubcommand
 com.carvetrace.cli.report.ReportSubcommand
 com.carvetrace.cli.spotlight.SpotlightSubcommand
 com.carvetrace.cli.verify.VerifySubcommand

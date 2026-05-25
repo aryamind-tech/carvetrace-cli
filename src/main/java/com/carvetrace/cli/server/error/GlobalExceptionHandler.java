@@ -154,8 +154,6 @@ public class GlobalExceptionHandler {
 
         // OPERATOR endpoints — POST verbs on the mutation paths
         if ("POST".equalsIgnoreCase(method)) {
-            if (uri.startsWith("/api/v1/reconcile") && !uri.matches("/api/v1/reconcile/[^/]+/?.*"))
-                return Role.OPERATOR;
             if (uri.startsWith("/api/v1/reports") && !uri.matches("/api/v1/reports/[^/]+/?.*"))
                 return Role.OPERATOR;
             if (uri.equals("/api/v1/prove-event")) return Role.OPERATOR;

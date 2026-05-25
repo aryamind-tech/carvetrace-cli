@@ -277,8 +277,7 @@ public final class ReportCommand implements Callable<Integer> {
                 readOnly
                         ? RocksDbCarveDataReader.OpenMode.READ_ONLY
                         : RocksDbCarveDataReader.OpenMode.SECONDARY;
-        try (RocksDbCarveDataReader reader =
-                new RocksDbCarveDataReader(carveData, "<no-tx-id-extraction>", mode)) {
+        try (RocksDbCarveDataReader reader = new RocksDbCarveDataReader(carveData, mode)) {
             Iterator<RocksDbCarveDataReader.IndexedCarveEvent> it = reader.events(since, until);
             while (it.hasNext()) {
                 RocksDbCarveDataReader.IndexedCarveEvent ix = it.next();

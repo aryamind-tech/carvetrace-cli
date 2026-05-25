@@ -17,11 +17,11 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 
 /**
- * Tiny PEM loader for ECDSA P-256 keys used at the cli reconcile / report signing path. v0.1.1
- * supports unencrypted PKCS#8 PEM private keys ("-----BEGIN PRIVATE KEY-----") and X.509 public-key
- * PEM ("-----BEGIN PUBLIC KEY-----"). PKCS#1 / EC-specific PEM forms are NOT supported in this
- * minimal loader — operators with those formats can convert via {@code openssl pkcs8 -topk8
- * -nocrypt -in ec.pem -out pkcs8.pem}.
+ * Tiny PEM loader for ECDSA P-256 keys used at the cli report-signing path. Supports unencrypted
+ * PKCS#8 PEM private keys ("-----BEGIN PRIVATE KEY-----") and X.509 public-key PEM ("-----BEGIN
+ * PUBLIC KEY-----"). PKCS#1 / EC-specific PEM forms are NOT supported in this minimal loader —
+ * operators with those formats can convert via {@code openssl pkcs8 -topk8 -nocrypt -in ec.pem -out
+ * pkcs8.pem}.
  */
 public final class PemKeyLoader {
 

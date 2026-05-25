@@ -16,12 +16,7 @@ import java.util.stream.Stream;
  * Filesystem reader for RFC 3161 TSA anchor blobs (one {@code .tsaa} file per anchor, each a
  * serialized {@link TsaAnchor} proto). Returns anchors in HLC-ascending order. Used by report
  * builders that embed external-time anchors in their {@code CanonicalReport} output (tamper report,
- * AI decision audit, reconcile-historical pre Phase B, and report command).
- *
- * <p>Lifted out of the legacy {@code CanonicalReportFromReconcileAdapter} class in the reconcile
- * package — the method was reconcile-named for historical reasons but had zero reconcile coupling.
- * The reconcile-specific {@code adapt(...)} method stays with reconcile and is removed when the
- * feature is decommissioned.
+ * AI decision audit, and report command).
  */
 public final class TsaAnchorsLoader {
 

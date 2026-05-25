@@ -32,8 +32,6 @@ import org.springframework.stereotype.Service;
 /**
  * Reads events from the producer's envelope log via {@link EnvelopeLogReader} so the REST layer
  * returns full chain envelopes (parent hash, schema hash, fingerprint, signature, causal links).
- * Replaces the v0.2.2 stub that fell back to {@code RocksDbCarveDataReader}'s reconcile-shape
- * projection.
  *
  * <p>Iteration walks the envelope log in seq order; tx-id lookup walks the chain in O(N) on each
  * call (envelope payloads carry the tx-id field by convention, default key {@code tx_id}). A side

@@ -6,7 +6,7 @@ package com.carvetrace.cli.verify;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.carvetrace.cli.reconcile.ReconcileCommand;
+import com.carvetrace.cli.report.ReportCommand;
 import com.carvetrace.cli.spotlight.SpotlightCommand;
 import com.carvetrace.sdk.adapter.rocksdb.RocksDbProducerContext;
 import java.io.PrintWriter;
@@ -16,12 +16,8 @@ import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.spec.ECGenParameterSpec;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.Statement;
 import java.util.Base64;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
@@ -48,7 +44,6 @@ class VerifyCommandTest {
     }
 
     private static Path pubPem(Path opPem, Path dir) throws Exception {
-        // Derive public from private + write as X.509 PEM.
         java.security.PrivateKey priv = com.carvetrace.cli.crypto.PemKeyLoader.loadPrivate(opPem);
         java.security.PublicKey pub =
                 com.carvetrace.cli.crypto.PemKeyLoader.publicFromPrivate(priv);
@@ -71,51 +66,28 @@ class VerifyCommandTest {
         try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, carve, pkp)) {
             ctx.writeEvent("{\"tx_id\":\"a\",\"amount\":1}".getBytes(), new byte[32], List.of());
         }
-        // Seed H2.
-        String h2Url =
-                "jdbc:h2:mem:vc_"
-                        + UUID.randomUUID().toString().replace("-", "")
-                        + ";DB_CLOSE_DELAY=-1";
-        try (Connection c = DriverManager.getConnection(h2Url, "sa", "");
-                Statement s = c.createStatement()) {
-            s.execute("CREATE TABLE payments (tx_id VARCHAR(50) PRIMARY KEY, amount INT)");
-            s.execute("INSERT INTO payments VALUES ('a', 1)");
-        }
-        // Sign a report via reconcile --output-report.
+        // Sign a CanonicalReport PDF via `reconcile-report` (chain-only audit, no external
+        // source). --allow-no-tsa keeps the test offline ; VerifyCommand then returns 1
+        // (warnings) because the report has no TSA anchor.
         Path opKey = opPem(tmp);
         Path pubKey = pubPem(opKey, tmp);
         Path reportPdf = tmp.resolve("rep.pdf");
-        int rcReconcile =
+        int rcReport =
                 run(
-                        new ReconcileCommand(),
+                        new ReportCommand(),
                         "--carve-data",
                         carve.toString(),
                         "--read-only",
-                        "--source",
-                        h2Url,
-                        "--source-type",
-                        "jdbc",
-                        "--source-user",
-                        "sa",
-                        "--source-password",
-                        "",
-                        "--table",
-                        "payments",
-                        "--tx-id-column",
-                        "tx_id",
-                        "--compare-columns",
-                        "amount",
-                        "--output-report",
-                        reportPdf.toString(),
-                        "--report-format",
-                        "pdf",
                         "--signing-key",
-                        opKey.toString());
-        assertEquals(0, rcReconcile);
+                        opKey.toString(),
+                        "--output",
+                        reportPdf.toString(),
+                        "--format",
+                        "pdf",
+                        "--allow-no-tsa");
+        assertEquals(0, rcReport);
 
-        // Verify it.
         int rc = run(new VerifyCommand(), reportPdf.toString(), "--public-key", pubKey.toString());
-        // Verdict is 1 (no TSA anchors yet) — the attestation itself verifies.
         assertEquals(1, rc, "report without TSA anchors MUST return 1 (warnings) ; got " + rc);
     }
 

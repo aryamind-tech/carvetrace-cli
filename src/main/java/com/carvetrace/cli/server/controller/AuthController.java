@@ -82,7 +82,6 @@ public class AuthController {
             ops.add("verify_file");
         }
         if (role.canExercise(Role.OPERATOR)) {
-            ops.add("run_reconcile");
             ops.add("generate_report");
             ops.add("generate_spotlight");
             ops.add("run_integrity_check");

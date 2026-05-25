@@ -65,7 +65,7 @@ class AuthHeaderFilterTest {
     void traefik_headers_resolve_through_forwarded_user_and_groups()
             throws ServletException, IOException {
         props.setHeaderSource("traefik");
-        MockHttpServletRequest req = req("/api/v1/reconcile");
+        MockHttpServletRequest req = req("/api/v1/reports");
         req.addHeader("X-Forwarded-User", "bob@example.com");
         req.addHeader("X-Forwarded-Groups", "compliance-readers, ops");
 
