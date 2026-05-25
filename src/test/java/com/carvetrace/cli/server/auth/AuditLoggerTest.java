@@ -73,7 +73,7 @@ class AuditLoggerTest {
                 .logOperation(
                         "carol@example.com",
                         Role.OPERATOR,
-                        "RECONCILE_SUBMITTED",
+                        "REPORT_SUBMITTED",
                         "job-abc-123",
                         "SUCCESS");
 
@@ -82,7 +82,7 @@ class AuditLoggerTest {
                 .contains("\"user\":\"carol@example.com\"")
                 .contains("\"role\":\"OPERATOR\"")
                 .contains("\"method\":\"OPERATION\"")
-                .contains("\"uri\":\"RECONCILE_SUBMITTED:job-abc-123\"")
+                .contains("\"uri\":\"REPORT_SUBMITTED:job-abc-123\"")
                 .contains("\"outcome\":\"SUCCESS\"");
     }
 

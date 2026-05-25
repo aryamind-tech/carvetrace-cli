@@ -40,34 +40,35 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code carvetrace report} — generate a periodic chain-only audit report directly from a
- * producer's RocksDB data dir, without comparing to an external source-of-truth. Used by compliance
- * officers to produce monthly / weekly / on-demand audit binders.
+ * {@code carvetrace chain-audit-report} — generate a periodic chain-only audit report directly from
+ * a producer's RocksDB data dir. Walks the producer's envelope log in HLC order, computes a Merkle
+ * range root over the events in the period, and signs the resulting {@link
+ * com.carvetrace.protocol.report.proto.CanonicalReport}. Used by compliance officers to produce
+ * monthly / weekly / on-demand audit binders.
  *
- * <p>Distinct from {@code carvetrace reconcile} : reconcile compares against an external source and
- * surfaces diffs ; report just attests "the chain looked like this for this period".
+ * <p><b>This command does NOT reconcile against any external source.</b> The chain attests itself
+ * (every event carries its parent_hash + signature ; the report attests the range as a whole). No
+ * external system is compared, no diffs are surfaced. If you need external-source comparison,
+ * CarveTrace v0.4 does not ship that surface — the v0.3 reconcile feature was removed because a
+ * verification that returns "clean" against a misconfigured external source is a false-proof risk.
+ *
+ * <p>Aliases : {@code reconcile-report} (the v0.4-era primary name ; deprecated, sunset 2027-07-01)
+ * and {@code report} (the v0.3-intermediate name ; deprecated, sunset 2027-01-01). Both forms
+ * continue to dispatch here ; the {@link CarveTraceCli#warnIfDeprecatedAlias} hook prints a
+ * one-line WARN steering scripted users toward the canonical verb.
  *
  * <p>Apache 2.0.
  */
 @Command(
-        name = "reconcile-report",
-        // CARVETRACE.V04.RICH_REPORTS Phase 5 — verb rename. This command produces a v0.3-era
-        // CanonicalReport (reconcile audit comparing carve-data to an external source-of-truth ;
-        // surfaces tampering). The "coverage-report" verb was rebound in Phase 5 to the v0.4
-        // AiEvidenceCoverageReportCommand (Article 12 evidence coverage) — semantically distinct
-        // from reconcile. The "article-12-coverage" alias likewise moved to the new command
-        // (the name literally describes article 12 coverage, not reconcile).
-        //
-        // "report" alias retained here as a deprecated v0.3-intermediate alias on this command
-        // since reconcile is what "report" historically did. WARN message lives in
-        // CarveTraceCli.warnIfDeprecatedAlias.
-        aliases = {"report"},
+        name = "chain-audit-report",
+        aliases = {"reconcile-report", "report"},
         description =
-                "Generate a signed reconcile audit report (CanonicalReport) comparing carve-data"
-                        + " to an external source-of-truth and surfacing tampering anomalies."
-                        + " (Alias: 'report' [deprecated v0.4-intermediate], removed in v0.5 ;"
-                        + " Sunset 2027-01-01.) Note: this command is NOT the AI Act Article 12"
-                        + " coverage report — that moved to 'coverage-report' in Phase 5.",
+                "Generate a signed chain-only audit report (CanonicalReport) attesting the"
+                        + " producer's RocksDB chain over a time period. Walks the chain, computes"
+                        + " a Merkle range root, signs the result. NOT a reconciliation: no"
+                        + " external source is compared, no diffs are surfaced — the chain"
+                        + " attests itself. Aliases: 'reconcile-report' [deprecated v0.5, sunset"
+                        + " 2027-07-01], 'report' [deprecated v0.4, sunset 2027-01-01].",
         mixinStandardHelpOptions = true)
 public final class ReportCommand implements Callable<Integer> {
 

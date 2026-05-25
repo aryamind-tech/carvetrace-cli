@@ -56,13 +56,25 @@ public final class CarveTraceCli implements Runnable {
         String verb = args[0];
         switch (verb) {
             case "report" ->
-                    // RICH_REPORTS Phase 5 — 'report' is now an alias on reconcile-report (the
-                    // renamed v0.3 CanonicalReport command). It used to alias coverage-report
-                    // before the verb rebind ; the WARN reflects the new target.
+                    // 'report' has been an alias since v0.3-intermediate. As of the
+                    // TD-RECONCILE-REPORT-GHOST cleanup the canonical name is
+                    // 'chain-audit-report' (truth-telling: the command is a chain-only audit,
+                    // not a reconciliation against an external source).
                     System.err.println(
-                            "WARNING: 'report' is deprecated since v0.4. Use 'reconcile-report'"
+                            "WARNING: 'report' is deprecated since v0.4. Use 'chain-audit-report'"
                                     + " instead. This alias will be removed in v0.5 (Sunset:"
                                     + " 2027-01-01).");
+            case "reconcile-report" ->
+                    // 'reconcile-report' was the v0.4 primary verb up to the TD-RECONCILE-
+                    // REPORT-GHOST cleanup. Renamed to 'chain-audit-report' because the verb
+                    // name + description promised external-source comparison the command never
+                    // performed. Longer sunset (2027-07-01) than 'report' because this was the
+                    // primary verb until the rename.
+                    System.err.println(
+                            "WARNING: 'reconcile-report' is deprecated. Use 'chain-audit-report'"
+                                    + " instead — the command is a chain-only audit, not a"
+                                    + " reconciliation against an external source. This alias"
+                                    + " will be removed (Sunset: 2027-07-01).");
             case "article-12-coverage" ->
                     // 'article-12-coverage' is an alias on coverage-report (the new v0.4 AI
                     // Act evidence coverage command). Semantically correct destination.

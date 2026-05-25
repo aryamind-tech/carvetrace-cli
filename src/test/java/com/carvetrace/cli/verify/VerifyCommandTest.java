@@ -66,9 +66,10 @@ class VerifyCommandTest {
         try (RocksDbProducerContext ctx = new RocksDbProducerContext("p", 0, carve, pkp)) {
             ctx.writeEvent("{\"tx_id\":\"a\",\"amount\":1}".getBytes(), new byte[32], List.of());
         }
-        // Sign a CanonicalReport PDF via `reconcile-report` (chain-only audit, no external
-        // source). --allow-no-tsa keeps the test offline ; VerifyCommand then returns 1
-        // (warnings) because the report has no TSA anchor.
+        // Sign a CanonicalReport PDF via `chain-audit-report` (the verb attests the local
+        // RocksDB chain — no external source comparison). --allow-no-tsa keeps the test
+        // offline ; VerifyCommand then returns 1 (warnings) because the report has no TSA
+        // anchor.
         Path opKey = opPem(tmp);
         Path pubKey = pubPem(opKey, tmp);
         Path reportPdf = tmp.resolve("rep.pdf");

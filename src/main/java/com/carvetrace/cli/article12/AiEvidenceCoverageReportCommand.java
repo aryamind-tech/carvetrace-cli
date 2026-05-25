@@ -49,25 +49,17 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * CARVETRACE.V04.RICH_REPORTS Phase 5 — {@code coverage-report} CLI verb. Produces a signed {@link
- * AiEvidenceCoverageReport} (v0.4 generic-naming proto) carrying Article 12 subsection verdicts +
- * the Phase 2/3 rich layers (OperationalSummary, RepresentativeSample, TsaCoverage,
- * FrameworkMapping, privacy_mode).
+ * {@code coverage-report} CLI verb. Produces a signed {@link AiEvidenceCoverageReport} (v0.4
+ * generic-naming proto) carrying Article 12 subsection verdicts + the Phase 2/3 rich layers
+ * (OperationalSummary, RepresentativeSample, TsaCoverage, FrameworkMapping, privacy_mode).
  *
- * <p><b>Phase 5 Q1 — verb rename</b> : the {@code coverage-report} verb previously aliased to
- * {@code ReportCommand} (which produced a v0.3 reconcile {@code CanonicalReport}). The verb is now
- * rebound to THIS command (which produces the v0.4 AI Act coverage report). The reconcile command
- * moved to {@code reconcile-report}. The {@link #SMART_ERROR_RECONCILE_FLAGS} detection surfaces a
- * helpful error pointing at {@code reconcile-report} when a customer passes a flag that's
- * reconcile-specific (e.g. {@code --source-name}).
+ * <p><b>Privacy mode default</b> : {@link PrivacyMode#INTERNAL} (pass-through pseudonymization).
+ * Rationale : the most common use is an operator generating a report for self-review, where {@code
+ * internal} matches expectations (operator sees their own data). Sharing modes ({@code
+ * auditor}/{@code regulator}/{@code public}) are explicit opt-in — the operator types {@code
+ * --privacy-mode auditor} when they know they're sharing.
  *
- * <p><b>Phase 5 Q2 — privacy mode default</b> : default is {@link PrivacyMode#INTERNAL}
- * (pass-through pseudonymization). Rationale : the most common use is an operator generating a
- * report for self-review, where {@code internal} matches expectations (operator sees their own
- * data). Sharing modes ({@code auditor}/{@code regulator}/{@code public}) are explicit opt-in — the
- * operator types {@code --privacy-mode auditor} when they know they're sharing.
- *
- * <p><b>Phase 5 Q4 — RocksDB connection sharing</b> : the chain walk opens a SINGLE {@link
+ * <p><b>RocksDB connection sharing</b> : the chain walk opens a SINGLE {@link
  * RocksDbCarveDataReader} and shares it between the {@link Article12VerdictComputer} (which uses
  * {@code reader.iterator()} for envelope decoding) and the {@link RichReportComputer} (which uses
  * {@link RocksDbChainEventCursor} wrapping the same reader). No second RocksDB connection — avoids
@@ -82,24 +74,6 @@ import picocli.CommandLine.Spec;
                         + " / xml formats embed the signed proto bytes for offline verification.",
         mixinStandardHelpOptions = true)
 public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
-
-    /**
-     * Flags that signal "user wants the v0.3 reconcile report, not the v0.4 AI Act coverage". If
-     * any is set on the new {@code coverage-report} command, the smart-error fires and redirects
-     * the user to {@code reconcile-report}.
-     */
-    // Phase 6.1 NOTE — --tsa-anchor-store-dir is NO LONGER in this set because it's now a
-    // legit shared flag on coverage-report too (anchors are needed for TsaCoverage compute).
-    // The remaining 7 flags are still reconcile-only signals.
-    static final Set<String> SMART_ERROR_RECONCILE_FLAGS =
-            Set.of(
-                    "--source-name",
-                    "--tsa-anchors-dir",
-                    "--tsa-provider-url",
-                    "--opentimestamps",
-                    "--opentimestamps-calendar",
-                    "--allow-no-tsa",
-                    "--event-type-registry");
 
     @Spec CommandLine.Model.CommandSpec spec;
 
@@ -171,54 +145,10 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
                             + " scheduled anchors).")
     Path tsaAnchorStoreDir;
 
-    // Hidden reconcile-only flags — declared so picocli accepts them on the command line, then
-    // detected at call() entry to fire the smart-error pointing at reconcile-report (Q1).
-    // Without these declarations picocli would throw "Unknown option" before we can render the
-    // helpful redirect.
-    @Option(names = "--source-name", hidden = true)
-    String hiddenSourceName;
-
-    @Option(names = "--tsa-anchors-dir", hidden = true)
-    String hiddenTsaAnchorsDir;
-
-    @Option(names = "--tsa-provider-url", hidden = true)
-    String hiddenTsaProviderUrl;
-
-    @Option(names = "--opentimestamps", hidden = true)
-    boolean hiddenOpentimestamps;
-
-    @Option(names = "--opentimestamps-calendar", hidden = true)
-    String hiddenOpentimestampsCalendar;
-
-    @Option(names = "--allow-no-tsa", hidden = true)
-    boolean hiddenAllowNoTsa;
-
-    @Option(names = "--event-type-registry", hidden = true)
-    String hiddenEventTypeRegistry;
-
     @Override
     public Integer call() {
         PrintWriter err = spec.commandLine().getErr();
         PrintWriter out = spec.commandLine().getOut();
-
-        // Q1 smart-error : detect the user mistakenly invoking us for a reconcile audit.
-        String hit = detectReconcileFlag();
-        if (hit != null) {
-            err.println(
-                    "ERROR: 'coverage-report' now generates AI Act Article 12 evidence coverage"
-                            + " reports (v0.4). You passed "
-                            + hit
-                            + ", which is a reconcile-specific flag.");
-            err.println();
-            err.println(
-                    "The reconcile audit moved to: carvetrace reconcile-report " + hit + " ...");
-            err.println();
-            err.println(
-                    "If you meant the AI Act coverage report, omit "
-                            + hit
-                            + " and any other reconcile flags.");
-            return 2;
-        }
 
         // Parse period bounds. Defaults : 0 / Long.MAX_VALUE (no filtering).
         long fromHlc;
@@ -443,17 +373,6 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
         // Proto is always included regardless of operator selection.
         out.add(com.carvetrace.cli.bundle.BundleSpec.BundleFormat.PROTO);
         return out;
-    }
-
-    /** Returns the first reconcile flag detected on the command line, or null when none. */
-    private String detectReconcileFlag() {
-        if (spec == null || spec.commandLine() == null) return null;
-        var pr = spec.commandLine().getParseResult();
-        if (pr == null) return null;
-        for (String name : SMART_ERROR_RECONCILE_FLAGS) {
-            if (pr.hasMatchedOption(name)) return name;
-        }
-        return null;
     }
 
     /** Streaming HLC-filtered iterator (no pre-buffering). Mirrors the audit-side pattern. */
