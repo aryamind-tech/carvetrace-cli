@@ -214,6 +214,30 @@ if (manifest && Array.isArray(manifest.files)) {
   } else {
     checks.push("embedded report attestation : SKIPPED — report.proto absent from bundle");
   }
+
+  // Article 14 first-class oversight binding (Piece 1.B parity with the Java
+  // verifier). We assert here that every HumanOversightEvent in raw/events.proto
+  // provably names an ai.inference event ALSO on the chain. The producer-side
+  // envelope signature already verified above is necessary but not sufficient
+  // for the "human oversaw THIS specific decision" claim — this re-derives
+  // the binding in the prospect's browser.
+  const eventsProto = entries.get("raw/events.proto");
+  if (eventsProto) {
+    const ov = wasm.verify_oversight_binding(eventsProto);
+    if (ov && ov.result === "VERIFIED") {
+      checks.push(
+        `oversight bindings : OK (${ov.oversight_count} HumanOversightEvent(s) bound to ai.inference referents)`,
+      );
+    } else {
+      failures.push(
+        `oversight binding : INVALID at chain_index=${ov?.chain_index ?? "?"} — ${ov?.reason ?? "unknown"}`,
+      );
+    }
+  } else {
+    checks.push(
+      "oversight bindings : SKIPPED — raw/events.proto absent from bundle (older format)",
+    );
+  }
 }
 
 // ----- render -----
@@ -228,13 +252,16 @@ console.log(`Overall : ${overall ? "VERIFIED" : "FAILED"}`);
 if (overall) {
   console.log("");
   console.log("Scope : the verifier validated");
-  console.log("  - the bundle envelope (manifest signature + every file's SHA-256), and");
-  console.log("  - the embedded report.proto attestation (same producer public key).");
+  console.log("  - the bundle envelope (manifest signature + every file's SHA-256),");
+  console.log("  - the embedded report.proto attestation (same producer public key), and");
+  console.log("  - Article 14 oversight bindings — every HumanOversightEvent in");
+  console.log("    raw/events.proto provably names an ai.inference event on the same chain.");
   console.log("");
   console.log("Not yet verified by this tool (v0.5 work — the bundle still contains the");
   console.log("underlying data) :");
-  console.log("  - per-event chain signatures in raw/events.proto (every CarveEvent carries");
-  console.log("    its own ECDSA signature ; the v0.4 verifier doesn't iterate them).");
+  console.log("  - per-event ECDSA chain signatures in raw/events.proto (each CarveEvent");
+  console.log("    carries its own producer signature ; the binding check above asserts");
+  console.log("    a semantic property, not a per-event signature).");
   console.log("  - per-TSA-anchor RFC 3161 token validation against the QTSP certificate");
   console.log("    chain.");
   console.log("  - Bitcoin OTS anchor cross-check against a public Bitcoin block explorer.");
