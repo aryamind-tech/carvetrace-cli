@@ -25,8 +25,8 @@ import com.carvetrace.sdk.report.decoder.PrivacyMode;
 import com.carvetrace.sdk.report.rich.ChainEventCursor;
 import com.carvetrace.sdk.report.rich.MostRecentSampling;
 import com.carvetrace.sdk.report.rich.RichReportComputer;
+import com.carvetrace.verify.article12.classifier.EventTypeClassifier;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,7 +36,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
@@ -130,12 +129,18 @@ public class DashboardMetricsService {
     public DashboardTypeDistributionDto getTypeDistribution(long fromHlc, long toHlc) {
         DashboardSnapshot snap = getOrComputeSnapshot(fromHlc, toHlc, BUCKET_DAY);
         OperationalSummary os = snap.rich.operationalSummary();
+        // RichReportComputer keys its event-type counts by the raw 32-byte schema_hash hex
+        // (RichReportComputer.compute → schemaHashKey). Route each key through the unified
+        // EventTypeClassifier so the wire DTO surfaces "ai.inference" / "ai.oversight" / etc.
+        // — the same label space as /chain/stats and the report path. Hashes that fall outside
+        // the registry stay as hex (faithful representation of an unknown type).
         List<DashboardTypeDistributionDto.EventTypeSlice> types =
                 os.getCountsByEventTypeList().stream()
                         .map(
                                 e ->
                                         new DashboardTypeDistributionDto.EventTypeSlice(
-                                                e.getEventType(), e.getCount()))
+                                                resolveTypeKeyToLabel(e.getEventType()),
+                                                e.getCount()))
                         .toList();
         List<DashboardTypeDistributionDto.OutcomeSlice> outcomes =
                 os.getOutcomeDistributionList().stream()
@@ -145,6 +150,23 @@ public class DashboardMetricsService {
                                                 o.getOutcome(), o.getCount()))
                         .toList();
         return new DashboardTypeDistributionDto(fromHlc, toHlc, types, outcomes);
+    }
+
+    /**
+     * Resolve a 64-char hex schema_hash key (as emitted by {@link RichReportComputer}) to its
+     * canonical type label via {@link EventTypeClassifier#DEFAULT}. Returns the input unchanged if
+     * it isn't a valid hex schema_hash or isn't in the registry.
+     */
+    private static String resolveTypeKeyToLabel(String hexKey) {
+        if (hexKey == null || hexKey.length() != 64) return hexKey;
+        byte[] bytes;
+        try {
+            bytes = HEX.parseHex(hexKey);
+        } catch (IllegalArgumentException e) {
+            return hexKey;
+        }
+        String label = EventTypeClassifier.DEFAULT.classify(bytes, new byte[0]);
+        return (label == null || label.isEmpty()) ? hexKey : label;
     }
 
     public DashboardModelDistributionDto getModelDistribution(long fromHlc, long toHlc) {
@@ -168,11 +190,19 @@ public class DashboardMetricsService {
         OperationalSummary os = snap.rich.operationalSummary();
         long inferenceCount = 0L;
         long oversightCount = 0L;
-        String inferenceHash = HEX.formatHex(LifecycleSchemaHashes.BIOMETRIC_MATCH);
-        String oversightHash = HEX.formatHex(LifecycleSchemaHashes.HUMAN_OVERSIGHT);
+        // Match against the classifier-resolved labels (getTypeDistribution applies the same
+        // mapping). Note: getCountsByEventTypeList here still carries hex keys ; the resolution
+        // happens at the DTO layer above. We resolve both possible forms (hex AND label) so this
+        // counter is robust whether the snapshot is post-processed or not.
+        String inferenceHashHex = HEX.formatHex(LifecycleSchemaHashes.AI_INFERENCE);
+        String oversightHashHex = HEX.formatHex(LifecycleSchemaHashes.HUMAN_OVERSIGHT);
         for (OperationalSummary.EventTypeCount c : os.getCountsByEventTypeList()) {
-            if (c.getEventType().equals(inferenceHash)) inferenceCount = c.getCount();
-            else if (c.getEventType().equals(oversightHash)) oversightCount = c.getCount();
+            String key = c.getEventType();
+            if (key.equals(inferenceHashHex) || "ai.inference".equals(key)) {
+                inferenceCount = c.getCount();
+            } else if (key.equals(oversightHashHex) || "ai.oversight".equals(key)) {
+                oversightCount = c.getCount();
+            }
         }
         long without = Math.max(0L, inferenceCount - oversightCount);
         return new DashboardOversightStatsDto(
@@ -217,12 +247,13 @@ public class DashboardMetricsService {
                 CarveEvent ev = it.next();
                 seq++;
                 if (rolling.size() == cap) rolling.removeFirst();
+                String resolved = EventQueryService.resolveEventType(ev);
                 rolling.addLast(
                         new DashboardRecentActivityDto.RecentEvent(
                                 HEX.formatHex(ev.hash().toByteArray()),
                                 seq,
                                 ev.hlc(),
-                                extractEventType(ev)));
+                                resolved == null ? "" : resolved));
             }
         } catch (IOException io) {
             if (io.getMessage() == null || !io.getMessage().contains("no envelope log")) {
@@ -331,10 +362,10 @@ public class DashboardMetricsService {
         } catch (IOException io) {
             anchors = List.of();
         }
-        Set<String> oversightHashes = Set.of(HEX.formatHex(LifecycleSchemaHashes.HUMAN_OVERSIGHT));
-        Set<String> inferenceHashes = Set.of(HEX.formatHex(LifecycleSchemaHashes.BIOMETRIC_MATCH));
+        // Canonical AI Act framing — single source of truth shared with HTTP audit, CLI
+        // coverage-report, and bundle export. See EventClassification.aiActStandard().
         RichReportComputer.EventClassification classification =
-                new RichReportComputer.EventClassification(oversightHashes, inferenceHashes);
+                RichReportComputer.EventClassification.aiActStandard();
 
         try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
             BucketingChainEventCursor cursor =
@@ -378,21 +409,6 @@ public class DashboardMetricsService {
         return BUCKET_HOUR.equals(s) ? BUCKET_HOUR : BUCKET_DAY;
     }
 
-    private static String extractEventType(CarveEvent ev) {
-        // Match EventQueryService — best-effort lookup for "event_type" in the JSON payload.
-        String s = new String(ev.payload(), StandardCharsets.UTF_8);
-        String needle = "\"event_type\"";
-        int i = s.indexOf(needle);
-        if (i < 0) return "";
-        int colon = s.indexOf(':', i + needle.length());
-        if (colon < 0) return "";
-        int quoteStart = s.indexOf('"', colon + 1);
-        if (quoteStart < 0) return "";
-        int quoteEnd = s.indexOf('"', quoteStart + 1);
-        if (quoteEnd < 0) return "";
-        return s.substring(quoteStart + 1, quoteEnd);
-    }
-
     // ------------------------------------------------------------------
     // Side-effecting adapter — accumulates time-bucket counts while
     // RichReportComputer consumes the cursor. Single chain walk → both
@@ -431,12 +447,18 @@ public class DashboardMetricsService {
                         chainSeq++;
                         if (ev.hlc() < fromHlc || ev.hlc() > toHlc) continue;
                         long bucketStart = ev.hlc() - (ev.hlc() % bucketMillis);
-                        String typeHash =
-                                ev.schemaHash() == null || ev.schemaHash().length == 0
-                                        ? ""
-                                        : HEX.formatHex(ev.schemaHash());
+                        // Same classifier-unification as getTypeDistribution : the per-bucket
+                        // legend in the TimeSeriesChart must speak the canonical label space
+                        // (ai.inference, ai.oversight, …), not raw schema_hash hex.
+                        String typeLabel = EventQueryService.resolveEventType(ev);
+                        if (typeLabel == null || typeLabel.isEmpty()) {
+                            typeLabel =
+                                    ev.schemaHash() == null || ev.schemaHash().length == 0
+                                            ? ""
+                                            : HEX.formatHex(ev.schemaHash());
+                        }
                         buckets.computeIfAbsent(bucketStart, k -> new LinkedHashMap<>())
-                                .merge(typeHash, 1L, Long::sum);
+                                .merge(typeLabel, 1L, Long::sum);
                         return new IndexedEvent(ev, chainSeq);
                     }
                     return null;

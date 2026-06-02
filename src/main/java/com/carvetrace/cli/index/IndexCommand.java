@@ -178,6 +178,45 @@ public final class IndexCommand implements Runnable {
                     switch (field.name()) {
                         case "model_id" -> out.add(new IndexEntry("model_id", ev.getModelId()));
                         case "decision" -> out.add(new IndexEntry("decision", ev.getDecision()));
+                        case "input_blob_hash" -> {
+                            // Index only when populated (32 bytes) — empty default would create a
+                            // zero-key collision across all opaque-mode events.
+                            if (ev.getInputBlobHash().size() == 32) {
+                                out.add(
+                                        new IndexEntry(
+                                                "input_blob_hash",
+                                                java.util.HexFormat.of()
+                                                        .formatHex(
+                                                                ev.getInputBlobHash()
+                                                                        .toByteArray())));
+                            }
+                        }
+                        case "output_blob_hash" -> {
+                            if (ev.getOutputBlobHash().size() == 32) {
+                                out.add(
+                                        new IndexEntry(
+                                                "output_blob_hash",
+                                                java.util.HexFormat.of()
+                                                        .formatHex(
+                                                                ev.getOutputBlobHash()
+                                                                        .toByteArray())));
+                            }
+                        }
+                        case "governing_policy_hash" -> {
+                            if (ev.getGoverningPolicyHash().size() == 32) {
+                                out.add(
+                                        new IndexEntry(
+                                                "governing_policy_hash",
+                                                java.util.HexFormat.of()
+                                                        .formatHex(
+                                                                ev.getGoverningPolicyHash()
+                                                                        .toByteArray())));
+                            }
+                        }
+                        case "decision_source" ->
+                                out.add(
+                                        new IndexEntry(
+                                                "decision_source", ev.getDecisionSource().name()));
                         default -> {}
                     }
                 }

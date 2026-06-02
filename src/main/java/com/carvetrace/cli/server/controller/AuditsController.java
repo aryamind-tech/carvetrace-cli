@@ -9,6 +9,7 @@ import com.carvetrace.cli.server.auth.AuthContext;
 import com.carvetrace.cli.server.dto.AiEvidenceAuditRequestDto;
 import com.carvetrace.cli.server.dto.AiEvidenceAuditResultDto;
 import com.carvetrace.cli.server.service.AiEvidenceAuditService;
+import com.carvetrace.cli.server.service.AiEvidenceAuditService.DownloadPayload;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -64,8 +66,10 @@ public class AuditsController {
 
     @GetMapping("/ai-evidence/{canonicalHash}/download")
     @PreAuthorize("hasRole('VIEWER')")
-    public ResponseEntity<byte[]> downloadAiEvidence(@PathVariable String canonicalHash) {
-        return downloadInternal(canonicalHash, /* withDeprecationHeaders */ false);
+    public ResponseEntity<byte[]> downloadAiEvidence(
+            @PathVariable String canonicalHash,
+            @RequestParam(name = "format", required = false) String format) {
+        return downloadInternal(canonicalHash, format, /* withDeprecationHeaders */ false);
     }
 
     // ---- v0.3 ALIAS routes (deprecated, active, NOT 302) ----
@@ -87,8 +91,10 @@ public class AuditsController {
 
     @GetMapping("/article-12/{canonicalHash}/download")
     @PreAuthorize("hasRole('VIEWER')")
-    public ResponseEntity<byte[]> downloadArticle12(@PathVariable String canonicalHash) {
-        return downloadInternal(canonicalHash, /* withDeprecationHeaders */ true);
+    public ResponseEntity<byte[]> downloadArticle12(
+            @PathVariable String canonicalHash,
+            @RequestParam(name = "format", required = false) String format) {
+        return downloadInternal(canonicalHash, format, /* withDeprecationHeaders */ true);
     }
 
     // ---- Shared internals ----
@@ -115,18 +121,21 @@ public class AuditsController {
     }
 
     private ResponseEntity<byte[]> downloadInternal(
-            String canonicalHash, boolean withDeprecationHeaders) {
-        byte[] body = service.download(canonicalHash);
+            String canonicalHash, String format, boolean withDeprecationHeaders) {
+        DownloadPayload payload = service.download(canonicalHash, format);
         // Keep the v0.3 filename convention on BOTH routes so a v0.3 client downloading via the
         // new route still gets a recognizable filename. Phase 5 docs cover the migration path.
         String filename =
-                "carvetrace-ai-evidence-coverage-" + canonicalHash.substring(0, 16) + ".pb";
+                "carvetrace-ai-evidence-coverage-"
+                        + canonicalHash.substring(0, 16)
+                        + "."
+                        + payload.extension();
         ResponseEntity.BodyBuilder b =
                 ResponseEntity.ok()
                         .header(
                                 HttpHeaders.CONTENT_DISPOSITION,
                                 "attachment; filename=\"" + filename + "\"")
-                        .contentType(MediaType.APPLICATION_OCTET_STREAM);
+                        .contentType(MediaType.parseMediaType(payload.contentType()));
         if (withDeprecationHeaders) {
             b.header("Deprecation", "true")
                     .header("Sunset", SUNSET_DATE)
@@ -138,6 +147,6 @@ public class AuditsController {
                                     + " rel=\"successor-version\","
                                     + " </docs/migration-v0.3-to-v0.4.md>; rel=\"deprecation\"");
         }
-        return b.body(body);
+        return b.body(payload.body());
     }
 }

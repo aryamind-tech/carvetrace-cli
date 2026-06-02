@@ -4,12 +4,12 @@
  */
 package com.carvetrace.cli.server.service;
 
-import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.key.SigningKeyProviders;
 import com.carvetrace.cli.server.config.CarveTraceProperties;
 import com.carvetrace.protocol.crypto.KeyFingerprint;
+import com.carvetrace.sdk.key.SigningKeyProvider;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.util.HexFormat;
@@ -44,25 +44,32 @@ public class ProducerSigningKeyService {
 
     @PostConstruct
     void load() {
-        String pemPath = props.getSigningKeyPath();
-        if (pemPath == null || pemPath.isBlank()) {
+        String signingKeyUri = props.getSigningKeyPath();
+        if (signingKeyUri == null || signingKeyUri.isBlank()) {
             LOG.info(
                     "ProducerSigningKeyService: --signing-key not configured ; "
                             + "reports endpoint will emit unsigned reports.");
             return;
         }
         try {
-            this.privateKey = PemKeyLoader.loadPrivate(Path.of(pemPath));
-            this.publicKey = PemKeyLoader.publicFromPrivate(this.privateKey);
+            // Routed via SigningKeyProviders so the property accepts both bare paths
+            // (back-compat, treated as pem:) and pkcs11:lib=...;slot=N;alias=... URIs.
+            // The provider holds the JCA session for the JVM lifetime ; PEM impl has a
+            // no-op close, PKCS#11 impl releases the session at JVM shutdown.
+            SigningKeyProvider provider = SigningKeyProviders.fromUri(signingKeyUri);
+            this.privateKey = provider.privateKey();
+            this.publicKey = provider.publicKey();
             this.fingerprint = KeyFingerprint.fingerprint(this.publicKey);
             this.fingerprintHex = HEX.formatHex(this.fingerprint);
             LOG.info(
-                    "ProducerSigningKeyService: loaded signing key (fingerprint {}…)",
+                    "ProducerSigningKeyService: loaded signing key via {} backend"
+                            + " (fingerprint {}…)",
+                    provider.backend(),
                     fingerprintHex.substring(0, Math.min(12, fingerprintHex.length())));
         } catch (IOException e) {
             LOG.warn(
                     "ProducerSigningKeyService: failed to load signing key from {}: {}",
-                    pemPath,
+                    signingKeyUri,
                     e.getMessage());
         }
     }

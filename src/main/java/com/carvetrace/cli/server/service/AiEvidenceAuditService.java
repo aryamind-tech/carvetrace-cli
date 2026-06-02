@@ -12,7 +12,6 @@ import com.carvetrace.cli.server.persistence.EnvelopeLogChainEventCursor;
 import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
 import com.carvetrace.cli.server.persistence.TsaAnchorFileReader;
 import com.carvetrace.protocol.event.CarveEvent;
-import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
 import com.carvetrace.protocol.report.proto.AiEvidenceCoverageReport;
 import com.carvetrace.protocol.report.proto.ArticleVerdict;
 import com.carvetrace.protocol.report.proto.Attestation;
@@ -24,6 +23,13 @@ import com.carvetrace.sdk.report.rich.MostRecentSampling;
 import com.carvetrace.sdk.report.rich.RichReportComputer;
 import com.carvetrace.verify.article12.AiEvidenceCoverageBuilder;
 import com.carvetrace.verify.article12.AiEvidenceCoverageReportSigner;
+import com.carvetrace.verify.article12.render.AiEvidenceCoverageHtmlRenderer;
+import com.carvetrace.verify.article12.render.AiEvidenceCoverageJsonRenderer;
+import com.carvetrace.verify.article12.render.AiEvidenceCoverageMarkdownRenderer;
+import com.carvetrace.verify.article12.render.AiEvidenceCoveragePdfRenderer;
+import com.carvetrace.verify.article12.render.AiEvidenceCoverageXmlRenderer;
+import com.carvetrace.verify.article12.render.RenderedAiEvidenceCoverageReport;
+import com.google.protobuf.InvalidProtocolBufferException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,7 +38,6 @@ import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
 
@@ -101,9 +106,7 @@ public class AiEvidenceAuditService {
                             hlcFilteredEvents(reader, fromHlc, toHlc), articles, 10);
 
             RichReportComputer.EventClassification classification =
-                    new RichReportComputer.EventClassification(
-                            Set.of(hexOf(LifecycleSchemaHashes.HUMAN_OVERSIGHT)),
-                            Set.of(hexOf(LifecycleSchemaHashes.BIOMETRIC_MATCH)));
+                    RichReportComputer.EventClassification.aiActStandard();
             EnvelopeLogChainEventCursor cursor =
                     new EnvelopeLogChainEventCursor(reader, fromHlc, toHlc);
             richLayer =
@@ -206,6 +209,16 @@ public class AiEvidenceAuditService {
                             v.getRecommendation(),
                             ev));
         }
+        // downloadUrl carries the operator-requested rendering as a query param. The proto-binary
+        // remains the canonical signed artefact in reportStore ; rendering is done at download
+        // time so a single signed proto can be re-projected into PDF/HTML/MD/JSON/XML without ever
+        // caching divergent rendered copies. Unknown/missing format → caller gets the proto.
+        String fmt = normalizeFormat(req.format());
+        String downloadUrl =
+                "/api/v1/audits/article-12/"
+                        + canonicalHex
+                        + "/download"
+                        + ("proto".equals(fmt) ? "" : "?format=" + fmt);
         return new AiEvidenceAuditResultDto(
                 canonicalHex,
                 "article-12-coverage",
@@ -213,16 +226,73 @@ public class AiEvidenceAuditService {
                 signed.getArticlesCoveredCount(),
                 signed.getArticlesTotalCount(),
                 dtoVerdicts,
-                "/api/v1/audits/article-12/" + canonicalHex + "/download");
+                downloadUrl);
     }
 
-    public byte[] download(String canonicalHex) {
+    /** Body + content-type + filename extension produced by {@link #download(String, String)}. */
+    public record DownloadPayload(byte[] body, String contentType, String extension) {}
+
+    /**
+     * Render the stored proto-binary in the operator's requested format. {@code format} accepts :
+     * "pdf", "html", "md" / "markdown", "json", "xml", "proto" / "pb" / null (proto-binary). The
+     * proto bytes in {@link #reportStore} are the single canonical source ; PDF/HTML/MD/JSON/XML
+     * are projections rendered on demand — never cached separately — so the {@code .pb} signature
+     * remains the only artefact that needs to verify.
+     */
+    public DownloadPayload download(String canonicalHex, String format) {
         byte[] bytes = reportStore.get(canonicalHex);
         if (bytes == null) {
             throw new com.carvetrace.cli.server.error.NotFoundException(
                     "article-12-coverage report not found: " + canonicalHex);
         }
-        return bytes;
+        String fmt = normalizeFormat(format);
+        if ("proto".equals(fmt)) {
+            return new DownloadPayload(bytes, "application/octet-stream", "pb");
+        }
+        RenderedAiEvidenceCoverageReport rendered;
+        try {
+            rendered =
+                    new RenderedAiEvidenceCoverageReport(AiEvidenceCoverageReport.parseFrom(bytes));
+        } catch (InvalidProtocolBufferException e) {
+            // Stored bytes are produced by signing.toByteArray() so this is a server-side bug if
+            // it ever fires ; surface as 500 to make the corruption obvious rather than hiding it.
+            throw new IllegalStateException(
+                    "stored coverage-report proto failed to parse: " + canonicalHex, e);
+        }
+        return switch (fmt) {
+            case "pdf" ->
+                    new DownloadPayload(
+                            AiEvidenceCoveragePdfRenderer.render(rendered),
+                            "application/pdf",
+                            "pdf");
+            case "html" ->
+                    new DownloadPayload(
+                            AiEvidenceCoverageHtmlRenderer.render(rendered), "text/html", "html");
+            case "md" ->
+                    new DownloadPayload(
+                            AiEvidenceCoverageMarkdownRenderer.render(rendered),
+                            "text/markdown",
+                            "md");
+            case "json" ->
+                    new DownloadPayload(
+                            AiEvidenceCoverageJsonRenderer.render(rendered),
+                            "application/json",
+                            "json");
+            case "xml" ->
+                    new DownloadPayload(
+                            AiEvidenceCoverageXmlRenderer.render(rendered),
+                            "application/xml",
+                            "xml");
+            default -> throw new IllegalArgumentException("unsupported download format: " + format);
+        };
+    }
+
+    private static String normalizeFormat(String raw) {
+        if (raw == null) return "proto";
+        String s = raw.trim().toLowerCase();
+        if (s.isEmpty() || s.equals("pb") || s.equals("proto")) return "proto";
+        if (s.equals("markdown")) return "md";
+        return s;
     }
 
     /**

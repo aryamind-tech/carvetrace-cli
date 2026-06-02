@@ -5,10 +5,12 @@
 package com.carvetrace.cli.tamper;
 
 import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.key.SigningKeyProviders;
 import com.carvetrace.cli.persistence.RocksDbCarveDataReader;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.event.EventHash;
 import com.carvetrace.protocol.tamper.proto.TamperType;
+import com.carvetrace.sdk.key.SigningKeyProvider;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -116,8 +118,9 @@ public final class TamperReportCommand implements Callable<Integer> {
     }
 
     private int doRun(PrintWriter out, PrintWriter err) throws Exception {
-        PrivateKey priv = PemKeyLoader.loadPrivate(signingKey);
-        PublicKey pub = PemKeyLoader.publicFromPrivate(priv);
+        SigningKeyProvider keyProvider = SigningKeyProviders.fromPemPath(signingKey);
+        PrivateKey priv = keyProvider.privateKey();
+        PublicKey pub = keyProvider.publicKey();
         byte[] fingerprint = PemKeyLoader.fingerprintOf(pub);
 
         long start = System.currentTimeMillis();

@@ -4,7 +4,6 @@
  */
 package com.carvetrace.cli.server.service;
 
-import com.carvetrace.cli.report.EventTypeClassifier;
 import com.carvetrace.cli.server.config.CarveTraceProperties;
 import com.carvetrace.cli.server.dto.EventDetailDto;
 import com.carvetrace.cli.server.dto.EventSummaryDto;
@@ -14,6 +13,7 @@ import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
 import com.carvetrace.cli.server.persistence.PayloadFieldIndexReader;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.event.EventHash;
+import com.carvetrace.verify.article12.classifier.EventTypeClassifier;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -337,6 +337,16 @@ public class EventQueryService {
      * <p>Returns {@code null} for genuinely unknown event types so callers see the historical
      * {@code null} contract for events outside both code paths.
      */
+    /**
+     * Public alias — same logic, exposed so other server services (notably {@link
+     * com.carvetrace.cli.server.service.DashboardMetricsService}) route through the same single
+     * source of truth instead of reinventing their own extractor. See {@link #extractEventType} for
+     * the priority order. Returns {@code null} for genuinely unknown event types.
+     */
+    public static String resolveEventType(CarveEvent ev) {
+        return extractEventType(ev);
+    }
+
     private static String extractEventType(CarveEvent ev) {
         String fromJson = extractStringField(ev, "event_type");
         if (fromJson != null) return fromJson;

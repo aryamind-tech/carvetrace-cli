@@ -5,6 +5,7 @@
 package com.carvetrace.cli.report;
 
 import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.key.SigningKeyProviders;
 import com.carvetrace.cli.persistence.RocksDbCarveDataReader;
 import com.carvetrace.cli.report.ReportEventManifestBuilder.ManifestAndOversight;
 import com.carvetrace.cli.tamper.TamperReportEmitter;
@@ -13,6 +14,8 @@ import com.carvetrace.protocol.report.proto.Article12Coverage;
 import com.carvetrace.protocol.report.proto.Attestation;
 import com.carvetrace.protocol.report.proto.CanonicalReport;
 import com.carvetrace.protocol.tamper.proto.TamperType;
+import com.carvetrace.sdk.key.SigningKeyProvider;
+import com.carvetrace.verify.article12.classifier.EventTypeClassifier;
 import com.carvetrace.verify.report.AttestationSigner;
 import com.carvetrace.verify.report.CanonicalReportBuilder;
 import com.carvetrace.verify.report.render.HtmlReportRenderer;
@@ -247,8 +250,11 @@ public final class ReportCommand implements Callable<Integer> {
             PrintWriter out, PrintWriter err, Optional<Instant> since, Optional<Instant> until)
             throws Exception {
         // 1. Load operator signing key + derive matching public key for fingerprint.
-        PrivateKey priv = PemKeyLoader.loadPrivate(signingKey);
-        PublicKey pub = PemKeyLoader.publicFromPrivate(priv);
+        // Routed via SigningKeyProviders so the same code path supports PEM (default) AND
+        // pkcs11:lib=...;slot=N;alias=... URIs (HSM) — wire output byte-identical.
+        SigningKeyProvider keyProvider = SigningKeyProviders.fromPemPath(signingKey);
+        PrivateKey priv = keyProvider.privateKey();
+        PublicKey pub = keyProvider.publicKey();
         byte[] fingerprint = PemKeyLoader.fingerprintOf(pub);
 
         // 2. Open RocksDB and walk the chain in the requested period, capturing min/max HLC,
@@ -265,7 +271,7 @@ public final class ReportCommand implements Callable<Integer> {
         long lastChainSeq = -1L;
         EventTypeClassifier classifier =
                 eventTypeRegistry != null
-                        ? EventTypeClassifier.loadRegistry(eventTypeRegistry)
+                        ? EventTypeClassifierFileLoader.loadRegistry(eventTypeRegistry)
                         : EventTypeClassifier.DEFAULT;
         ReportEventManifestBuilder manifestBuilder = new ReportEventManifestBuilder(classifier);
         // USER.REPORT.UPGRADE.V2 D3 — chain-link divergence detection during the report walk.

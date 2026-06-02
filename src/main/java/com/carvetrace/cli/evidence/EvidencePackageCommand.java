@@ -10,6 +10,8 @@
  */
 package com.carvetrace.cli.evidence;
 
+import com.carvetrace.cli.key.SigningKeyProviders;
+import com.carvetrace.sdk.key.SigningKeyProvider;
 import com.carvetrace.verify.CtpFile;
 import com.carvetrace.verify.CtpFileReader;
 import com.carvetrace.verify.CtpVerifier;
@@ -341,24 +343,11 @@ public final class EvidencePackageCommand implements Callable<Integer> {
     }
 
     private static byte[] signWithSoftwareKey(byte[] payload, Path keyPem) throws Exception {
-        String pem = Files.readString(keyPem);
-        String compact =
-                pem.replace("-----BEGIN PRIVATE KEY-----", "")
-                        .replace("-----END PRIVATE KEY-----", "")
-                        .replace("-----BEGIN EC PRIVATE KEY-----", "")
-                        .replace("-----END EC PRIVATE KEY-----", "")
-                        .replaceAll("\\s+", "");
-        byte[] der = java.util.Base64.getDecoder().decode(compact);
-        java.security.PrivateKey priv;
-        try {
-            priv =
-                    java.security.KeyFactory.getInstance("EC")
-                            .generatePrivate(new java.security.spec.PKCS8EncodedKeySpec(der));
-        } catch (Exception e) {
-            throw new IOException("could not parse PKCS#8 EC key: " + e.getMessage(), e);
-        }
+        // Routed via SigningKeyProviders for parity with the other signing sites — also picks up
+        // PemKeyLoader's SEC-007 permission check that the previous inline parsing skipped.
+        SigningKeyProvider keyProvider = SigningKeyProviders.fromPemPath(keyPem);
         Signature sig = Signature.getInstance("SHA256withECDSA");
-        sig.initSign(priv);
+        sig.initSign(keyProvider.privateKey());
         sig.update(payload);
         return sig.sign();
     }
@@ -375,14 +364,22 @@ public final class EvidencePackageCommand implements Callable<Integer> {
             err.println("error: env var " + pinEnv + " is unset or empty");
             return null;
         }
+        char[] pin = pinStr.toCharArray();
         try {
-            com.carvetrace.sdk.pkcs11.Pkcs11EventSigner signer =
-                    com.carvetrace.sdk.pkcs11.Pkcs11EventSigner.forSlot(
-                            library, slot, pinStr.toCharArray(), alias);
-            return signer.sign(payload);
+            // Routed via SigningKeyProviders for parity with the software-key path. The provider
+            // wraps Pkcs11EventSigner.forSlot under the hood ; wire output is byte-identical.
+            String uri =
+                    "pkcs11:lib=" + library.toAbsolutePath() + ";slot=" + slot + ";alias=" + alias;
+            SigningKeyProvider provider = SigningKeyProviders.fromUri(uri, pin);
+            Signature sig = Signature.getInstance("SHA256withECDSA");
+            sig.initSign(provider.privateKey());
+            sig.update(payload);
+            return sig.sign();
         } catch (Exception e) {
             err.println("error: PKCS#11 signing failed: " + e.getMessage());
             return null;
+        } finally {
+            java.util.Arrays.fill(pin, '\0');
         }
     }
 

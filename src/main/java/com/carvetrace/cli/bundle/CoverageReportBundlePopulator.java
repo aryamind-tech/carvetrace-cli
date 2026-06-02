@@ -9,7 +9,6 @@ import com.carvetrace.cli.bundle.BundleSpec.BundleFormat;
 import com.carvetrace.cli.persistence.RocksDbCarveDataReader;
 import com.carvetrace.cli.persistence.RocksDbChainEventCursor;
 import com.carvetrace.protocol.event.CarveEvent;
-import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
 import com.carvetrace.protocol.report.proto.AiEvidenceCoverageReport;
 import com.carvetrace.protocol.report.proto.ArticleVerdict;
 import com.carvetrace.protocol.report.proto.Attestation;
@@ -37,7 +36,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * CARVETRACE.V04.BUNDLE_EXPORT Phase 4a — coverage-report flavour of {@link ReportBundlePopulator}.
@@ -77,9 +75,7 @@ public final class CoverageReportBundlePopulator implements ReportBundlePopulato
             SamplingStrategy strategy =
                     buildStrategy(spec.samplingStrategy(), spec.sampleSize(), fingerprint);
             RichReportComputer.EventClassification classification =
-                    new RichReportComputer.EventClassification(
-                            Set.of(HEX.formatHex(LifecycleSchemaHashes.HUMAN_OVERSIGHT)),
-                            Set.of(HEX.formatHex(LifecycleSchemaHashes.BIOMETRIC_MATCH)));
+                    RichReportComputer.EventClassification.aiActStandard();
             RichReportComputer.RichLayer richLayer =
                     RichReportComputer.compute(
                             new RocksDbChainEventCursor(reader, sinceOpt, untilOpt),

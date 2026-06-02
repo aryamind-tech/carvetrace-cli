@@ -8,6 +8,7 @@ import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.report.proto.EventManifestEntry;
 import com.carvetrace.protocol.report.proto.HumanOversightReference;
 import com.carvetrace.verify.MerkleTree;
+import com.carvetrace.verify.article12.classifier.EventTypeClassifier;
 import com.google.protobuf.ByteString;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

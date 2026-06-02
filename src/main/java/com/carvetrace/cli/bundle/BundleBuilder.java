@@ -6,7 +6,8 @@ package com.carvetrace.cli.bundle;
 
 import com.carvetrace.cli.bundle.BundleSpec.BundleFormat;
 import com.carvetrace.cli.bundle.BundleSpec.ReportType;
-import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.key.SigningKeyProviders;
+import com.carvetrace.sdk.key.SigningKeyProvider;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -81,8 +82,9 @@ public final class BundleBuilder {
         Objects.requireNonNull(spec, "spec");
 
         // 1. Load producer signing key + derive public key + fingerprint.
-        PrivateKey privateKey = PemKeyLoader.loadPrivate(spec.signingKeyPath());
-        PublicKey publicKey = PemKeyLoader.publicFromPrivate(privateKey);
+        SigningKeyProvider keyProvider = SigningKeyProviders.fromPemPath(spec.signingKeyPath());
+        PrivateKey privateKey = keyProvider.privateKey();
+        PublicKey publicKey = keyProvider.publicKey();
         byte[] fingerprint = BundleSigner.fingerprintOf(publicKey);
 
         // 2. Generate report formats. The populator owns the chain walk + signs the report

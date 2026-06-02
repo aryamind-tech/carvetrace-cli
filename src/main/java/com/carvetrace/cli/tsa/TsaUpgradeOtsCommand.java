@@ -11,9 +11,11 @@
 package com.carvetrace.cli.tsa;
 
 import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.key.SigningKeyProviders;
 import com.carvetrace.protocol.report.proto.Attestation;
 import com.carvetrace.protocol.report.proto.CanonicalReport;
 import com.carvetrace.protocol.report.proto.TsaAnchor;
+import com.carvetrace.sdk.key.SigningKeyProvider;
 import com.carvetrace.verify.report.AttestationSigner;
 import com.carvetrace.verify.report.render.HtmlReportRenderer;
 import com.carvetrace.verify.report.render.JsonReportRenderer;
@@ -267,8 +269,9 @@ public final class TsaUpgradeOtsCommand implements Callable<Integer> {
         if (write && upgradedCount > 0) {
             CanonicalReport updated = reportBuilder.build();
             // Load the private key, derive public + fingerprint, sign the UPDATED report.
-            PrivateKey priv = PemKeyLoader.loadPrivate(signingKeyPath);
-            PublicKey pub = PemKeyLoader.publicFromPrivate(priv);
+            SigningKeyProvider keyProvider = SigningKeyProviders.fromPemPath(signingKeyPath);
+            PrivateKey priv = keyProvider.privateKey();
+            PublicKey pub = keyProvider.publicKey();
             byte[] fingerprint = PemKeyLoader.fingerprintOf(pub);
             // Sanity : the existing Attestation's fingerprint must match the supplied key. We
             // refuse to re-sign with a different producer key — that would silently break

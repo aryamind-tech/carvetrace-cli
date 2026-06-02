@@ -5,8 +5,8 @@
 package com.carvetrace.cli.annexiv;
 
 import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.key.SigningKeyProviders;
 import com.carvetrace.cli.persistence.RocksDbCarveDataReader;
-import com.carvetrace.cli.report.EventTypeClassifier;
 import com.carvetrace.cli.report.TsaAnchorsLoader;
 import com.carvetrace.protocol.ai.proto.AiInferenceEvent;
 import com.carvetrace.protocol.ai.proto.BiasMonitoringEvent;
@@ -25,6 +25,7 @@ import com.carvetrace.protocol.event.EventHash;
 import com.carvetrace.protocol.evidence_ai.proto.ModelRegistrationEvent;
 import com.carvetrace.protocol.report.proto.Attestation;
 import com.carvetrace.protocol.report.proto.TsaAnchor;
+import com.carvetrace.sdk.key.SigningKeyProvider;
 import com.carvetrace.verify.MerkleTree;
 import com.carvetrace.verify.annex_iv.AiDecisionAuditBuilder;
 import com.carvetrace.verify.annex_iv.AiDecisionAuditSigner;
@@ -33,6 +34,7 @@ import com.carvetrace.verify.annex_iv.render.AiDecisionAuditJsonRenderer;
 import com.carvetrace.verify.annex_iv.render.AiDecisionAuditMarkdownRenderer;
 import com.carvetrace.verify.annex_iv.render.AiDecisionAuditPdfRenderer;
 import com.carvetrace.verify.annex_iv.render.RenderedAiDecisionAuditReport;
+import com.carvetrace.verify.article12.classifier.EventTypeClassifier;
 import com.google.protobuf.ByteString;
 import java.io.PrintWriter;
 import java.nio.file.Files;
@@ -230,8 +232,9 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
     private int doRun(
             PrintWriter out, PrintWriter err, Optional<Instant> since, Optional<Instant> until)
             throws Exception {
-        PrivateKey priv = PemKeyLoader.loadPrivate(signingKey);
-        PublicKey pub = PemKeyLoader.publicFromPrivate(priv);
+        SigningKeyProvider keyProvider = SigningKeyProviders.fromPemPath(signingKey);
+        PrivateKey priv = keyProvider.privateKey();
+        PublicKey pub = keyProvider.publicKey();
         byte[] fingerprint = PemKeyLoader.fingerprintOf(pub);
         String fmt = format.toLowerCase(Locale.ROOT);
         if ("bundle".equals(fmt)) {

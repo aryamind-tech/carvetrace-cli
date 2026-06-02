@@ -4,14 +4,14 @@
  */
 package com.carvetrace.cli.article12;
 
-import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.key.SigningKeyProviders;
 import com.carvetrace.cli.persistence.RocksDbCarveDataReader;
 import com.carvetrace.cli.persistence.RocksDbChainEventCursor;
 import com.carvetrace.protocol.event.CarveEvent;
-import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
 import com.carvetrace.protocol.report.proto.AiEvidenceCoverageReport;
 import com.carvetrace.protocol.report.proto.ArticleVerdict;
 import com.carvetrace.protocol.report.proto.Attestation;
+import com.carvetrace.sdk.key.SigningKeyProvider;
 import com.carvetrace.sdk.pii.IdentityPseudonymizer;
 import com.carvetrace.sdk.pii.Pseudonymizer;
 import com.carvetrace.sdk.report.decoder.PayloadDecoderService;
@@ -41,7 +41,6 @@ import java.time.format.DateTimeParseException;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -188,8 +187,9 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
         }
 
         try {
-            PrivateKey privateKey = PemKeyLoader.loadPrivate(signingKey);
-            PublicKey publicKey = PemKeyLoader.publicFromPrivate(privateKey);
+            SigningKeyProvider keyProvider = SigningKeyProviders.fromPemPath(signingKey);
+            PrivateKey privateKey = keyProvider.privateKey();
+            PublicKey publicKey = keyProvider.publicKey();
             byte[] fingerprint =
                     java.security.MessageDigest.getInstance("SHA-256")
                             .digest(publicKey.getEncoded());
@@ -230,9 +230,7 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
                 // indicator (both depend on knowing which schema_hashes mean "inference" vs
                 // "oversight").
                 RichReportComputer.EventClassification classification =
-                        new RichReportComputer.EventClassification(
-                                Set.of(hexOf(LifecycleSchemaHashes.HUMAN_OVERSIGHT)),
-                                Set.of(hexOf(LifecycleSchemaHashes.BIOMETRIC_MATCH)));
+                        RichReportComputer.EventClassification.aiActStandard();
 
                 // Phase 6.1 — load real TSA anchors when the operator points at the cadence-
                 // scheduler's RocksDB store. Without this, RichReportComputer used to receive

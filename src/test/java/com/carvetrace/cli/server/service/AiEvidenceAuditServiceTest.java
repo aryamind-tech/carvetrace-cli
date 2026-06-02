@@ -48,8 +48,8 @@ class AiEvidenceAuditServiceTest {
         assertThat(result.canonicalHash()).hasSize(64);
 
         // The DTO surface is unchanged (verdicts only) — the rich layers ride inside the
-        // proto-binary downloadable via service.download(canonicalHash).
-        byte[] protoBytes = svc.download(result.canonicalHash());
+        // proto-binary downloadable via service.download(canonicalHash, "proto").
+        byte[] protoBytes = svc.download(result.canonicalHash(), "proto").body();
         AiEvidenceCoverageReport parsed = AiEvidenceCoverageReport.parseFrom(protoBytes);
 
         // TD-010 closure guard : operational summary populated.
@@ -80,7 +80,8 @@ class AiEvidenceAuditServiceTest {
         AiEvidenceAuditResultDto result =
                 svc.run(new AiEvidenceAuditRequestDto(0L, 0L, List.of("all"), "pdf", false));
         AiEvidenceCoverageReport parsed =
-                AiEvidenceCoverageReport.parseFrom(svc.download(result.canonicalHash()));
+                AiEvidenceCoverageReport.parseFrom(
+                        svc.download(result.canonicalHash(), "proto").body());
 
         assertThat(parsed.hasTsaCoverage()).isFalse();
     }

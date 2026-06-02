@@ -4,8 +4,9 @@
  */
 package com.carvetrace.cli.aiact;
 
-import com.carvetrace.cli.crypto.PemKeyLoader;
+import com.carvetrace.cli.key.SigningKeyProviders;
 import com.carvetrace.sdk.adapter.rocksdb.RocksDbProducerContext;
+import com.carvetrace.sdk.key.SigningKeyProvider;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.security.KeyFactory;
@@ -36,8 +37,9 @@ public final class AiActWriteSupport {
     public static RocksDbProducerContext openWriter(
             String producerId, int shardId, Path carveData, Path signingKeyPem) throws IOException {
         try {
-            PrivateKey priv = PemKeyLoader.loadPrivate(signingKeyPem);
-            PublicKey pub = derivePublic(priv);
+            SigningKeyProvider keyProvider = SigningKeyProviders.fromPemPath(signingKeyPem);
+            PrivateKey priv = keyProvider.privateKey();
+            PublicKey pub = keyProvider.publicKey();
             KeyPair kp = new KeyPair(pub, priv);
             return new RocksDbProducerContext(producerId, shardId, carveData, kp);
         } catch (RuntimeException e) {
