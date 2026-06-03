@@ -393,35 +393,49 @@ public class AiDecisionAuditReportCommand implements Callable<Integer> {
                         String dec = ai.getDecision().isEmpty() ? "<unknown>" : ai.getDecision();
                         decisionsByOutcome.merge(dec, 1L, Long::sum);
                     }
-                    case "ai.oversight.review" -> {
-                        // Could be the proto HumanOversightEvent or the text-format
-                        // OversightEmitter payload. Try proto first.
-                        boolean parsed = false;
+                    case "ai.oversight", "ai.oversight.review" -> {
+                        // CARVETRACE.SCHEMA_INTEGRITY Piece 0 follow-up (2026-06-03) — the
+                        // text-format fallback ("if HumanOversightEvent.parseFrom throws,
+                        // count as oversight via text-prefix heuristic") has been removed.
+                        // Both write SDKs (Java OversightEmitter post-Piece-0 +
+                        // Python record_oversight) now emit the typed proto exclusively ;
+                        // the only legitimate oversight payload is a parseable
+                        // HumanOversightEvent. A parse failure means the event is malformed
+                        // OR was stamped with the oversight schema_hash by a non-oversight
+                        // payload — fail loud rather than silently count it.
+                        //
+                        // The dual-case accepts both registry-label "ai.oversight" (the
+                        // canonical EventTypeClassifier mapping for HUMAN_OVERSIGHT) AND
+                        // legacy "ai.oversight.review" (the autoDetectProto fallback's
+                        // legacy label, kept until that path is unified separately).
+                        HumanOversightEvent ho;
                         try {
-                            HumanOversightEvent ho = HumanOversightEvent.parseFrom(e.payload());
-                            if (ho.getInferenceEventHash().size() == 32) {
-                                inferencesWithOversight++;
-                                switch (ho.getAction().getNumber()) {
-                                    case 1 -> oversightApprove++;
-                                    case 2 -> oversightOverride++;
-                                    case 3 -> oversightReject++;
-                                    default -> {}
-                                }
-                                if (ho.getReviewerKeyFingerprint().size() == 32) {
-                                    distinctReviewers.add(
-                                            bytesToHex(
-                                                    ho.getReviewerKeyFingerprint().toByteArray()));
-                                }
-                                parsed = true;
-                            }
-                        } catch (Exception ignored) {
-                            // fall through to text parse below
+                            ho = HumanOversightEvent.parseFrom(e.payload());
+                        } catch (com.google.protobuf.InvalidProtocolBufferException ex) {
+                            throw new IllegalStateException(
+                                    "event classified as oversight ("
+                                            + type
+                                            + ") at hlc="
+                                            + e.hlc()
+                                            + " but payload does not parse"
+                                            + " as HumanOversightEvent — refusing to count as"
+                                            + " oversight (CARVETRACE.SCHEMA_INTEGRITY Piece 0"
+                                            + " follow-up : type by signed schema_hash only, no"
+                                            + " text-format fallback)",
+                                    ex);
                         }
-                        if (!parsed) {
-                            // OversightEmitter text format. We can't easily parse the action
-                            // enum from text without complex parsing ; just count as an
-                            // oversight occurrence without action distribution.
+                        if (ho.getInferenceEventHash().size() == 32) {
                             inferencesWithOversight++;
+                            switch (ho.getAction().getNumber()) {
+                                case 1 -> oversightApprove++;
+                                case 2 -> oversightOverride++;
+                                case 3 -> oversightReject++;
+                                default -> {}
+                            }
+                            if (ho.getReviewerKeyFingerprint().size() == 32) {
+                                distinctReviewers.add(
+                                        bytesToHex(ho.getReviewerKeyFingerprint().toByteArray()));
+                            }
                         }
                     }
                     case "ai.biometric.match" -> {

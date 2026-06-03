@@ -4,21 +4,21 @@
  */
 package com.carvetrace.cli.report;
 
+import com.carvetrace.protocol.ai.proto.HumanOversightEvent;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.report.proto.EventManifestEntry;
 import com.carvetrace.protocol.report.proto.HumanOversightReference;
 import com.carvetrace.verify.MerkleTree;
 import com.carvetrace.verify.article12.classifier.EventTypeClassifier;
 import com.google.protobuf.ByteString;
-import java.nio.charset.StandardCharsets;
+import com.google.protobuf.InvalidProtocolBufferException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 
 /**
  * Collects {@link CarveEvent}s as they stream through the report iteration and produces both the
@@ -26,16 +26,25 @@ import java.util.Map;
  * list for embedding in {@code CanonicalReport} (fields 25-26 added in USER.REPORT.UPGRADE.V2 Phase
  * 1).
  *
- * <p>Event-type detection is heuristic and best-effort : v0.1.2 chains do not carry a wire-level
- * event-type label (only an opaque schemaHash), so the report-side classifier inspects the payload
- * prefix. Today the only payload shape we can recognise structurally is the {@code
- * HumanOversightEvent} text format emitted by {@code OversightEmitter} (lines beginning with {@code
- * inference_event_hash=...}). Other events get an empty {@code event_type} string, which renderers
- * MUST display as {@code "—"} rather than a misleading guess.
+ * <p>Event-type detection delegates entirely to {@link EventTypeClassifier} — the SDK's signed
+ * {@code schema_hash} discriminator. CARVETRACE.SCHEMA_INTEGRITY Piece 0 follow-up (2026-06-03)
+ * removed the historical text-prefix heuristic and the {@code OversightEmitter} text-format parser
+ * ; the only legitimate oversight payload is now a typed {@link HumanOversightEvent} proto (emitted
+ * by both the Java {@code OversightEmitter} after the Piece 0 reroute and the Python {@code
+ * record_oversight} since v0.5). Events without a registered {@code schema_hash} get an empty
+ * {@code event_type} string, which renderers MUST display as {@code "—"} rather than a misleading
+ * guess.
  */
 final class ReportEventManifestBuilder {
 
-    private static final String OVERSIGHT_EVENT_TYPE = "ai.oversight.review";
+    /**
+     * Labels the {@link EventTypeClassifier} returns for typed-proto oversight events. Both appear
+     * in real chains today : the registry path returns {@code "ai.oversight"} (canonical), the
+     * binary auto-detect fallback returns {@code "ai.oversight.review"} (legacy carry-over).
+     * Recognise both ; emit oversight references for either.
+     */
+    private static final Set<String> OVERSIGHT_EVENT_TYPES =
+            Set.of("ai.oversight", "ai.oversight.review");
 
     private final EventTypeClassifier classifier;
 
@@ -59,7 +68,6 @@ final class ReportEventManifestBuilder {
 
     void accept(CarveEvent event, int chainPosition) {
         byte[] payload = event.payload();
-        String payloadStr = new String(payload, StandardCharsets.UTF_8);
         String eventType = classifier.classify(event.schemaHash(), payload);
         byte[] eventHash = event.hash().toByteArray();
 
@@ -85,8 +93,8 @@ final class ReportEventManifestBuilder {
         lastChainSeq = chainPosition;
         lastEventHash = eventHash;
 
-        if (OVERSIGHT_EVENT_TYPE.equals(eventType)) {
-            HumanOversightReference ref = parseOversight(payloadStr, eventHash, event.hlc());
+        if (OVERSIGHT_EVENT_TYPES.contains(eventType)) {
+            HumanOversightReference ref = parseOversight(payload, eventHash, event.hlc());
             if (ref != null) {
                 oversight.add(ref);
             }
@@ -109,47 +117,48 @@ final class ReportEventManifestBuilder {
     }
 
     /**
-     * Legacy inline classifier — kept for backward compat with existing callers and the test suite.
-     * New code should use {@link EventTypeClassifier} directly which has registry +
-     * proto-auto-detect + heuristic layers.
+     * Parse a typed {@link HumanOversightEvent} from the chain event's payload bytes and project it
+     * into the report-side {@link HumanOversightReference}. CARVETRACE.SCHEMA_INTEGRITY Piece 0
+     * follow-up (2026-06-03) — the previous {@code Map<String, String> kv = parseKvLines(payload)}
+     * text-format parser was removed alongside the text-prefix classifier ; the only legitimate
+     * oversight payload is now a typed {@link HumanOversightEvent} proto. A parse failure returns
+     * {@code null} (skip — the outer {@link EventTypeClassifier} already vouched for the type via
+     * the signed {@code schema_hash}, so a payload that fails to parse here is malformed at the
+     * source).
      */
-    static String classify(String payloadStr) {
-        if (payloadStr.startsWith("inference_event_hash=")) {
-            return OVERSIGHT_EVENT_TYPE;
-        }
-        return "";
-    }
-
     private static HumanOversightReference parseOversight(
-            String payload, byte[] oversightHash, long oversightHlc) {
-        Map<String, String> kv = parseKvLines(payload);
-        String inferenceHex = kv.get("inference_event_hash");
-        if (inferenceHex == null || inferenceHex.length() != 64) {
+            byte[] payload, byte[] oversightHash, long oversightHlc) {
+        HumanOversightEvent ho;
+        try {
+            ho = HumanOversightEvent.parseFrom(payload);
+        } catch (InvalidProtocolBufferException ex) {
             return null;
         }
-        byte[] referenced = hexDecode(inferenceHex);
+        ByteString refHash = ho.getInferenceEventHash();
+        if (refHash.size() != 32) {
+            return null;
+        }
         HumanOversightReference.Builder b =
                 HumanOversightReference.newBuilder()
                         .setOversightEventHash(ByteString.copyFrom(oversightHash))
-                        .setReferencedEventHash(ByteString.copyFrom(referenced))
+                        .setReferencedEventHash(refHash)
                         .setOversightHlc(oversightHlc);
-        String reviewer = kv.get("reviewer_key_fingerprint");
-        if (reviewer != null) b.setReviewerFingerprint(reviewer);
-        String action = kv.get("action");
-        if (action != null) b.setAction(action);
-        String rationale = kv.get("rationale");
-        if (rationale != null) b.setRationale(rationale);
+        if (ho.getReviewerKeyFingerprint().size() == 32) {
+            b.setReviewerFingerprint(toHex(ho.getReviewerKeyFingerprint().toByteArray()));
+        }
+        if (ho.getAction().getNumber() != 0) {
+            b.setAction(ho.getAction().name());
+        }
+        if (!ho.getRationale().isEmpty()) {
+            b.setRationale(ho.getRationale());
+        }
         return b.build();
     }
 
-    private static Map<String, String> parseKvLines(String payload) {
-        Map<String, String> out = new LinkedHashMap<>();
-        for (String line : payload.split("\n")) {
-            int eq = line.indexOf('=');
-            if (eq <= 0) continue;
-            out.put(line.substring(0, eq), line.substring(eq + 1));
-        }
-        return out;
+    private static String toHex(byte[] b) {
+        StringBuilder s = new StringBuilder(b.length * 2);
+        for (byte x : b) s.append(String.format("%02x", x & 0xff));
+        return s.toString();
     }
 
     private static byte[] sha256(byte[] in) {
@@ -158,15 +167,6 @@ final class ReportEventManifestBuilder {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable on this JVM", e);
         }
-    }
-
-    private static byte[] hexDecode(String hex) {
-        int n = hex.length() / 2;
-        byte[] out = new byte[n];
-        for (int i = 0; i < n; i++) {
-            out[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
-        }
-        return out;
     }
 
     private static String toUtc(long hlcMillis) {

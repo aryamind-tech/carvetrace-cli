@@ -19,7 +19,6 @@ import com.carvetrace.verify.report.render.RenderedReport;
 import com.carvetrace.verify.report.render.RenderedReportParser;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
@@ -76,22 +75,32 @@ class UserReportE2EHappyPathTest {
             for (int i = 0; i < 5; i++) {
                 ctx.writeEvent(("inference-" + i).getBytes(), new byte[32], List.of());
             }
+            // CARVETRACE.SCHEMA_INTEGRITY Piece 0 follow-up (2026-06-03) — emit typed
+            // HumanOversightEvent proto stamped with the real HUMAN_OVERSIGHT schema_hash,
+            // not the historical text-blob with zero hash (that path was removed alongside
+            // the forgeable text-prefix heuristic).
+            byte[] fp = new byte[32];
+            java.util.Arrays.fill(fp, (byte) 0xaa);
+            byte[] sig = new byte[32];
+            java.util.Arrays.fill(sig, (byte) 0xbb);
             for (int i = 0; i < 3; i++) {
-                String oversight =
-                        "inference_event_hash="
-                                + "0".repeat(64)
-                                + "\nreviewer_id=reviewer-"
-                                + i
-                                + "\naction=APPROVE\nrationale=ok-"
-                                + i
-                                + "\nreviewed_hlc="
-                                + i
-                                + "\nreviewer_key_fingerprint="
-                                + "a".repeat(64)
-                                + "\nreviewer_signature="
-                                + "b".repeat(64)
-                                + "\n";
-                ctx.writeEvent(oversight.getBytes(StandardCharsets.UTF_8), new byte[32], List.of());
+                byte[] oversight =
+                        com.carvetrace.protocol.ai.proto.HumanOversightEvent.newBuilder()
+                                .setInferenceEventHash(
+                                        com.google.protobuf.ByteString.copyFrom(new byte[32]))
+                                .setReviewerId("reviewer-" + i)
+                                .setAction(com.carvetrace.protocol.ai.proto.OversightAction.APPROVE)
+                                .setRationale("ok-" + i)
+                                .setReviewedHlc(i)
+                                .setReviewerKeyFingerprint(
+                                        com.google.protobuf.ByteString.copyFrom(fp))
+                                .setReviewerSignature(com.google.protobuf.ByteString.copyFrom(sig))
+                                .build()
+                                .toByteArray();
+                ctx.writeEvent(
+                        oversight,
+                        com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.HUMAN_OVERSIGHT,
+                        List.of());
             }
         }
         Path opPem = writePem(tmp);

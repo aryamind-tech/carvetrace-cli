@@ -82,23 +82,28 @@ class ReportCommandV012ExtensionTest {
             ctx.writeEvent("a-1".getBytes(), new byte[32], List.of());
             ctx.writeEvent("a-2".getBytes(), new byte[32], List.of());
             ctx.writeEvent("a-3".getBytes(), new byte[32], List.of());
-            // 1 oversight-shaped event referencing the second event's hash.
-            String oversightPayload =
-                    "inference_event_hash="
-                            + hex(new byte[32])
-                            + "\n"
-                            + "reviewer_id=reviewer-x\n"
-                            + "action=APPROVE\n"
-                            + "rationale=looks good\n"
-                            + "reviewed_hlc=123\n"
-                            + "reviewer_key_fingerprint="
-                            + hex(new byte[32])
-                            + "\n"
-                            + "reviewer_signature="
-                            + hex(new byte[32])
-                            + "\n";
+            // 1 oversight-shaped event. CARVETRACE.SCHEMA_INTEGRITY Piece 0 follow-up
+            // (2026-06-03) — emits the typed HumanOversightEvent proto stamped with the
+            // signed HUMAN_OVERSIGHT schema_hash, not the historical text-format blob with
+            // zero schema_hash (that path was removed alongside the text-prefix heuristic).
+            byte[] oversightPayload =
+                    com.carvetrace.protocol.ai.proto.HumanOversightEvent.newBuilder()
+                            .setInferenceEventHash(
+                                    com.google.protobuf.ByteString.copyFrom(new byte[32]))
+                            .setReviewerId("reviewer-x")
+                            .setAction(com.carvetrace.protocol.ai.proto.OversightAction.APPROVE)
+                            .setRationale("looks good")
+                            .setReviewedHlc(123L)
+                            .setReviewerKeyFingerprint(
+                                    com.google.protobuf.ByteString.copyFrom(new byte[32]))
+                            .setReviewerSignature(
+                                    com.google.protobuf.ByteString.copyFrom(new byte[32]))
+                            .build()
+                            .toByteArray();
             ctx.writeEvent(
-                    oversightPayload.getBytes(StandardCharsets.UTF_8), new byte[32], List.of());
+                    oversightPayload,
+                    com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes.HUMAN_OVERSIGHT,
+                    List.of());
         }
         Path opKey = writePkcs8PemForNewKey(tmp);
         Path out = tmp.resolve("report.json");
@@ -179,7 +184,10 @@ class ReportCommandV012ExtensionTest {
         assertEquals("", report.getEventManifest(0).getEventType());
         assertEquals("", report.getEventManifest(1).getEventType());
         assertEquals("", report.getEventManifest(2).getEventType());
-        assertEquals("ai.oversight.review", report.getEventManifest(3).getEventType());
+        // Piece 0 follow-up : the typed proto stamped with HUMAN_OVERSIGHT classifies as
+        // "ai.oversight" (the registered label), not the legacy "ai.oversight.review"
+        // (which was the text-heuristic return value, now removed).
+        assertEquals("ai.oversight", report.getEventManifest(3).getEventType());
     }
 
     @Test
