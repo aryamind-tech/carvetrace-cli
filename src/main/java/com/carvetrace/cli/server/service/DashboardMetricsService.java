@@ -16,6 +16,7 @@ import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
 import com.carvetrace.cli.server.persistence.TsaAnchorFileReader;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
+import com.carvetrace.protocol.report.proto.FrameworkMapping;
 import com.carvetrace.protocol.report.proto.OperationalSummary;
 import com.carvetrace.protocol.report.proto.RepresentativeSample;
 import com.carvetrace.protocol.report.proto.TsaAnchor;
@@ -26,6 +27,7 @@ import com.carvetrace.sdk.report.rich.ChainEventCursor;
 import com.carvetrace.sdk.report.rich.MostRecentSampling;
 import com.carvetrace.sdk.report.rich.RichReportComputer;
 import com.carvetrace.verify.article12.classifier.EventTypeClassifier;
+import com.carvetrace.verify.article14.Article14Audit;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -189,7 +191,7 @@ public class DashboardMetricsService {
         DashboardSnapshot snap = getOrComputeSnapshot(fromHlc, toHlc, BUCKET_DAY);
         OperationalSummary os = snap.rich.operationalSummary();
         long inferenceCount = 0L;
-        long oversightCount = 0L;
+        long presenceOversightCount = 0L;
         // Match against the classifier-resolved labels (getTypeDistribution applies the same
         // mapping). Note: getCountsByEventTypeList here still carries hex keys ; the resolution
         // happens at the DTO layer above. We resolve both possible forms (hex AND label) so this
@@ -201,17 +203,52 @@ public class DashboardMetricsService {
             if (key.equals(inferenceHashHex) || "ai.inference".equals(key)) {
                 inferenceCount = c.getCount();
             } else if (key.equals(oversightHashHex) || "ai.oversight".equals(key)) {
-                oversightCount = c.getCount();
+                presenceOversightCount = c.getCount();
             }
         }
-        long without = Math.max(0L, inferenceCount - oversightCount);
+        // CARVETRACE.FORGEABILITY Phase U1 (2026-06-04) — coverage = bound-verified, not
+        // presence. Pre-U1 the dashboard's "Oversight coverage" tile read
+        // `oversight / inference` from presence counts. Post-U1 we run the same
+        // OversightBindingVerifier the bundled WASM verifier runs, count ONLY bound
+        // oversights, and show `bound / inference`. A chain with an unbound oversight
+        // (empty inference_event_hash) now correctly reads as uncovered.
+        long boundOversightCount = computeBoundOversightCount(fromHlc, toHlc);
+        long without = Math.max(0L, inferenceCount - boundOversightCount);
+        double coverageRate =
+                inferenceCount == 0L ? 0.0 : (double) boundOversightCount / (double) inferenceCount;
         return new DashboardOversightStatsDto(
-                fromHlc,
-                toHlc,
-                os.getOversightCoverageRate(),
-                inferenceCount,
-                oversightCount,
-                without);
+                fromHlc, toHlc, coverageRate, inferenceCount, boundOversightCount, without);
+    }
+
+    /**
+     * Run {@link Article14Audit} over the period's events and return the bound-verified oversight
+     * count (the {@code Article14Mapping.events_per_subsection} value for the {@code 14.4(a)}
+     * subsection — which is exactly the per-event bound tally). The audit's binding rule is the
+     * same one the bundled WASM verifier runs ; using its tally guarantees the dashboard metric and
+     * the prospect's verifier agree.
+     *
+     * <p>Defense-in-depth : on missing envelope log → 0 rather than throwing, matching the rest of
+     * {@code DashboardMetricsService}'s soft-fail discipline.
+     */
+    private long computeBoundOversightCount(long fromHlc, long toHlc) {
+        try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
+            List<CarveEvent> period = new ArrayList<>();
+            for (Iterator<CarveEvent> it = reader.iterator(); it.hasNext(); ) {
+                CarveEvent ev = it.next();
+                if (ev.hlc() < fromHlc || ev.hlc() > toHlc) continue;
+                period.add(ev);
+            }
+            Article14Audit.Verdict v = Article14Audit.audit(period.iterator());
+            FrameworkMapping.Article14Mapping mapping = v.mapping();
+            for (int i = 0; i < mapping.getSubsectionsCoveredCount(); i++) {
+                if ("14.4(a)".equals(mapping.getSubsectionsCovered(i))) {
+                    return mapping.getEventsPerSubsection(i);
+                }
+            }
+            return 0L;
+        } catch (IOException ignored) {
+            return 0L;
+        }
     }
 
     public DashboardRiskIndicatorsDto getRiskIndicators(long fromHlc, long toHlc) {
