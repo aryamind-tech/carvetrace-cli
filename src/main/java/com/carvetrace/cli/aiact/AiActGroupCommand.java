@@ -50,6 +50,7 @@ import picocli.CommandLine.Spec;
             BiasAttestCommand.class,
             OperatorAuditCommand.class,
             BiometricAuditCommand.class,
+            ModelCoverageAuditCommand.class,
             AiActAuditCommand.class,
         })
 public final class AiActGroupCommand implements Runnable {
