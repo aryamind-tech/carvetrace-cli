@@ -106,7 +106,8 @@ class Article12VerdictComputerTest {
                                                 .setType(
                                                         OperatorType.OPERATOR_TYPE_HUMAN_INDIVIDUAL)
                                                 .setOperatorPseudonym(
-                                                        "a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8")
+                                                        "a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8"
+                                                                + "a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8")
                                                 .setOperatorRole("DPO")
                                                 .setOperatorKeyFingerprint(
                                                         ByteString.copyFrom(new byte[32]))
