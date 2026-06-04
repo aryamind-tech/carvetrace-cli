@@ -96,6 +96,49 @@ function verify_canonical_report(canonical_report_bytes, attestation_bytes, publ
 exports.verify_canonical_report = verify_canonical_report;
 
 /**
+ * CARVETRACE.FORGEABILITY Phase A.5 — per-event producer-signature authentication
+ * for the bundle's `raw/events.proto`. Mirror of Java's
+ * `ChainVerifier#verifyAuthenticated` (carvetrace-verify@a039489).
+ *
+ * Input :
+ *   `events_proto_bytes`   the bytes of `raw/events.proto` extracted from the
+ *                          bundle ZIP (length-prefixed envelope stream, same as
+ *                          `verify_oversight_binding`)
+ *   `public_key_pem`       the producer's public key in PEM-encoded ECDSA-P256
+ *                          SubjectPublicKeyInfo form (the bundle ships this at
+ *                          `verification/public-key.pem`)
+ *
+ * Returns :
+ * ```js
+ * {
+ *   "result": "VERIFIED" | "FAILED",
+ *   "events_authenticated": <int>,   // when VERIFIED
+ *   "chain_index": <int>,            // when FAILED — zero-based
+ *   "reason": "<human-readable>"     // when FAILED
+ * }
+ * ```
+ *
+ * Closes the WASM-side half of the integrity gap : pre-A.5 the browser
+ * verifier-of-record reached "VERIFIED" without per-event signature validation,
+ * trusting only the bundle envelope. The bundle envelope catches POST-bundling
+ * tampering (because `bundle.sig` covers `manifest.json` which carries
+ * `SHA-256(raw/events.proto)`), but PRE-bundling forged signatures slipped
+ * through. This export closes that residual.
+ * @param {Uint8Array} events_proto_bytes
+ * @param {string} public_key_pem
+ * @returns {any}
+ */
+function verify_chain_signatures(events_proto_bytes, public_key_pem) {
+    const ptr0 = passArray8ToWasm0(events_proto_bytes, wasm.__wbindgen_export);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(public_key_pem, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.verify_chain_signatures(ptr0, len0, ptr1, len1);
+    return takeObject(ret);
+}
+exports.verify_chain_signatures = verify_chain_signatures;
+
+/**
  * `.ctp`) bytes (typically supplied via `await file.arrayBuffer()` then
  * `new Uint8Array(buffer)`) and returns a structured object:
  *
@@ -162,6 +205,45 @@ function verify_ecdsa_p256_der(payload, der_signature, public_key_pem) {
     }
 }
 exports.verify_ecdsa_p256_der = verify_ecdsa_p256_der;
+
+/**
+ * Article 14 first-class binding — entry point for the JS bundle dispatcher.
+ *
+ * Input : the bytes of `raw/events.proto` extracted from the v0.4 bundle ZIP
+ * (length-prefixed envelope stream, see [`crate::oversight_binding`] module
+ * doc for the wire layout). The dispatcher already verifies this file's
+ * SHA-256 against `manifest.json`, so by the time we get here the bytes are
+ * known-untampered ; this verifier asserts a SEMANTIC property over them
+ * (every `HumanOversightEvent` provably binds to an `ai.inference` referent
+ * on the same chain).
+ *
+ * Returns :
+ * ```js
+ * {
+ *   "result": "VERIFIED" | "FAILED",
+ *   "oversight_count": <int>,                // when VERIFIED
+ *   "chain_index": <int>,                    // when FAILED — zero-based
+ *   "reason": "<human-readable>"             // when FAILED
+ * }
+ * ```
+ *
+ * Pre-Article-14-first-class, the JS bundle CLI line 236-237 explicitly
+ * noted "per-event chain signatures in raw/events.proto … the v0.4 verifier
+ * doesn't iterate them" — oversight binding fell into the same gap. This
+ * export closes that gap on the WASM side ; the parallel Java verifier
+ * `com.carvetrace.verify.chain.OversightBindingVerifier` does the same on
+ * the server side, and the cross-impl harness asserts byte-identity of the
+ * verdict shape.
+ * @param {Uint8Array} events_proto_bytes
+ * @returns {any}
+ */
+function verify_oversight_binding(events_proto_bytes) {
+    const ptr0 = passArray8ToWasm0(events_proto_bytes, wasm.__wbindgen_export);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.verify_oversight_binding(ptr0, len0);
+    return takeObject(ret);
+}
+exports.verify_oversight_binding = verify_oversight_binding;
 
 /**
  * @param {Uint8Array} bytes
