@@ -315,41 +315,26 @@ public class EventQueryService {
     }
 
     /**
-     * Resolve an event's human-readable type label. Two paths, in order :
+     * Resolve an event's human-readable type label.
      *
-     * <ol>
-     *   <li><b>JSON scan</b> — legacy convention for producers whose payload is a JSON document
-     *       with an {@code "event_type"} field (e.g. v0.2.x tests + JSON-shaped lifecycle events).
-     *   <li><b>EventTypeClassifier</b> — the same classifier the report / bundle / coverage-report
-     *       paths use. Resolves via the full schema-hash registry (model registration, dataset
-     *       reference, bias monitoring, retention policy declaration / enforcement / proof,
-     *       biometric match, etc.) PLUS proto auto-detection for AI session started/ended events
-     *       whose payload parses as the canonical proto.
-     * </ol>
+     * <p><b>CARVETRACE.FORGEABILITY Phase U3 (2026-06-04) — signed schema_hash only.</b> Pre-U3
+     * this method scanned the payload UTF-8 for an {@code "event_type":"…"} JSON substring FIRST
+     * and fell back to the signed schema_hash only when absent. That made type labels forgeable by
+     * content — exactly the twin of the {@code autoDetectProto} bug N4 removed in the classifier ;
+     * it survived at the query layer. An attacker could include {@code "event_type":"ai.inference"}
+     * bytes in any payload and the Events listing UI would label it as inference, regardless of the
+     * signed schema_hash.
      *
-     * <p>Single source of truth : both the dashboard's {@code /chain/stats.eventsByType} and the
-     * report's {@code event_manifest.event_type} resolve via the same classifier so they cannot
-     * disagree. Before this consolidation (pre-2026-05-25), the dashboard used a smaller decoder
-     * registry that bucketed dataset / bias / retention / session events as {@code (untyped)} even
-     * though the report knew their types — a structural inconsistency between two classifiers for
-     * the same job. Fixed by deferring to {@link EventTypeClassifier#classify}.
-     *
-     * <p>Returns {@code null} for genuinely unknown event types so callers see the historical
-     * {@code null} contract for events outside both code paths.
-     */
-    /**
-     * Public alias — same logic, exposed so other server services (notably {@link
-     * com.carvetrace.cli.server.service.DashboardMetricsService}) route through the same single
-     * source of truth instead of reinventing their own extractor. See {@link #extractEventType} for
-     * the priority order. Returns {@code null} for genuinely unknown event types.
+     * <p>Post-U3 the signed {@code schema_hash} via {@link EventTypeClassifier} is authoritative.
+     * The legacy JSON-scan strategy is removed. Empty / unknown hash → {@code null} (UNRECOGNIZED)
+     * ; content is NEVER inspected. Extends the post-N4 invariant : type is determined by the
+     * signed schema_hash everywhere — classifier AND query layer.
      */
     public static String resolveEventType(CarveEvent ev) {
         return extractEventType(ev);
     }
 
     private static String extractEventType(CarveEvent ev) {
-        String fromJson = extractStringField(ev, "event_type");
-        if (fromJson != null) return fromJson;
         String classified = EventTypeClassifier.DEFAULT.classify(ev.schemaHash(), ev.payload());
         if (classified == null || classified.isEmpty()) return null;
         return classified;

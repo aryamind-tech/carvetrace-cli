@@ -50,16 +50,29 @@ class EventQueryServiceTest {
     }
 
     @Test
-    void page_filters_by_event_type() throws Exception {
+    void page_filters_by_event_type(@TempDir Path typedDir) throws Exception {
+        // CARVETRACE.FORGEABILITY Phase U3 — eventType resolves via signed schema_hash, NOT a
+        // forgeable "event_type":"…" JSON substring. Seed events with registered hashes so the
+        // filter exercises the post-U3 contract (label = "ai.inference" / "ai.oversight").
+        KeyPair kp = ServerTestFixture.newKeyPair();
+        ServerTestFixture.seedEventWithSchemaHash(
+                typedDir, kp, LifecycleSchemaHashes.AI_INFERENCE, new byte[] {0x01});
+        ServerTestFixture.seedEventWithSchemaHash(
+                typedDir, kp, LifecycleSchemaHashes.HUMAN_OVERSIGHT, new byte[] {0x02});
+        ServerTestFixture.seedEventWithSchemaHash(
+                typedDir, kp, LifecycleSchemaHashes.AI_INFERENCE, new byte[] {0x03});
+        EventQueryService typedSvc =
+                new EventQueryService(ServerTestFixture.props(typedDir, null, null));
+
         PageResultDto<EventSummaryDto> page =
-                svc.page(
+                typedSvc.page(
                         Optional.empty(),
                         10,
-                        Optional.of("created"),
+                        Optional.of("ai.inference"),
                         Optional.empty(),
                         Optional.empty());
         assertThat(page.items()).hasSize(2);
-        assertThat(page.items()).allMatch(e -> "created".equals(e.eventType()));
+        assertThat(page.items()).allMatch(e -> "ai.inference".equals(e.eventType()));
     }
 
     @Test
@@ -112,8 +125,11 @@ class EventQueryServiceTest {
     @Test
     void by_tx_id_returns_matching_event() throws Exception {
         EventDetailDto d = svc.byTxId("t-2");
-        assertThat(d.eventType()).isEqualTo("updated");
-        // payload contains the JSON we wrote
+        // CARVETRACE.FORGEABILITY Phase U3 — eventType derives from signed schema_hash, NOT
+        // from the JSON payload. The seed events use the default zero schema_hash, so
+        // eventType is null (UNRECOGNIZED). The tx_id lookup itself still works (tx_id
+        // remains a JSON-scan field — tx_id is operator metadata, not a type discriminator).
+        assertThat(d.eventType()).isNull();
         assertThat(d.payloadHex()).isNotBlank();
     }
 
@@ -128,8 +144,14 @@ class EventQueryServiceTest {
 
     @Test
     void events_by_type_aggregates_correctly() throws Exception {
+        // CARVETRACE.FORGEABILITY Phase U3 — types come from the signed schema_hash registry,
+        // never from a JSON content scan. The 3 seed events use zero schema_hash, so they all
+        // classify as null → "(untyped)". This pins the post-U3 contract : presence of
+        // forgeable "event_type" substrings in JSON payloads does NOT influence the type label.
         Map<String, Long> byType = svc.eventsByType();
-        assertThat(byType).containsEntry("created", 2L).containsEntry("updated", 1L);
+        assertThat(byType).containsEntry("(untyped)", 3L);
+        assertThat(byType).doesNotContainKey("created");
+        assertThat(byType).doesNotContainKey("updated");
     }
 
     @Test
