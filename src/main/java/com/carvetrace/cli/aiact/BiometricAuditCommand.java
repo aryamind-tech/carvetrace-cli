@@ -27,9 +27,10 @@ import picocli.CommandLine.Spec;
  * }</pre>
  */
 @Command(
-        name = "biometric-audit",
+        name = "biometric-match",
+        aliases = {"biometric-audit"},
         description =
-                "Audit a serialised BiometricMatchEvent against Article 12.4 obligations"
+                "Audit a serialised BiometricMatchEvent for biometric-match provenance"
                         + " (6 typed checks).",
         mixinStandardHelpOptions = true)
 public final class BiometricAuditCommand implements Callable<Integer> {

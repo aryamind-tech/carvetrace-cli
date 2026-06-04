@@ -32,7 +32,8 @@ import picocli.CommandLine.Spec;
  * surface is byte-identical to the engine's verdict on the same chain.
  */
 @Command(
-        name = "model-coverage-audit",
+        name = "model-provenance",
+        aliases = {"model-coverage-audit"},
         description =
                 "Audit a chain for Annex IV \"model registered before inference\" coverage."
                         + " For every AiInferenceEvent + BiasMonitoringEvent on the chain, the"

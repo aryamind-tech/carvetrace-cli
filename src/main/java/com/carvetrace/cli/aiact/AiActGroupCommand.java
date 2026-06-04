@@ -36,11 +36,12 @@ import picocli.CommandLine.Spec;
  * }</pre>
  */
 @Command(
-        name = "ai-act",
+        name = "audit",
+        aliases = {"ai-act"},
         description =
-                "AI Act Article 12 + Annex IV commands : reporting, auditing, model"
-                        + " registration, dataset reference, bias monitoring, operator session"
-                        + " audit, biometric audit.",
+                "Evidence-coverage auditing : capability verdicts, audit-trail reports, model"
+                        + " registration, dataset reference, bias monitoring, operator-session"
+                        + " audit, biometric audit, model-provenance audit, oversight audit.",
         mixinStandardHelpOptions = true,
         subcommands = {
             HelpCommand.class,

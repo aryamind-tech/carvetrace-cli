@@ -25,8 +25,8 @@ import picocli.CommandLine.Spec;
  *
  * <h2>CARVETRACE.FORGEABILITY Phase N1 (2026-06-04) — chain-resolved 12.2(a)</h2>
  *
- * <p>The pre-N1 dispatcher routed Article 12.2(a) through the legacy file-pair audit, accepting
- * two caller-paired session protos with no chain cross-check (the demo-able vulnerability the
+ * <p>The pre-N1 dispatcher routed Article 12.2(a) through the legacy file-pair audit, accepting two
+ * caller-paired session protos with no chain cross-check (the demo-able vulnerability the
  * FINAL_AUDIT flagged). N1 replaces that path with the {@link OperatorSessionAudit#auditFromChain}
  * surface : the 12.2(a) audit now requires {@code --events <raw/events.proto>} + {@code
  * --session-id <id>}, walks the signed chain, asserts both halves come from the same producer with
@@ -50,11 +50,13 @@ import picocli.CommandLine.Spec;
  * }</pre>
  */
 @Command(
-        name = "audit",
+        name = "coverage",
+        aliases = {"audit"},
         description =
-                "Unified AI Act Article 12 audit dispatcher. Article 12.2(a) + 12.4 in v1 ;"
-                        + " 12.1 / 12.2(b)(c)(d) / 12.3 deferred to per-event audits + Annex IV"
-                        + " supplement. As of N1, 12.2(a) is chain-resolved only.",
+                "Unified evidence-coverage audit dispatcher. Operator-session integrity +"
+                        + " biometric-match provenance in v1 ; other capabilities run via the"
+                        + " per-event audits + the audit-trail supplement. As of N1, operator-"
+                        + " session integrity is chain-resolved only.",
         mixinStandardHelpOptions = true)
 public final class AiActAuditCommand implements Callable<Integer> {
 

@@ -29,22 +29,23 @@ import picocli.CommandLine.Spec;
  * e.pb}). Although the proto-level checks ran, there was NO cross-check that the pair actually
  * belonged to the same chain-signed session : an attacker could pair an honest started from
  * producer X with a forged ended from producer Y (or an unrelated one), and the verdict came back
- * PASS. Phase D2 added {@link OperatorSessionAudit#auditFromChain} but the CLI still routed
- * through the legacy file-pair entry — a demo-able vulnerability surfaced by the FINAL_AUDIT
- * (2026-06-04, N1 finding).
+ * PASS. Phase D2 added {@link OperatorSessionAudit#auditFromChain} but the CLI still routed through
+ * the legacy file-pair entry — a demo-able vulnerability surfaced by the FINAL_AUDIT (2026-06-04,
+ * N1 finding).
  *
  * <p>N1 removes the bypass. The CLI no longer accepts loose started/ended file paths ; it now
  * requires {@code --events <raw/events.proto>} (a length-prefixed envelope stream — exactly the
- * {@code raw/events.proto} file inside a CarveTrace evidence bundle) and {@code --session-id
- * <id>}. The command walks the chain, resolves the pair by session_id, asserts both halves are
- * signed by the same producer with start.hlc &lt; end.hlc, then runs the proto-level audit. The
- * file-pair surface is GONE — there is no remaining caller-trust path through this command.
+ * {@code raw/events.proto} file inside a CarveTrace evidence bundle) and {@code --session-id <id>}.
+ * The command walks the chain, resolves the pair by session_id, asserts both halves are signed by
+ * the same producer with start.hlc &lt; end.hlc, then runs the proto-level audit. The file-pair
+ * surface is GONE — there is no remaining caller-trust path through this command.
  */
 @Command(
-        name = "operator-audit",
+        name = "operator-session",
+        aliases = {"operator-audit"},
         description =
                 "Audit a session start/end pair RESOLVED FROM A SIGNED CHAIN for"
-                        + " Article 12.2(a) operator identification compliance."
+                        + " operator-session integrity."
                         + " Inputs : --events (raw/events.proto from a bundle) + --session-id."
                         + " The chain-resolved path enforces producer-fingerprint match and"
                         + " HLC ordering ; the legacy file-pair surface was removed in N1.",

@@ -37,7 +37,8 @@ import picocli.CommandLine.Spec;
  * pins that the CLI verdict equals the engine verdict on the same chain.
  */
 @Command(
-        name = "key-compromise-audit",
+        name = "key-compromise",
+        aliases = {"key-compromise-audit"},
         description =
                 "Audit a chain for KeyCompromisedEvent impersonation. Every KeyCompromisedEvent"
                         + " must carry reported_by == envelope.producer_key_fingerprint (the"
