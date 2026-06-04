@@ -4,6 +4,7 @@
  */
 package com.carvetrace.cli.server.service;
 
+import com.carvetrace.cli.article12.Article12VerdictComputer;
 import com.carvetrace.cli.server.config.CarveTraceProperties;
 import com.carvetrace.cli.server.dto.ReportJobDto;
 import com.carvetrace.cli.server.dto.ReportRequestDto;
@@ -13,6 +14,7 @@ import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.report.proto.Anomaly;
 import com.carvetrace.protocol.report.proto.Article12Coverage;
 import com.carvetrace.protocol.report.proto.Article12Coverage.ComplianceStatus;
+import com.carvetrace.protocol.report.proto.ArticleVerdict;
 import com.carvetrace.protocol.report.proto.Attestation;
 import com.carvetrace.protocol.report.proto.CanonicalReport;
 import com.carvetrace.protocol.report.proto.Methodology;
@@ -168,24 +170,29 @@ public class ReportJobService {
             long periodToHlc = windowed.isEmpty() ? 0L : windowed.get(windowed.size() - 1).hlc();
             long generatedAtHlc = System.currentTimeMillis();
 
+            // CARVETRACE.LAW_INDEPENDENCE Phase T (2026-06-04) — compute the capability
+            // coverage from the SAME chain-resolved verdicts the audit-coverage path uses.
+            // Both report paths now agree on the same chain ; presence-promotion gone.
+            Article12Coverage coverage = chainResolvedArticle12(req.includeArticle12(), windowed);
             CanonicalReportBuilder builder =
                     new CanonicalReportBuilder()
                             .generatedAtHlc(generatedAtHlc)
-                            .verdict(
-                                    windowed.isEmpty()
-                                            ? CanonicalReport.Verdict.PASSED_WITH_GAPS
-                                            : CanonicalReport.Verdict.VERIFIED)
+                            .verdict(aggregateReportVerdict(coverage, !windowed.isEmpty()))
                             .carveDataSource(
                                     "producer:"
                                             + props.getProducerId()
                                             + "/shard:"
                                             + props.getShardId())
                             .externalSource("")
-                            .sourceType("chain-snapshot")
+                            .sourceType("chain-internal verification (no external source)")
                             .period(periodFromHlc, periodToHlc)
+                            // Phase T — semantics : sourceRowsCount carries the chain-events-in-
+                            // period count ; matched + anomalies remain 0 because this flow runs
+                            // no external reconciliation. The renderer surfaces this honestly :
+                            // "no external source provided — chain-internal verification only".
                             .counts(windowed.size(), 0L, 0L)
                             .anomalies(List.<Anomaly>of())
-                            .article12Mapping(defaultArticle12(req.includeArticle12()))
+                            .article12Mapping(coverage)
                             .methodology(Methodology.getDefaultInstance())
                             .chainRoot(chainRoot)
                             .producerKeyFingerprint(signing.fingerprint());
@@ -279,18 +286,126 @@ public class ReportJobService {
         }
     }
 
-    private static Article12Coverage defaultArticle12(Boolean include) {
+    /**
+     * CARVETRACE.LAW_INDEPENDENCE Phase T (2026-06-04) — kill the reconciliation-path overclaim.
+     *
+     * <p>Pre-T this method hardcoded {@code VERIFIED} for 12.1–12.2(d) without walking the chain.
+     * That is the EXACT overclaim Phase U1 fixed in the UI, now surfacing on the signed
+     * regulator-facing report. An empty chain, a chain with all-unbound oversight, a chain where
+     * every chain-resolved audit failed — all rendered identical green VERIFIED rows.
+     *
+     * <p>Post-T the reconciliation path computes Article12Coverage from the SAME chain-resolved
+     * verdicts the audit-coverage path produces, via {@link
+     * Article12VerdictComputer#computeWithChain} (OversightBindingVerifier +
+     * BiometricMatchAudit.auditWithChain + OperatorSessionAudit.auditFromChain). The two paths
+     * agree on the same chain.
+     *
+     * <p>Verdict→enum mapping :
+     *
+     * <ul>
+     *   <li>{@code "COVERED"} → {@link ComplianceStatus#VERIFIED}
+     *   <li>{@code "PARTIAL"} → {@link ComplianceStatus#FAILED} (recommendation carries the
+     *       partial-coverage detail ; the regulator-facing enum doesn't have a PARTIAL slot)
+     *   <li>{@code "GAP"} with {@code events_count == 0} → {@link ComplianceStatus#NOT_OBSERVED}
+     *   <li>{@code "GAP"} with {@code events_count &gt; 0} (presence-without-binding) → {@link
+     *       ComplianceStatus#FAILED}
+     * </ul>
+     *
+     * <p>When {@code include == false} the legacy empty-default contract is preserved so callers
+     * that don't opt into capability coverage still get a default-instance shape.
+     */
+    static Article12Coverage chainResolvedArticle12(
+            Boolean include, java.util.List<CarveEvent> chain) {
         if (!Boolean.TRUE.equals(include)) {
             return Article12Coverage.getDefaultInstance();
         }
-        return Article12Coverage.newBuilder()
-                .setArticle121(ComplianceStatus.VERIFIED)
-                .setArticle122A(ComplianceStatus.VERIFIED)
-                .setArticle122B(ComplianceStatus.VERIFIED)
-                .setArticle122C(ComplianceStatus.VERIFIED)
-                .setArticle122D(ComplianceStatus.VERIFIED)
-                .setArticle123(ComplianceStatus.NOT_OBSERVED)
-                .setArticle124(ComplianceStatus.NOT_OBSERVED)
-                .build();
+        Article12VerdictComputer.Result r =
+                Article12VerdictComputer.computeWithChain(
+                        chain.iterator(), Article12VerdictComputer.ALL_ARTICLES, 10);
+        Article12Coverage.Builder b = Article12Coverage.newBuilder();
+        for (ArticleVerdict v : r.verdicts()) {
+            ComplianceStatus s = mapVerdict(v);
+            switch (v.getArticleReference()) {
+                case "12.1" -> b.setArticle121(s);
+                case "12.2a" -> b.setArticle122A(s);
+                case "12.2b" -> b.setArticle122B(s);
+                case "12.2c" -> b.setArticle122C(s);
+                case "12.2d" -> b.setArticle122D(s);
+                case "12.3" -> b.setArticle123(s);
+                case "12.4" -> b.setArticle124(s);
+                default -> {
+                    // "14" or future references — Article12Coverage proto has no slot for them ;
+                    // they surface via the AiEvidenceCoverageReport path, not this reconciliation
+                    // proto. Intentional drop.
+                }
+            }
+        }
+        return b.build();
+    }
+
+    private static ComplianceStatus mapVerdict(ArticleVerdict v) {
+        return switch (v.getVerdict()) {
+            case "COVERED" -> ComplianceStatus.VERIFIED;
+            case "PARTIAL" -> ComplianceStatus.FAILED;
+            case "GAP" ->
+                    isPresenceWithoutBinding(v)
+                            ? ComplianceStatus.FAILED
+                            : ComplianceStatus.NOT_OBSERVED;
+            default -> ComplianceStatus.STATUS_UNSPECIFIED;
+        };
+    }
+
+    /**
+     * GAP-verdict disambiguation. {@link Article12VerdictComputer} reports {@code eventsCount=0} on
+     * every GAP (it is the BOUND count, not the presence count), so the proto's eventsCount field
+     * alone can't tell "no events of this shape" from "events present but unbound / dangling /
+     * impersonated". The computer DOES surface the difference in the recommendation string : the
+     * chain-resolved presence-without-binding reco contains the phrase {@code "present BUT"}. We
+     * read that to map presence-without-binding → FAILED (the capability was attempted and failed)
+     * vs absence → NOT_OBSERVED (no events of this shape at all).
+     */
+    private static boolean isPresenceWithoutBinding(ArticleVerdict v) {
+        String reco = v.getRecommendation();
+        return reco != null && reco.contains("present BUT");
+    }
+
+    /**
+     * Aggregate the per-capability verdicts into a single report-level verdict. Pre-T the report
+     * stamped {@code VERIFIED} purely on "is the chain non-empty" — another presence overclaim.
+     * Post-T the report verdict is :
+     *
+     * <ul>
+     *   <li>{@code VERIFIED} when every chain-resolved capability is VERIFIED
+     *   <li>{@code PASSED_WITH_GAPS} when at least one capability is VERIFIED but some are FAILED /
+     *       NOT_OBSERVED
+     *   <li>{@code PASSED_WITH_GAPS} when the chain is empty (was the legacy default already)
+     *   <li>{@code TAMPERING_DETECTED} is reserved for chain-integrity failures and is NOT set by
+     *       this aggregator
+     * </ul>
+     */
+    static com.carvetrace.protocol.report.proto.CanonicalReport.Verdict aggregateReportVerdict(
+            Article12Coverage coverage, boolean chainNonEmpty) {
+        if (!chainNonEmpty) {
+            return com.carvetrace.protocol.report.proto.CanonicalReport.Verdict.PASSED_WITH_GAPS;
+        }
+        ComplianceStatus[] all = {
+            coverage.getArticle121(),
+            coverage.getArticle122A(),
+            coverage.getArticle122B(),
+            coverage.getArticle122C(),
+            coverage.getArticle122D(),
+            coverage.getArticle123(),
+            coverage.getArticle124()
+        };
+        boolean anyFailed = false;
+        boolean anyVerified = false;
+        for (ComplianceStatus s : all) {
+            if (s == ComplianceStatus.FAILED) anyFailed = true;
+            if (s == ComplianceStatus.VERIFIED) anyVerified = true;
+        }
+        if (anyVerified && !anyFailed) {
+            return com.carvetrace.protocol.report.proto.CanonicalReport.Verdict.VERIFIED;
+        }
+        return com.carvetrace.protocol.report.proto.CanonicalReport.Verdict.PASSED_WITH_GAPS;
     }
 }
