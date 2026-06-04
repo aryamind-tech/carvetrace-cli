@@ -26,8 +26,8 @@ import picocli.CommandLine.Spec;
 @Command(
         name = "biometric-attest",
         description =
-                "Emit a signed BiometricMatchEvent (Article 12.4). Only template hashes are"
-                        + " stored, never raw biometric data.",
+                "Emit a signed BiometricMatchEvent (biometric-match-provenance). Only template"
+                        + " hashes are stored, never raw biometric data.",
         mixinStandardHelpOptions = true)
 public final class BiometricAttestCommand implements Callable<Integer> {
 

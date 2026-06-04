@@ -209,10 +209,10 @@ public final class Article12VerdictComputer {
                             + " SDK helper with reference_database_event_hash bound to a"
                             + " DatasetReferenceEvent";
             case "14" ->
-                    "No binding-verified HumanOversightEvent ; Article 14 coverage is gated on"
-                            + " cryptographic binding of each oversight to its inference referent."
-                            + " Instrument oversight via OversightEmitter and verify with the"
-                            + " bundled WASM verify_oversight_binding";
+                    "No binding-verified HumanOversightEvent ; human-oversight coverage is gated"
+                            + " on cryptographic binding of each oversight to its inference"
+                            + " referent. Instrument oversight via OversightEmitter and verify"
+                            + " with the bundled WASM verify_oversight_binding";
             default -> "";
         };
     }
@@ -329,12 +329,13 @@ public final class Article12VerdictComputer {
     private static ChainResolvedCounts computeChainResolved(
             List<CarveEvent> chain, Article14Audit.Verdict art14, int sampleHashLimit) {
         // 12.2(d) — bound oversight count from the Article14Mapping the Article14Audit already
-        // built. "14.4(a)" subsection's events_per_subsection IS the bound oversight count.
+        // built. The "oversight-bound" subsection's events_per_subsection IS the bound oversight
+        // count.
         int bound122d = 0;
         List<String> evidence122d = new ArrayList<>();
         FrameworkMapping.Article14Mapping mapping = art14.mapping();
         for (int i = 0; i < mapping.getSubsectionsCoveredCount(); i++) {
-            if ("14.4(a)".equals(mapping.getSubsectionsCovered(i))) {
+            if ("oversight-bound".equals(mapping.getSubsectionsCovered(i))) {
                 bound122d = mapping.getEventsPerSubsection(i);
                 if (i < mapping.getPerSubsectionEvidenceCount()) {
                     FrameworkMapping.Article14Mapping.SubsectionEvidence ev =

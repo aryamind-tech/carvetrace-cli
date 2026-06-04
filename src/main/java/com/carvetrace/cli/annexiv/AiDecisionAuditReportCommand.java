@@ -81,8 +81,8 @@ import picocli.CommandLine.Spec;
         description =
                 "Generate a signed AI decision audit report covering a period of the producer's"
                         + " chain. The output is the audit-trail SECTION of an operator-authored"
-                        + " AI Act Annex IV file (or equivalent framework deliverable) ;"
-                        + " CarveTrace does not produce the full Annex IV."
+                        + " technical-documentation deliverable ; CarveTrace does not produce the"
+                        + " full deliverable."
                         + " (Aliases: 'ai-act-report' [deprecated v0.4], 'annex-iv-supplement'"
                         + " [deprecated v0.3], both removed in v0.5 ; Sunset 2027-01-01.)",
         mixinStandardHelpOptions = true)

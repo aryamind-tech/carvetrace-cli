@@ -136,7 +136,7 @@ class AiActGroupCommandTest {
                         "--session-id",
                         "sess-1");
         assertEquals(0, rc, () -> "audit must pass, stdout=" + out + " stderr=" + err);
-        assertTrue(out.toString().contains("Article 12.2(a)"));
+        assertTrue(out.toString().contains("operator-session-integrity"));
         assertTrue(out.toString().contains("chain-resolved"));
         assertTrue(out.toString().contains("PASS"));
     }
@@ -181,7 +181,7 @@ class AiActGroupCommandTest {
                         "--biometric-event",
                         b.toString());
         assertEquals(0, rc, () -> "audit must pass, stdout=" + out);
-        assertTrue(out.toString().contains("Article 12.4"));
+        assertTrue(out.toString().contains("biometric-match-provenance"));
         assertTrue(out.toString().contains("PASS"));
     }
 
@@ -238,9 +238,9 @@ class AiActGroupCommandTest {
                         "--biometric-event",
                         b.toString());
         assertEquals(0, rc, () -> "audit all must pass, stdout=" + out);
-        assertTrue(out.toString().contains("Article 12.2(a)"));
-        assertTrue(out.toString().contains("Article 12.4"));
-        assertTrue(out.toString().contains("All requested Article 12 audits PASS"));
+        assertTrue(out.toString().contains("operator-session-integrity"));
+        assertTrue(out.toString().contains("biometric-match-provenance"));
+        assertTrue(out.toString().contains("All requested capability audits PASS"));
     }
 
     @Test

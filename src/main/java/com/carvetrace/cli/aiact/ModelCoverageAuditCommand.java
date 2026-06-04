@@ -35,7 +35,7 @@ import picocli.CommandLine.Spec;
         name = "model-provenance",
         aliases = {"model-coverage-audit"},
         description =
-                "Audit a chain for Annex IV \"model registered before inference\" coverage."
+                "Audit a chain for \"model registered before inference\" coverage."
                         + " For every AiInferenceEvent + BiasMonitoringEvent on the chain, the"
                         + " audit resolves model_version_hash against a prior ModelRegistrationEvent"
                         + " (HLC-precedence-gated). A dangling reference, a reference to a later"
@@ -89,7 +89,8 @@ public final class ModelCoverageAuditCommand implements Callable<Integer> {
             return v.ok() ? 0 : 2;
         }
 
-        out.println("=== Annex IV — model registered before inference (precedence-gated) ===");
+        out.println(
+                "=== model-provenance — model registered before inference (precedence-gated) ===");
         out.println("events     = " + events.size() + " envelope(s) walked");
         out.println("verdict    = " + (v.ok() ? "PASS" : "FAIL"));
         out.println("summary    = " + v.summary());

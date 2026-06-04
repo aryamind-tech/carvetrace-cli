@@ -80,7 +80,7 @@ public final class VerifyCommand implements Callable<Integer> {
             description =
                     "SERVICE_MODE B2 — directory of PEM files containing trusted TSA root certs."
                             + " When supplied, overrides the bundled default trust store. Default :"
-                            + " carvetrace-verify's bundled 7 roots (6 eIDAS QTSPs + FreeTSA).")
+                            + " carvetrace-verify's bundled 7 roots (6 regulated TSAs + FreeTSA).")
     Path tsaTrustStorePath;
 
     @Option(
@@ -327,7 +327,7 @@ public final class VerifyCommand implements Callable<Integer> {
             out.println("✗ Retention proof     : FAILED — " + res.reason() + " : " + res.detail());
             return 2;
         }
-        out.println("✓ Retention proof     : VALID (AI Act Article 12.3 minimum honored)");
+        out.println("✓ Retention proof     : VALID (retention floor honored)");
         return 0;
     }
 
@@ -535,8 +535,8 @@ public final class VerifyCommand implements Callable<Integer> {
                 if (qOid.isEmpty()) {
                     qualSuffix = ", qualification=none";
                 } else if (qOid.startsWith(
-                        "0.4.0.194112.")) { // EIDAS_QUALIFIED_OID_PREFIX, mirrored from starter
-                    qualSuffix = ", qualification=eIDAS-qualified [" + qOid + "]";
+                        "0.4.0.194112.")) { // qualified-electronic-time-stamp OID prefix
+                    qualSuffix = ", qualification=qualified-by-trust-list [" + qOid + "]";
                 } else {
                     qualSuffix = ", qualification=other [" + qOid + "]";
                 }

@@ -45,14 +45,19 @@ public final class ComplianceNoteRenderer {
                 .append(" Verification can be performed independently using the included")
                 .append(" verification kit (see `verification/README.md`).\n\n");
 
-        sb.append("## Frameworks mapped\n\n");
-        sb.append("This bundle includes mappings to the following compliance frameworks :\n\n");
-        sb.append("- EU AI Act Article 12 (record-keeping for high-risk AI systems)\n");
-        sb.append("- EU AI Act Annex IV (technical documentation)\n");
-        sb.append("- NIST AI Risk Management Framework\n");
-        sb.append("- ISO/IEC 42001 (AI Management Systems)\n\n");
-        sb.append("The framework mapping is metadata. The bundle itself is a generic evidence")
-                .append(" container, not specifically attached to any single framework.\n\n");
+        sb.append("## Capabilities attested\n\n");
+        sb.append("This bundle attests the following capabilities for the period above :\n\n");
+        sb.append("- Per-decision record-keeping for high-risk AI systems\n");
+        sb.append("- Operator-session integrity (signed start / end, same producer fingerprint)\n");
+        sb.append("- AI decision recorded with model identity, inputs, outputs\n");
+        sb.append("- Human oversight recorded and cryptographically bound to a decision\n");
+        sb.append("- Biometric-match provenance (when biometric matches occurred)\n");
+        sb.append("- Retention attestation over the chain\n");
+        sb.append(
+                "- Third-party temporal attestation (when timestamp anchors cover the period)\n\n");
+        sb.append("The recipient is the party who maps these capabilities to a specific")
+                .append(" regulatory or voluntary framework. The bundle itself is a generic")
+                .append(" evidence container, not pre-attached to any single framework.\n\n");
 
         sb.append("## Temporal attestation guarantee\n\n");
         sb.append("This bundle's events are attested at three independent layers :\n\n");
@@ -63,12 +68,12 @@ public final class ComplianceNoteRenderer {
                 .append(" to the Bitcoin blockchain. The bundle contains ")
                 .append(c.btcAnchorCount())
                 .append(" Bitcoin OTS anchor(s) covering its period. Bitcoin anchoring provides")
-                .append(" forensic permanence but is not eIDAS-qualified.\n\n");
-        sb.append("3. **RFC 3161 qualified timestamps** — at the customer-configured cadence")
-                .append(" (recorded as `")
+                .append(" forensic permanence but is not a regulated time-stamping service.\n\n");
+        sb.append("3. **RFC 3161 time-stamp tokens from a regulated time-stamp authority** —")
+                .append(" at the customer-configured cadence (recorded as `")
                 .append(c.cadence())
-                .append("` for this bundle), an eIDAS-qualified Trust Service Provider issues")
-                .append(" an RFC 3161 timestamp token bound to the chain head.");
+                .append("` for this bundle), a regulated time-stamp authority issues an")
+                .append(" RFC 3161 token bound to the chain head.");
         if (c.tsaAnchorCount() > 0) {
             sb.append(" The bundle")
                     .append(" contains ")
@@ -89,9 +94,9 @@ public final class ComplianceNoteRenderer {
                     .append(" attestation for this period relies on the ECDSA per-event")
                     .append(" signatures and the Bitcoin OTS layer above.\n\n");
         }
-        sb.append("The combination of these three layers provides cryptographic and legal")
-                .append(" attestation of temporal precedence under EU Regulation 910/2014")
-                .append(" (eIDAS) Article 41.\n\n");
+        sb.append("The combination of these three layers provides cryptographic evidence of")
+                .append(" temporal precedence under common trust frameworks that recognise")
+                .append(" regulated time-stamp authorities.\n\n");
         sb.append("Verifiers (the included `verification/carvetrace-verify-cli.jar` and the")
                 .append(" WASM verifier at https://verify.carvetrace.com) display each layer's")
                 .append(" verification result separately.\n\n");

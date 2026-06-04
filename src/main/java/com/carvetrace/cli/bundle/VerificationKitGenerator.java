@@ -151,7 +151,7 @@ public final class VerificationKitGenerator {
                 + "them, but the verifier doesn't iterate it yet :\n\n"
                 + "- Per-event chain signature validation (each `CarveEvent` in `raw/events.proto`\n"
                 + "  carries an ECDSA signature ; v0.4 verifier doesn't iterate them).\n"
-                + "- Per-TSA-anchor RFC 3161 token validation against the QTSP certificate chain.\n"
+                + "- Per-TSA-anchor RFC 3161 token validation against the TSA certificate chain.\n"
                 + "- Bitcoin OTS anchor cross-check against a public Bitcoin block explorer.\n\n"
                 + "## Files in this directory\n\n"
                 + "- `verify.html` — self-contained browser verifier (Mode A, open in a browser).\n"

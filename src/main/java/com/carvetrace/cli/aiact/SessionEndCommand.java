@@ -25,7 +25,7 @@ import picocli.CommandLine.Spec;
 /** {@code carvetrace session-end} — emit a signed AiSessionEnded with optional final operator. */
 @Command(
         name = "session-end",
-        description = "Emit a signed AiSessionEnded event (Article 12.2(a)).",
+        description = "Emit a signed AiSessionEnded event (operator-session-integrity).",
         mixinStandardHelpOptions = true)
 public final class SessionEndCommand implements Callable<Integer> {
 

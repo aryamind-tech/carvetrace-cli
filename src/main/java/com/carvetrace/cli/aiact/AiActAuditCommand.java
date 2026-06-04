@@ -66,33 +66,33 @@ public final class AiActAuditCommand implements Callable<Integer> {
             names = "--article",
             defaultValue = "all",
             description =
-                    "Which article to audit : all, 12.2a (operator), 12.4 (biometric). Default:"
-                            + " all.")
+                    "Which capability to audit : all, operator-session, biometric-match."
+                            + " Default: all.")
     String article;
 
     @Option(
             names = "--events",
             description =
-                    "Path to a raw/events.proto envelope stream — required for Article 12.2(a)"
-                            + " (N1 chain-resolved). The 12.2(a) audit walks this chain to"
+                    "Path to a raw/events.proto envelope stream — required for the"
+                            + " operator-session audit (N1 chain-resolved). Walks this chain to"
                             + " resolve the session pair by session_id and cross-check both"
                             + " halves' producer_key_fingerprint.")
     Path eventsPath;
 
     @Option(
             names = "--session-id",
-            description = "session_id to resolve on the chain (required for 12.2a).")
+            description = "session_id to resolve on the chain (required for operator-session).")
     String sessionId;
 
     @Option(
             names = "--biometric-event",
-            description = "Path to a serialised BiometricMatchEvent proto (for 12.4).")
+            description = "Path to a serialised BiometricMatchEvent proto (for biometric-match).")
     Path biometricEventPath;
 
     @Option(
             names = "--permissive",
             description =
-                    "Apply Article 12.2(a) permissive audit (warns rather than fails when"
+                    "Apply operator-session permissive audit (warns rather than fails when"
                             + " operator is absent). Note : the three N1 chain-resolution checks"
                             + " (SESSION_PAIR_RESOLVED / PRODUCER_MATCH / HLC_ORDER) are"
                             + " authentication-grade and always fail loudly regardless of this"
@@ -109,7 +109,7 @@ public final class AiActAuditCommand implements Callable<Integer> {
             if (eventsPath == null || sessionId == null) {
                 if (matches("12.2a")) {
                     out.println(
-                            "Article 12.2(a) audit (N1 chain-resolved) requires --events"
+                            "operator-session audit (N1 chain-resolved) requires --events"
                                     + " <raw/events.proto> AND --session-id <id>.");
                     return 1;
                 }
@@ -120,7 +120,7 @@ public final class AiActAuditCommand implements Callable<Integer> {
                 OperatorSessionAudit.Verdict v =
                         OperatorSessionAudit.auditFromChain(
                                 events.iterator(), sessionId, !permissive);
-                out.println("=== Article 12.2(a) — Operator identification (chain-resolved) ===");
+                out.println("=== operator-session-integrity (chain-resolved) ===");
                 out.println("session_id = " + sessionId);
                 out.println("events     = " + events.size() + " envelope(s) walked");
                 out.println("verdict    = " + (v.ok() ? "PASS" : "FAIL"));
@@ -130,7 +130,7 @@ public final class AiActAuditCommand implements Callable<Integer> {
                 }
                 out.println();
                 if (!v.ok()) {
-                    failures.add("Article 12.2(a)");
+                    failures.add("operator-session-integrity");
                 }
             }
         }
@@ -138,7 +138,7 @@ public final class AiActAuditCommand implements Callable<Integer> {
         if (matches("12.4") || matches("all")) {
             if (biometricEventPath == null) {
                 if (matches("12.4")) {
-                    out.println("Article 12.4 audit requires --biometric-event.");
+                    out.println("biometric-match-provenance audit requires --biometric-event.");
                     return 1;
                 }
             } else {
@@ -146,7 +146,7 @@ public final class AiActAuditCommand implements Callable<Integer> {
                 BiometricMatchEvent event =
                         BiometricMatchEvent.parseFrom(Files.readAllBytes(biometricEventPath));
                 BiometricMatchAudit.Verdict v = BiometricMatchAudit.audit(event);
-                out.println("=== Article 12.4 — Biometric match ===");
+                out.println("=== biometric-match-provenance ===");
                 out.println("match_session_id = " + event.getMatchSessionId());
                 out.println("verdict          = " + (v.ok() ? "PASS" : "FAIL"));
                 out.println("summary          = " + v.summary());
@@ -155,20 +155,20 @@ public final class AiActAuditCommand implements Callable<Integer> {
                 }
                 out.println();
                 if (!v.ok()) {
-                    failures.add("Article 12.4");
+                    failures.add("biometric-match-provenance");
                 }
             }
         }
 
         if (!ranSomething) {
             out.println(
-                    "No audit ran : supply --events + --session-id (12.2a chain-resolved) or"
-                            + " --biometric-event (12.4).");
+                    "No audit ran : supply --events + --session-id (operator-session"
+                            + " chain-resolved) or --biometric-event (biometric-match).");
             return 1;
         }
 
         if (failures.isEmpty()) {
-            out.println(">>> All requested Article 12 audits PASS.");
+            out.println(">>> All requested capability audits PASS.");
             return 0;
         }
         out.println(">>> Audit failures : " + String.join(", ", failures));
@@ -176,6 +176,20 @@ public final class AiActAuditCommand implements Callable<Integer> {
     }
 
     private boolean matches(String target) {
-        return article.equalsIgnoreCase(target);
+        String normalized =
+                switch (article.toLowerCase(java.util.Locale.ROOT)) {
+                    case "12.2a", "operator-session", "operator-session-integrity" ->
+                            "operator-session";
+                    case "12.4", "biometric-match", "biometric-match-provenance" ->
+                            "biometric-match";
+                    default -> article.toLowerCase(java.util.Locale.ROOT);
+                };
+        String resolved =
+                switch (target) {
+                    case "12.2a" -> "operator-session";
+                    case "12.4" -> "biometric-match";
+                    default -> target;
+                };
+        return normalized.equalsIgnoreCase(resolved);
     }
 }

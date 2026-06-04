@@ -276,7 +276,7 @@ public final class BundleBuilder {
                         + "   (including payload) using the producer's public key.\n"
                         + "2. The `parent_hash` chain linkage — every event's parent_hash must\n"
                         + "   match the SHA-256 of the canonical bytes of the preceding event.\n"
-                        + "3. Each TSA anchor's RFC 3161 timestamp token against the QTSP's\n"
+                        + "3. Each TSA anchor's RFC 3161 timestamp token against the TSA's\n"
                         + "   public-key certificate chain.\n\n"
                         + "Reading these files independently (without the embedded verifier) :\n\n"
                         + "```python\n"

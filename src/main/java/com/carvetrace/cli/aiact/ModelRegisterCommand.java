@@ -28,7 +28,7 @@ import picocli.CommandLine.Spec;
 @Command(
         name = "model-register",
         description =
-                "Emit a signed ModelRegistrationEvent for AI Act Annex IV traceability."
+                "Emit a signed ModelRegistrationEvent for technical-documentation traceability."
                         + " CarveTrace attests the hashes ; CarveTrace does NOT compute"
                         + " fairness metrics.",
         mixinStandardHelpOptions = true)

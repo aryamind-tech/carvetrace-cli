@@ -23,7 +23,7 @@ import picocli.CommandLine.Spec;
  */
 @Command(
         name = "dataset-reference",
-        description = "Emit a signed DatasetReferenceEvent for AI Act Annex IV data lineage.",
+        description = "Emit a signed DatasetReferenceEvent for data-lineage attestation.",
         mixinStandardHelpOptions = true)
 public final class DatasetReferenceCommand implements Callable<Integer> {
 

@@ -33,8 +33,8 @@ public final class DecisionAuditReportBundlePopulator implements ReportBundlePop
                     + "work (TD-012).\n"
                     + "\n"
                     + "Workaround : use coverage-report --format bundle for v0.4 evidence bundles. The\n"
-                    + "rendered report inside the bundle includes Article 12 + Annex IV mappings via\n"
-                    + "framework_mappings_present in the manifest. For deeper Annex IV statistics,\n"
+                    + "rendered report inside the bundle includes capability-coverage mappings via\n"
+                    + "framework_mappings_present in the manifest. For deeper coverage statistics,\n"
                     + "export individual decision-audit reports (--format pdf / --format json) outside\n"
                     + "the bundle.\n";
 

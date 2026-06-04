@@ -42,8 +42,8 @@ import picocli.CommandLine.Spec;
         name = "retention",
         description =
                 "Retention policy lifecycle. `declare` emits the policy as a signed event on the"
-                        + " chain (Article 12.3 evidence) ; `apply` runs an archival pass against"
-                        + " an existing chain.",
+                        + " chain (retention-attestation evidence) ; `apply` runs an archival pass"
+                        + " against an existing chain.",
         mixinStandardHelpOptions = true,
         subcommands = {RetentionCommand.Declare.class, RetentionCommand.Apply.class})
 public final class RetentionCommand {
@@ -59,10 +59,10 @@ public final class RetentionCommand {
             name = "declare",
             description =
                     "Emit a signed RetentionPolicyDeclaration event onto the chain"
-                            + " (Article 12.3 evidence). CarveTrace attests the operator-stated"
-                            + " policy verbatim ; CarveTrace does NOT enforce the policy"
-                            + " execution — that's the operator's responsibility (typically via"
-                            + " `retention apply` against the chain).",
+                            + " (retention-attestation evidence). CarveTrace attests the"
+                            + " operator-stated policy verbatim ; CarveTrace does NOT enforce the"
+                            + " policy execution — that's the operator's responsibility (typically"
+                            + " via `retention apply` against the chain).",
             mixinStandardHelpOptions = true)
     public static final class Declare implements Callable<Integer> {
 

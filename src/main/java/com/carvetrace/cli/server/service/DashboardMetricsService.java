@@ -241,7 +241,7 @@ public class DashboardMetricsService {
             Article14Audit.Verdict v = Article14Audit.audit(period.iterator());
             FrameworkMapping.Article14Mapping mapping = v.mapping();
             for (int i = 0; i < mapping.getSubsectionsCoveredCount(); i++) {
-                if ("14.4(a)".equals(mapping.getSubsectionsCovered(i))) {
+                if ("oversight-bound".equals(mapping.getSubsectionsCovered(i))) {
                     return mapping.getEventsPerSubsection(i);
                 }
             }

@@ -182,7 +182,7 @@ class Article12VerdictComputerTest {
         // Article14Mapping populated with the binding-gated evidence list.
         FrameworkMapping.Article14Mapping mapping = result.article14Mapping();
         assertEquals(1, mapping.getUnboundOversightCount());
-        assertTrue(mapping.getSubsectionsCoveredList().contains("14.4(a)"));
+        assertTrue(mapping.getSubsectionsCoveredList().contains("oversight-bound"));
     }
 
     @Test
@@ -303,8 +303,9 @@ class Article12VerdictComputerTest {
         ArticleVerdict v14 = byArticle(result.verdicts()).get("14");
         assertNotNull(v14, "Article 14 verdict MUST be emitted");
         assertEquals(1, v14.getEventsCount(), "bound oversight count = 1");
-        // One bound oversight = 14.4(a) covered ; rationale = "audited" covers 14.4(c) too ;
-        // no OVERRIDE action so 14.4(d) is uncovered → PARTIAL with that gap reason.
+        // One bound oversight covers "oversight-bound" ; rationale = "audited" covers
+        // "oversight-with-rationale" too ; no OVERRIDE action so "override-observed" is
+        // uncovered → PARTIAL with that gap reason.
         assertTrue(
                 "COVERED".equals(v14.getVerdict()) || "PARTIAL".equals(v14.getVerdict()),
                 "honest bound oversight → COVERED or PARTIAL ; got " + v14.getVerdict());
@@ -312,7 +313,7 @@ class Article12VerdictComputerTest {
         FrameworkMapping.Article14Mapping mapping = result.article14Mapping();
         assertTrue(
                 mapping.getSubsectionsCoveredCount() >= 1,
-                "article14 mapping MUST be populated (14.4(a) at minimum)");
+                "article14 mapping MUST be populated (oversight-bound at minimum)");
         assertEquals(0, mapping.getUnboundOversightCount());
     }
 

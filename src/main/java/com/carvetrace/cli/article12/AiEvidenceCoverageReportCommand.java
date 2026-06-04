@@ -68,7 +68,7 @@ import picocli.CommandLine.Spec;
         name = "coverage-report",
         aliases = {"article-12-coverage"},
         description =
-                "Generate a signed AI Act Article 12 evidence coverage report (v0.4)."
+                "Generate a signed AI evidence capability-coverage report (v0.4)."
                         + " Output is a proto-binary file by default ; html / pdf / markdown / json"
                         + " / xml formats embed the signed proto bytes for offline verification.",
         mixinStandardHelpOptions = true)
