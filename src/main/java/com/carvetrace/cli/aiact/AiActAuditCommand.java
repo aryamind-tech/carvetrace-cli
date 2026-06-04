@@ -4,11 +4,10 @@
  */
 package com.carvetrace.cli.aiact;
 
-import com.carvetrace.protocol.ai.proto.AiSessionEnded;
-import com.carvetrace.protocol.ai.proto.AiSessionEvent;
-import com.carvetrace.protocol.ai.proto.AiSessionStarted;
 import com.carvetrace.protocol.ai.proto.BiometricMatchEvent;
+import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.verify.biometric.BiometricMatchAudit;
+import com.carvetrace.verify.chain.EnvelopeStreamCodec;
 import com.carvetrace.verify.operator.OperatorSessionAudit;
 import java.io.PrintWriter;
 import java.nio.file.Files;
@@ -24,23 +23,29 @@ import picocli.CommandLine.Spec;
 /**
  * {@code carvetrace ai-act audit} — unified audit dispatcher for Article 12 obligations.
  *
- * <p>v1 scope : covers Article 12.2(a) operator-identification + Article 12.4 biometric. Article
- * 12.2(b)/(c)/(d) and 12.1/12.3 chain-walk audits are deferred to the per-event audit commands +
- * the Annex IV supplement renderer.
+ * <h2>CARVETRACE.FORGEABILITY Phase N1 (2026-06-04) — chain-resolved 12.2(a)</h2>
+ *
+ * <p>The pre-N1 dispatcher routed Article 12.2(a) through the legacy file-pair audit, accepting
+ * two caller-paired session protos with no chain cross-check (the demo-able vulnerability the
+ * FINAL_AUDIT flagged). N1 replaces that path with the {@link OperatorSessionAudit#auditFromChain}
+ * surface : the 12.2(a) audit now requires {@code --events <raw/events.proto>} + {@code
+ * --session-id <id>}, walks the signed chain, asserts both halves come from the same producer with
+ * start.hlc &lt; end.hlc, then runs the proto-level audit on the resolved pair. There is no
+ * remaining caller-trust path through this command for Article 12.2(a).
  *
  * <h2>Examples</h2>
  *
  * <pre>{@code
- * # Audit Article 12.2(a) operator identification for a single session
+ * # Audit Article 12.2(a) operator identification on a real chain
  * carvetrace ai-act audit --article 12.2a \
- *     --session-started s.pb --session-ended e.pb
+ *     --events bundle/raw/events.proto --session-id sess-2026-06-04
  *
  * # Audit Article 12.4 biometric match
  * carvetrace ai-act audit --article 12.4 --biometric-event match.pb
  *
- * # Audit both
+ * # Audit both — supply chain + session_id AND a biometric file
  * carvetrace ai-act audit --article all \
- *     --session-started s.pb --session-ended e.pb \
+ *     --events bundle/raw/events.proto --session-id sess-2026-06-04 \
  *     --biometric-event match.pb
  * }</pre>
  */
@@ -49,7 +54,7 @@ import picocli.CommandLine.Spec;
         description =
                 "Unified AI Act Article 12 audit dispatcher. Article 12.2(a) + 12.4 in v1 ;"
                         + " 12.1 / 12.2(b)(c)(d) / 12.3 deferred to per-event audits + Annex IV"
-                        + " supplement.",
+                        + " supplement. As of N1, 12.2(a) is chain-resolved only.",
         mixinStandardHelpOptions = true)
 public final class AiActAuditCommand implements Callable<Integer> {
 
@@ -64,14 +69,18 @@ public final class AiActAuditCommand implements Callable<Integer> {
     String article;
 
     @Option(
-            names = "--session-started",
-            description = "Path to a serialised AiSessionStarted proto (for 12.2a).")
-    Path sessionStartedPath;
+            names = "--events",
+            description =
+                    "Path to a raw/events.proto envelope stream — required for Article 12.2(a)"
+                            + " (N1 chain-resolved). The 12.2(a) audit walks this chain to"
+                            + " resolve the session pair by session_id and cross-check both"
+                            + " halves' producer_key_fingerprint.")
+    Path eventsPath;
 
     @Option(
-            names = "--session-ended",
-            description = "Path to a serialised AiSessionEnded proto (for 12.2a).")
-    Path sessionEndedPath;
+            names = "--session-id",
+            description = "session_id to resolve on the chain (required for 12.2a).")
+    String sessionId;
 
     @Option(
             names = "--biometric-event",
@@ -82,7 +91,10 @@ public final class AiActAuditCommand implements Callable<Integer> {
             names = "--permissive",
             description =
                     "Apply Article 12.2(a) permissive audit (warns rather than fails when"
-                            + " operator is absent).")
+                            + " operator is absent). Note : the three N1 chain-resolution checks"
+                            + " (SESSION_PAIR_RESOLVED / PRODUCER_MATCH / HLC_ORDER) are"
+                            + " authentication-grade and always fail loudly regardless of this"
+                            + " flag.")
     boolean permissive;
 
     @Override
@@ -92,22 +104,23 @@ public final class AiActAuditCommand implements Callable<Integer> {
         boolean ranSomething = false;
 
         if (matches("12.2a") || matches("all")) {
-            if (sessionStartedPath == null || sessionEndedPath == null) {
+            if (eventsPath == null || sessionId == null) {
                 if (matches("12.2a")) {
                     out.println(
-                            "Article 12.2(a) audit requires --session-started + --session-ended.");
+                            "Article 12.2(a) audit (N1 chain-resolved) requires --events"
+                                    + " <raw/events.proto> AND --session-id <id>.");
                     return 1;
                 }
             } else {
                 ranSomething = true;
-                AiSessionStarted started = readStarted(sessionStartedPath);
-                AiSessionEnded ended = readEnded(sessionEndedPath);
+                byte[] stream = Files.readAllBytes(eventsPath);
+                List<CarveEvent> events = EnvelopeStreamCodec.decodeAll(stream);
                 OperatorSessionAudit.Verdict v =
-                        permissive
-                                ? OperatorSessionAudit.auditPermissive(started, ended)
-                                : OperatorSessionAudit.audit(started, ended);
-                out.println("=== Article 12.2(a) — Operator identification ===");
-                out.println("session_id = " + started.getSessionId());
+                        OperatorSessionAudit.auditFromChain(
+                                events.iterator(), sessionId, !permissive);
+                out.println("=== Article 12.2(a) — Operator identification (chain-resolved) ===");
+                out.println("session_id = " + sessionId);
+                out.println("events     = " + events.size() + " envelope(s) walked");
                 out.println("verdict    = " + (v.ok() ? "PASS" : "FAIL"));
                 out.println("summary    = " + v.summary());
                 for (OperatorSessionAudit.Finding f : v.findings()) {
@@ -147,7 +160,7 @@ public final class AiActAuditCommand implements Callable<Integer> {
 
         if (!ranSomething) {
             out.println(
-                    "No audit ran : supply --session-started / --session-ended (12.2a) or"
+                    "No audit ran : supply --events + --session-id (12.2a chain-resolved) or"
                             + " --biometric-event (12.4).");
             return 1;
         }
@@ -162,31 +175,5 @@ public final class AiActAuditCommand implements Callable<Integer> {
 
     private boolean matches(String target) {
         return article.equalsIgnoreCase(target);
-    }
-
-    private static AiSessionStarted readStarted(Path p) throws Exception {
-        byte[] bytes = Files.readAllBytes(p);
-        try {
-            AiSessionEvent evt = AiSessionEvent.parseFrom(bytes);
-            if (evt.getEventCase() == AiSessionEvent.EventCase.STARTED) {
-                return evt.getStarted();
-            }
-        } catch (Exception ignored) {
-            // fall through
-        }
-        return AiSessionStarted.parseFrom(bytes);
-    }
-
-    private static AiSessionEnded readEnded(Path p) throws Exception {
-        byte[] bytes = Files.readAllBytes(p);
-        try {
-            AiSessionEvent evt = AiSessionEvent.parseFrom(bytes);
-            if (evt.getEventCase() == AiSessionEvent.EventCase.ENDED) {
-                return evt.getEnded();
-            }
-        } catch (Exception ignored) {
-            // fall through
-        }
-        return AiSessionEnded.parseFrom(bytes);
     }
 }

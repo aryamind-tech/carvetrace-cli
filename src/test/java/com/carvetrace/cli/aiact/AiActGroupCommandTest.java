@@ -8,17 +8,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.carvetrace.protocol.ai.proto.AiSessionEnded;
+import com.carvetrace.protocol.ai.proto.AiSessionEvent;
 import com.carvetrace.protocol.ai.proto.AiSessionStarted;
 import com.carvetrace.protocol.ai.proto.BiometricMatchEvent;
 import com.carvetrace.protocol.ai.proto.EndReason;
 import com.carvetrace.protocol.ai.proto.MatchOutcome;
 import com.carvetrace.protocol.ai.proto.OperatorIdentity;
 import com.carvetrace.protocol.ai.proto.OperatorType;
+import com.carvetrace.protocol.chain.HashComputer;
+import com.carvetrace.protocol.event.CarveEvent;
+import com.carvetrace.protocol.event.EventHash;
+import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
+import com.carvetrace.verify.chain.EnvelopeStreamCodec;
 import com.google.protobuf.ByteString;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
@@ -30,6 +38,58 @@ class AiActGroupCommandTest {
         c.setOut(new PrintWriter(out));
         c.setErr(new PrintWriter(err));
         return c.execute(args);
+    }
+
+    private static byte[] fill32(byte b) {
+        byte[] out = new byte[32];
+        java.util.Arrays.fill(out, b);
+        return out;
+    }
+
+    private static CarveEvent buildSessionEvent(
+            EventHash parent, long hlc, byte[] producerFp, byte[] payload) {
+        EventHash hash =
+                HashComputer.computeHash(
+                        parent,
+                        hlc,
+                        LifecycleSchemaHashes.AI_SESSION_EVENT,
+                        producerFp,
+                        payload,
+                        List.of());
+        return new CarveEvent(
+                hash,
+                parent,
+                hlc,
+                LifecycleSchemaHashes.AI_SESSION_EVENT,
+                producerFp,
+                payload,
+                new byte[0],
+                new ArrayList<>());
+    }
+
+    private static Path writeSessionChain(
+            Path dir, String name, String sessionId, OperatorIdentity op) throws Exception {
+        byte[] producerFp = fill32((byte) 0x11);
+        AiSessionStarted.Builder s =
+                AiSessionStarted.newBuilder().setSessionId(sessionId).setStartedHlc(1000L);
+        if (op != null) s.setOperator(op);
+        byte[] startedPayload =
+                AiSessionEvent.newBuilder().setStarted(s.build()).build().toByteArray();
+        byte[] endedPayload =
+                AiSessionEvent.newBuilder()
+                        .setEnded(
+                                AiSessionEnded.newBuilder()
+                                        .setSessionId(sessionId)
+                                        .setReason(EndReason.NORMAL)
+                                        .setEndedHlc(2000L)
+                                        .build())
+                        .build()
+                        .toByteArray();
+        CarveEvent start = buildSessionEvent(EventHash.GENESIS, 100L, producerFp, startedPayload);
+        CarveEvent end = buildSessionEvent(start.hash(), 200L, producerFp, endedPayload);
+        Path p = dir.resolve(name);
+        Files.write(p, EnvelopeStreamCodec.encodeAll(List.of(start, end)));
+        return p;
     }
 
     @Test
@@ -49,7 +109,9 @@ class AiActGroupCommandTest {
     }
 
     @Test
-    void ai_act_audit_runs_12_2a_when_session_files_supplied(@TempDir Path tmp) throws Exception {
+    void ai_act_audit_runs_12_2a_chain_resolved(@TempDir Path tmp) throws Exception {
+        // Post-N1 : Article 12.2(a) is chain-resolved only ; the dispatcher consumes a
+        // raw/events.proto stream + session_id and routes through auditFromChain.
         OperatorIdentity op =
                 OperatorIdentity.newBuilder()
                         .setType(OperatorType.OPERATOR_TYPE_HUMAN_INDIVIDUAL)
@@ -58,24 +120,7 @@ class AiActGroupCommandTest {
                         .setOperatorRole("DPO")
                         .setOperatorKeyFingerprint(ByteString.copyFrom(new byte[32]))
                         .build();
-        Path s = tmp.resolve("s.pb");
-        Path e = tmp.resolve("e.pb");
-        Files.write(
-                s,
-                AiSessionStarted.newBuilder()
-                        .setSessionId("sess-1")
-                        .setStartedHlc(1000L)
-                        .setOperator(op)
-                        .build()
-                        .toByteArray());
-        Files.write(
-                e,
-                AiSessionEnded.newBuilder()
-                        .setSessionId("sess-1")
-                        .setReason(EndReason.NORMAL)
-                        .setEndedHlc(2000L)
-                        .build()
-                        .toByteArray());
+        Path chain = writeSessionChain(tmp, "events.proto", "sess-1", op);
 
         StringWriter out = new StringWriter();
         StringWriter err = new StringWriter();
@@ -86,12 +131,13 @@ class AiActGroupCommandTest {
                         err,
                         "--article",
                         "12.2a",
-                        "--session-started",
-                        s.toString(),
-                        "--session-ended",
-                        e.toString());
+                        "--events",
+                        chain.toString(),
+                        "--session-id",
+                        "sess-1");
         assertEquals(0, rc, () -> "audit must pass, stdout=" + out + " stderr=" + err);
         assertTrue(out.toString().contains("Article 12.2(a)"));
+        assertTrue(out.toString().contains("chain-resolved"));
         assertTrue(out.toString().contains("PASS"));
     }
 
@@ -141,7 +187,6 @@ class AiActGroupCommandTest {
 
     @Test
     void ai_act_audit_all_combines_both_audits(@TempDir Path tmp) throws Exception {
-        // Reuse: build session pair + biometric event quickly.
         OperatorIdentity op =
                 OperatorIdentity.newBuilder()
                         .setType(OperatorType.OPERATOR_TYPE_HUMAN_INDIVIDUAL)
@@ -150,25 +195,8 @@ class AiActGroupCommandTest {
                         .setOperatorRole("DPO")
                         .setOperatorKeyFingerprint(ByteString.copyFrom(new byte[32]))
                         .build();
-        Path s = tmp.resolve("s.pb");
-        Path e = tmp.resolve("e.pb");
+        Path chain = writeSessionChain(tmp, "events.proto", "sess-x", op);
         Path b = tmp.resolve("b.pb");
-        Files.write(
-                s,
-                AiSessionStarted.newBuilder()
-                        .setSessionId("sess-x")
-                        .setStartedHlc(1000L)
-                        .setOperator(op)
-                        .build()
-                        .toByteArray());
-        Files.write(
-                e,
-                AiSessionEnded.newBuilder()
-                        .setSessionId("sess-x")
-                        .setReason(EndReason.NORMAL)
-                        .setEndedHlc(2000L)
-                        .build()
-                        .toByteArray());
         Files.write(
                 b,
                 BiometricMatchEvent.newBuilder()
@@ -203,10 +231,10 @@ class AiActGroupCommandTest {
                         err,
                         "--article",
                         "all",
-                        "--session-started",
-                        s.toString(),
-                        "--session-ended",
-                        e.toString(),
+                        "--events",
+                        chain.toString(),
+                        "--session-id",
+                        "sess-x",
                         "--biometric-event",
                         b.toString());
         assertEquals(0, rc, () -> "audit all must pass, stdout=" + out);
