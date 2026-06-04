@@ -98,12 +98,19 @@ public class AiEvidenceAuditService {
         // computers ; the HTTP path uses EnvelopeLogReader (read-only, server-friendly) which
         // doesn't expose IndexedCarveEvent — hence the EnvelopeLogChainEventCursor adapter.
         List<ArticleVerdict> verdicts;
+        com.carvetrace.protocol.report.proto.FrameworkMapping.Article14Mapping article14Mapping;
         RichReportComputer.RichLayer richLayer;
         List<TsaAnchor> anchors = loadAnchors();
         try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
-            verdicts =
-                    Article12VerdictComputer.compute(
+            // CARVETRACE.FORGEABILITY Phase U2 — capture BOTH the verdicts and the Article14Mapping
+            // from a SINGLE chain walk. Pre-U2 the audit only got the verdict list and the
+            // FrameworkMapping setter on the builder was never called → shipped reports had an
+            // empty Article 14 section even when the chain had bound oversights.
+            Article12VerdictComputer.Result vrResult =
+                    Article12VerdictComputer.computeWithChain(
                             hlcFilteredEvents(reader, fromHlc, toHlc), articles, 10);
+            verdicts = vrResult.verdicts();
+            article14Mapping = vrResult.article14Mapping();
 
             RichReportComputer.EventClassification classification =
                     RichReportComputer.EventClassification.aiActStandard();
@@ -139,6 +146,13 @@ public class AiEvidenceAuditService {
         if (!anchors.isEmpty()) {
             builder.tsaCoverage(richLayer.tsaCoverage());
         }
+        // Phase U2 — populate the FrameworkMapping with the binding-gated Article14Mapping so
+        // the renderer's Article 14 section (HtmlReportRenderer / MarkdownRenderer) actually
+        // surfaces the bound-verified per-subsection evidence on shipped reports.
+        builder.frameworkMapping(
+                com.carvetrace.protocol.report.proto.FrameworkMapping.newBuilder()
+                        .setArticle14(article14Mapping)
+                        .build());
         verdicts.forEach(builder::verdict);
         AiEvidenceCoverageReport unsigned = builder.build();
 

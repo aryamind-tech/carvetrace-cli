@@ -200,13 +200,17 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
                             : RocksDbCarveDataReader.OpenMode.SECONDARY;
             try (RocksDbCarveDataReader reader = new RocksDbCarveDataReader(carveData, mode)) {
 
-                // Pass 1 — Article 12 verdicts via the shared helper. Uses the reader's events()
-                // iterator with HLC filter applied at the helper boundary.
-                List<ArticleVerdict> verdicts =
-                        Article12VerdictComputer.compute(
+                // Pass 1 — Article 12 + 14 verdicts via the shared helper. Phase U2 : captures
+                // both the verdicts and the binding-gated Article14Mapping in one walk so the
+                // builder can populate frameworkMapping with the per-subsection evidence.
+                Article12VerdictComputer.Result vrResult =
+                        Article12VerdictComputer.computeWithChain(
                                 filteredEvents(reader, fromHlc, toHlc),
                                 Article12VerdictComputer.ALL_ARTICLES,
                                 10);
+                List<ArticleVerdict> verdicts = vrResult.verdicts();
+                com.carvetrace.protocol.report.proto.FrameworkMapping.Article14Mapping
+                        article14Mapping = vrResult.article14Mapping();
 
                 // Pass 2 — rich layer via RichReportComputer using a ChainEventCursor over the
                 // SAME reader (no second RocksDB connection per Q4). Sampling strategy is
@@ -282,6 +286,12 @@ public class AiEvidenceCoverageReportCommand implements Callable<Integer> {
                 if (!anchors.isEmpty()) {
                     builder.tsaCoverage(richLayer.tsaCoverage());
                 }
+                // Phase U2 — populate FrameworkMapping with the binding-gated Article14Mapping
+                // (was always empty on shipped reports pre-U2).
+                builder.frameworkMapping(
+                        com.carvetrace.protocol.report.proto.FrameworkMapping.newBuilder()
+                                .setArticle14(article14Mapping)
+                                .build());
                 for (ArticleVerdict v : verdicts) builder.verdict(v);
                 AiEvidenceCoverageReport unsigned = builder.build();
 

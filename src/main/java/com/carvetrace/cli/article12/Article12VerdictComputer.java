@@ -68,9 +68,13 @@ public final class Article12VerdictComputer {
 
     private static final HexFormat HEX = HexFormat.of();
 
-    /** All 7 article references in the canonical reading order. */
+    /**
+     * All article references in the canonical reading order. Includes {@code "14"} (binding-gated
+     * human oversight — Article14Audit) post-U2 ; pre-U2 the dashboard's article toggle list
+     * omitted Article 14 entirely and the shipped report's Article 14 mapping was always empty.
+     */
     public static final List<String> ALL_ARTICLES =
-            List.of("12.1", "12.2a", "12.2b", "12.2c", "12.2d", "12.3", "12.4");
+            List.of("12.1", "12.2a", "12.2b", "12.2c", "12.2d", "12.3", "12.4", "14");
 
     private Article12VerdictComputer() {}
 
@@ -146,6 +150,12 @@ public final class Article12VerdictComputer {
                         case "12.4" ->
                                 chainResolvedVerdict(
                                         a, presence, presenceSample, cr.bound124, cr.evidence124);
+                        case "14" ->
+                                // Article 14 — derived directly from Article14Audit's verdict.
+                                // The bound count is the same evidence list as 12.2(d). COVERED
+                                // when audit.ok() ; PARTIAL when bound>0 but findings failed ;
+                                // GAP when no bound oversight observed.
+                                article14Verdict(art14, cr.bound122d, cr.evidence122d);
                         default -> presenceVerdict(a, presence, presenceSample);
                     };
             ArticleVerdict.Builder b =
@@ -172,6 +182,7 @@ public final class Article12VerdictComputer {
             case "12.2d" -> "HumanOversightEvent + OversightBindingVerifier (binding-gated)";
             case "12.3" -> "RetentionPolicyDeclaration / Enforcement / Proof on chain";
             case "12.4" -> "BiometricMatchEvent + BiometricMatchAudit.auditWithChain";
+            case "14" -> "Article14Audit (binding-gated human oversight ; 14.4(a),(c),(d))";
             default -> "unknown article";
         };
     }
@@ -197,8 +208,47 @@ public final class Article12VerdictComputer {
                     "No chain-resolved BiometricMatchEvent ; if biometric is in use, emit via the"
                             + " SDK helper with reference_database_event_hash bound to a"
                             + " DatasetReferenceEvent";
+            case "14" ->
+                    "No binding-verified HumanOversightEvent ; Article 14 coverage is gated on"
+                            + " cryptographic binding of each oversight to its inference referent."
+                            + " Instrument oversight via OversightEmitter and verify with the"
+                            + " bundled WASM verify_oversight_binding";
             default -> "";
         };
+    }
+
+    /**
+     * Article 14 verdict — derived from {@link Article14Audit}'s findings + the bound oversight
+     * count. The article14 mapping itself (with per-subsection evidence) is surfaced via the {@link
+     * Result#article14Mapping()} field for the renderer ; the ArticleVerdict here is the dashboard
+     * / "X/Y covered" headline.
+     */
+    private static ArticleVerdictParts article14Verdict(
+            Article14Audit.Verdict art14, int boundCount, List<String> evidence) {
+        if (boundCount == 0) {
+            return new ArticleVerdictParts("GAP", 0, recommendationFor("14"), List.of());
+        }
+        int subsectionsCovered = art14.mapping().getSubsectionsCoveredCount();
+        if (art14.ok()) {
+            return new ArticleVerdictParts("COVERED", boundCount, "", evidence);
+        }
+        // bound oversight present but one of OVERRIDE_OBSERVED / RATIONALE_DOCUMENTED missing
+        // → PARTIAL with a recommendation pointing at the failing finding.
+        StringBuilder reco = new StringBuilder();
+        reco.append(boundCount)
+                .append(" bound oversight(s) cover ")
+                .append(subsectionsCovered)
+                .append(" of 14.4 subsection(s) {a,c,d} ; missing : ");
+        boolean first = true;
+        for (Article14Audit.Finding f : art14.findings()) {
+            if (f.ok()) continue;
+            if (f.item() == Article14Audit.Item.OVERSIGHT_PRESENT
+                    || f.item() == Article14Audit.Item.BOUND_OVERSIGHT) continue;
+            if (!first) reco.append(", ");
+            reco.append(f.item().name());
+            first = false;
+        }
+        return new ArticleVerdictParts("PARTIAL", boundCount, reco.toString(), evidence);
     }
 
     /**

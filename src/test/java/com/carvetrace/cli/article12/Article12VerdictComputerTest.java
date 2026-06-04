@@ -270,6 +270,52 @@ class Article12VerdictComputerTest {
     }
 
     @Test
+    void article_14_verdict_emitted_with_populated_mapping_post_U2() {
+        // U2 contract : "14" is a first-class entry in ALL_ARTICLES and computeWithChain emits
+        // an ArticleVerdict for it, derived from Article14Audit. The article14Mapping in Result
+        // is also populated so the report builder can call frameworkMapping(...).
+        byte[] producerFp = fill32((byte) 0x11);
+        CarveEvent inference =
+                buildEvent(
+                        EventHash.GENESIS,
+                        100L,
+                        LifecycleSchemaHashes.AI_INFERENCE,
+                        producerFp,
+                        aiInferencePayload("m1"));
+        CarveEvent bound =
+                buildEvent(
+                        inference.hash(),
+                        110L,
+                        LifecycleSchemaHashes.HUMAN_OVERSIGHT,
+                        producerFp,
+                        oversightPayload(inference.hash()));
+        List<CarveEvent> chain = List.of(inference, bound);
+
+        assertTrue(
+                Article12VerdictComputer.ALL_ARTICLES.contains("14"),
+                "Article 14 MUST be in ALL_ARTICLES post-U2");
+
+        Article12VerdictComputer.Result result =
+                Article12VerdictComputer.computeWithChain(
+                        chain.iterator(), Article12VerdictComputer.ALL_ARTICLES, 10);
+
+        ArticleVerdict v14 = byArticle(result.verdicts()).get("14");
+        assertNotNull(v14, "Article 14 verdict MUST be emitted");
+        assertEquals(1, v14.getEventsCount(), "bound oversight count = 1");
+        // One bound oversight = 14.4(a) covered ; rationale = "audited" covers 14.4(c) too ;
+        // no OVERRIDE action so 14.4(d) is uncovered → PARTIAL with that gap reason.
+        assertTrue(
+                "COVERED".equals(v14.getVerdict()) || "PARTIAL".equals(v14.getVerdict()),
+                "honest bound oversight → COVERED or PARTIAL ; got " + v14.getVerdict());
+
+        FrameworkMapping.Article14Mapping mapping = result.article14Mapping();
+        assertTrue(
+                mapping.getSubsectionsCoveredCount() >= 1,
+                "article14 mapping MUST be populated (14.4(a) at minimum)");
+        assertEquals(0, mapping.getUnboundOversightCount());
+    }
+
+    @Test
     void verdict_count_equals_verifier_count_on_same_chain() {
         // U1 equality contract : the verdict computer's bound-oversight count must equal
         // OversightBindingVerifier's count on the same chain (when all bind). If they ever
