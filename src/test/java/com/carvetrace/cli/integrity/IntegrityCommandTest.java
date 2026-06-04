@@ -71,7 +71,12 @@ class IntegrityCommandTest {
                         "json");
         assertThat(rc).isEqualTo(0);
         JsonNode n = new ObjectMapper().readTree(out.toString().trim());
-        assertThat(n.get("status").asText()).isEqualTo("PASS");
+        // CARVETRACE.FORGEABILITY Phase A — verdict is suffixed (HASH-ONLY) when no
+        // --producer-public-key is supplied, so the operator never reads a bare "PASS"
+        // that doesn't include per-event signature authentication. Without the key the
+        // honest verdict here IS hash-only.
+        assertThat(n.get("status").asText()).isEqualTo("PASS (HASH-ONLY)");
+        assertThat(n.get("authenticated").asBoolean()).isFalse();
         assertThat(n.get("eventsChecked").asLong()).isEqualTo(3L);
         assertThat(n.get("firstDivergenceSeq").asLong()).isEqualTo(-1L);
     }

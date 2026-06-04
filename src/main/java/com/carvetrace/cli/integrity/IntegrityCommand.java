@@ -10,6 +10,7 @@
  */
 package com.carvetrace.cli.integrity;
 
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
 import com.carvetrace.protocol.event.CarveEvent;
 import com.carvetrace.protocol.event.EventHash;
@@ -20,9 +21,12 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.PublicKey;
 import java.time.Duration;
 import java.util.Iterator;
 import java.util.concurrent.Callable;
+import java.util.function.Function;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -91,6 +95,21 @@ public final class IntegrityCommand implements Runnable {
                 description = "Return exit code 2 when a divergence is detected.")
         boolean exitOnDivergence = false;
 
+        /**
+         * CARVETRACE.FORGEABILITY Phase A (2026-06-04) — producer public key for per-event
+         * signature authentication. When supplied, the integrity check validates EACH event's
+         * {@code producer_signature} against this key (single-party AND multi-party) ; without it
+         * the check falls back to hash-only and the verdict line is renamed {@code HASH-ONLY} so
+         * the operator never reads a bare "PASS" that doesn't include cryptographic authentication.
+         */
+        @Option(
+                names = "--producer-public-key",
+                description =
+                        "PEM file of the producer's public key. When supplied, the check"
+                                + " AUTHENTICATES every event (hash + signature) ; without it"
+                                + " the verdict is HASH-ONLY (NOT authenticated).")
+        Path producerPublicKey;
+
         public enum Format {
             text,
             json
@@ -126,10 +145,36 @@ public final class IntegrityCommand implements Runnable {
                                     + "of the event at fromSeq-1 ; the v0.2.4 CLI cannot infer it",
                             Duration.ofNanos(System.nanoTime() - started));
                 }
-                ChainVerificationResult vr = ChainVerifier.verify(windowed, expectedParent);
+                // CARVETRACE.FORGEABILITY Phase A — route through verifyAuthenticated when
+                // a producer public key is supplied. Hash-only path is preserved BUT its
+                // verdict is renamed HASH-ONLY so a "PASS" line never means "authenticated"
+                // unless signatures were actually checked.
+                boolean authenticated = producerPublicKey != null;
+                ChainVerificationResult vr;
+                if (authenticated) {
+                    PublicKey pk;
+                    try {
+                        pk = PemKeyLoader.loadPublic(producerPublicKey);
+                    } catch (IOException e) {
+                        return renderError(
+                                out,
+                                err,
+                                "failed to load --producer-public-key "
+                                        + producerPublicKey
+                                        + " : "
+                                        + e.getMessage(),
+                                Duration.ofNanos(System.nanoTime() - started));
+                    }
+                    byte[] producerFp = sha256(pk.getEncoded());
+                    Function<byte[], PublicKey> resolver =
+                            fp -> java.util.Arrays.equals(fp, producerFp) ? pk : null;
+                    vr = ChainVerifier.verifyAuthenticated(windowed, expectedParent, resolver);
+                } else {
+                    vr = ChainVerifier.verify(windowed, expectedParent);
+                }
                 Duration d = Duration.ofNanos(System.nanoTime() - started);
                 if (vr instanceof ChainVerificationResult.Verified v) {
-                    return renderPass(out, v.eventCount(), d);
+                    return renderPass(out, v.eventCount(), d, authenticated);
                 }
                 ChainVerificationResult.Failed f = (ChainVerificationResult.Failed) vr;
                 long absoluteSeq = fromSeq + f.eventIndex();
@@ -150,10 +195,17 @@ public final class IntegrityCommand implements Runnable {
             }
         }
 
-        private int renderPass(PrintWriter out, long eventsChecked, Duration d) {
+        private int renderPass(
+                PrintWriter out, long eventsChecked, Duration d, boolean authenticated) {
+            // CARVETRACE.FORGEABILITY Phase A — the verdict line never says PASS without naming
+            // whether per-event producer signatures were validated. Hash-only is honest about
+            // its scope ; AUTHENTICATED means hash + signature ; the prospect reads the right
+            // thing every time.
+            String status = authenticated ? "PASS (AUTHENTICATED)" : "PASS (HASH-ONLY)";
             if (format == Format.json) {
                 ObjectNode n = new ObjectMapper().createObjectNode();
-                n.put("status", "PASS");
+                n.put("status", status);
+                n.put("authenticated", authenticated);
                 n.put("eventsChecked", eventsChecked);
                 n.put("durationMillis", d.toMillis());
                 n.put("firstDivergenceSeq", -1);
@@ -163,11 +215,28 @@ public final class IntegrityCommand implements Runnable {
                 out.println("  Carve data: " + carveData);
                 out.println("  Events checked: " + eventsChecked);
                 out.println("  Duration: " + formatDuration(d));
-                out.println("  Status: PASS");
+                out.println("  Status: " + status);
                 out.println();
-                out.println("  All cryptographic chain links verified.");
+                if (authenticated) {
+                    out.println(
+                            "  All cryptographic chain links verified AND every event's"
+                                    + " producer_signature authenticated.");
+                } else {
+                    out.println(
+                            "  Cryptographic chain links verified (hash-only). NOT authenticated"
+                                    + " — supply --producer-public-key to also validate every"
+                                    + " event's producer_signature.");
+                }
             }
             return 0;
+        }
+
+        private static byte[] sha256(byte[] in) {
+            try {
+                return MessageDigest.getInstance("SHA-256").digest(in);
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException("SHA-256 unavailable", e);
+            }
         }
 
         private int renderFail(

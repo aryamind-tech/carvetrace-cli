@@ -4,6 +4,7 @@
  */
 package com.carvetrace.cli.server.service;
 
+import com.carvetrace.cli.crypto.PemKeyLoader;
 import com.carvetrace.cli.server.config.CarveTraceProperties;
 import com.carvetrace.cli.server.dto.IntegrityResultDto;
 import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
@@ -13,11 +14,14 @@ import com.carvetrace.verify.chain.ChainVerificationResult;
 import com.carvetrace.verify.chain.ChainVerifier;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.PublicKey;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -80,17 +84,41 @@ public class IntegrityService {
         return last.get();
     }
 
+    private static byte[] sha256(byte[] in) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(in);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
     public IntegrityResultDto runCheck() {
         Instant startedAt = Instant.now();
         long start = System.nanoTime();
         try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
             Iterator<CarveEvent> it = reader.iterator();
-            ChainVerificationResult vr = ChainVerifier.verify(it, EventHash.GENESIS);
+            // CARVETRACE.FORGEABILITY Phase A — route through verifyAuthenticated when the
+            // operator wired a public-key path in CarveTraceProperties. The "PASS" status is
+            // suffixed (AUTHENTICATED) vs (HASH-ONLY) so the dashboard never displays a bare
+            // PASS that doesn't include per-event producer-signature validation.
+            String publicKeyPath = props.getPublicKeyPath();
+            boolean authenticated = publicKeyPath != null && !publicKeyPath.isBlank();
+            ChainVerificationResult vr;
+            if (authenticated) {
+                PublicKey pk = PemKeyLoader.loadPublic(Path.of(publicKeyPath));
+                byte[] producerFp = sha256(pk.getEncoded());
+                Function<byte[], PublicKey> resolver =
+                        fp -> java.util.Arrays.equals(fp, producerFp) ? pk : null;
+                vr = ChainVerifier.verifyAuthenticated(it, EventHash.GENESIS, resolver);
+            } else {
+                vr = ChainVerifier.verify(it, EventHash.GENESIS);
+            }
             Duration d = Duration.ofNanos(System.nanoTime() - start);
             if (vr instanceof ChainVerificationResult.Verified v) {
+                String status = authenticated ? "PASS (AUTHENTICATED)" : "PASS (HASH-ONLY)";
                 IntegrityResultDto r =
                         new IntegrityResultDto(
-                                "PASS", startedAt, v.eventCount(), d.toMillis(), -1, null);
+                                status, startedAt, v.eventCount(), d.toMillis(), -1, null);
                 last.set(r);
                 return r;
             }
