@@ -215,6 +215,28 @@ if (manifest && Array.isArray(manifest.files)) {
     checks.push("embedded report attestation : SKIPPED — report.proto absent from bundle");
   }
 
+  // CARVETRACE.FORGEABILITY Phase A.5 — per-event producer-signature
+  // authentication. Mirrors `carvetrace integrity check --producer-public-key`
+  // (CLI) and `ChainVerifier.verifyAuthenticated` (verify). Closes the
+  // pre-bundling forged-signature gap on the browser path.
+  const eventsProtoForSig = entries.get("raw/events.proto");
+  if (eventsProtoForSig) {
+    const cs = wasm.verify_chain_signatures(eventsProtoForSig, publicKeyPem);
+    if (cs && cs.result === "VERIFIED") {
+      checks.push(
+        `per-event chain signatures : OK (${cs.events_authenticated} event(s) authenticated against producer public key)`,
+      );
+    } else {
+      failures.push(
+        `per-event chain signatures : INVALID at chain_index=${cs?.chain_index ?? "?"} — ${cs?.reason ?? "unknown"}`,
+      );
+    }
+  } else {
+    checks.push(
+      "per-event chain signatures : SKIPPED — raw/events.proto absent (older bundle format)",
+    );
+  }
+
   // Article 14 first-class oversight binding (Piece 1.B parity with the Java
   // verifier). We assert here that every HumanOversightEvent in raw/events.proto
   // provably names an ai.inference event ALSO on the chain. The producer-side
@@ -253,15 +275,15 @@ if (overall) {
   console.log("");
   console.log("Scope : the verifier validated");
   console.log("  - the bundle envelope (manifest signature + every file's SHA-256),");
-  console.log("  - the embedded report.proto attestation (same producer public key), and");
+  console.log("  - the embedded report.proto attestation (same producer public key),");
+  console.log("  - every event's producer_signature in raw/events.proto, ECDSA-P256 over the");
+  console.log("    canonical preimage (CARVETRACE.FORGEABILITY Phase A.5 — same authentication");
+  console.log("    the CLI's `integrity check --producer-public-key` runs), and");
   console.log("  - Article 14 oversight bindings — every HumanOversightEvent in");
   console.log("    raw/events.proto provably names an ai.inference event on the same chain.");
   console.log("");
   console.log("Not yet verified by this tool (v0.5 work — the bundle still contains the");
   console.log("underlying data) :");
-  console.log("  - per-event ECDSA chain signatures in raw/events.proto (each CarveEvent");
-  console.log("    carries its own producer signature ; the binding check above asserts");
-  console.log("    a semantic property, not a per-event signature).");
   console.log("  - per-TSA-anchor RFC 3161 token validation against the QTSP certificate");
   console.log("    chain.");
   console.log("  - Bitcoin OTS anchor cross-check against a public Bitcoin block explorer.");
