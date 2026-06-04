@@ -51,6 +51,7 @@ import picocli.CommandLine.Spec;
             OperatorAuditCommand.class,
             BiometricAuditCommand.class,
             ModelCoverageAuditCommand.class,
+            KeyCompromiseAuditCommand.class,
             AiActAuditCommand.class,
         })
 public final class AiActGroupCommand implements Runnable {
