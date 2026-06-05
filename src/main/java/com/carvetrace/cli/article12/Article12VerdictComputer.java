@@ -182,7 +182,9 @@ public final class Article12VerdictComputer {
             case "12.2d" -> "HumanOversightEvent + OversightBindingVerifier (binding-gated)";
             case "12.3" -> "RetentionPolicyDeclaration / Enforcement / Proof on chain";
             case "12.4" -> "BiometricMatchEvent + BiometricMatchAudit.auditWithChain";
-            case "14" -> "Article14Audit (binding-gated human oversight ; 14.4(a),(c),(d))";
+            case "14" ->
+                    "Article14Audit (binding-gated human oversight ; subsections"
+                            + " oversight-bound, oversight-with-rationale, override-observed)";
             default -> "unknown article";
         };
     }

@@ -20,6 +20,7 @@ import com.carvetrace.cli.server.dto.DashboardRecentActivityDto;
 import com.carvetrace.cli.server.dto.DashboardRiskIndicatorsDto;
 import com.carvetrace.cli.server.dto.DashboardTypeDistributionDto;
 import com.carvetrace.cli.server.service.DashboardMetricsService;
+import com.carvetrace.cli.server.service.RecentDecisionsService;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ class DashboardControllerTest {
 
     @Autowired MockMvc mvc;
     @MockBean DashboardMetricsService service;
+    @MockBean RecentDecisionsService recentDecisionsService;
 
     @Test
     void GET_recent_activity_returns_list() throws Exception {

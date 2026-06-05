@@ -11,7 +11,9 @@ import com.carvetrace.cli.server.dto.DashboardOversightStatsDto;
 import com.carvetrace.cli.server.dto.DashboardRecentActivityDto;
 import com.carvetrace.cli.server.dto.DashboardRiskIndicatorsDto;
 import com.carvetrace.cli.server.dto.DashboardTypeDistributionDto;
+import com.carvetrace.cli.server.dto.RecentDecisionsDto;
 import com.carvetrace.cli.server.service.DashboardMetricsService;
+import com.carvetrace.cli.server.service.RecentDecisionsService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,9 +40,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class DashboardController {
 
     private final DashboardMetricsService service;
+    private final RecentDecisionsService recentDecisionsService;
 
-    public DashboardController(DashboardMetricsService service) {
+    public DashboardController(
+            DashboardMetricsService service, RecentDecisionsService recentDecisionsService) {
         this.service = service;
+        this.recentDecisionsService = recentDecisionsService;
+    }
+
+    /**
+     * CARVETRACE.LAW_INDEPENDENCE Phase A2 (UI) — bound inference↔oversight pair feed for the
+     * AiDecisions page. The bound pair is the unit the regulator-facing surface leads with.
+     */
+    @GetMapping("/recent-decisions")
+    public RecentDecisionsDto recentDecisions(@RequestParam(defaultValue = "10") int limit) {
+        return recentDecisionsService.getRecent(limit);
     }
 
     @GetMapping("/recent-activity")

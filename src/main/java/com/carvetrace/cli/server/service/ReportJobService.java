@@ -343,30 +343,25 @@ public class ReportJobService {
         return b.build();
     }
 
+    /**
+     * CARVETRACE.LAW_INDEPENDENCE Phase D3 — single vocab across both report shapes. Pre-D3 this
+     * mapper split engine "GAP" into FAILED-when-presence-without-binding vs
+     * NOT_OBSERVED-when-no-events, so the reconciliation report rendered "NOT_OBSERVED" for the
+     * same engine state the AI Evidence Coverage report rendered "GAP". Phase-T's equality contract
+     * was per-CAPABILITY enum identity ; it survived as proto-byte identity but broke at the
+     * user-facing label boundary because the two reports used different label vocab.
+     *
+     * <p>Post-D3 the mapper collapses to {@code COVERED → VERIFIED}, {@code anything else →
+     * FAILED}. The reconciliation renderer's {@link
+     * com.carvetrace.verify.report.render.HtmlReportRenderer#statusLabel} then renders FAILED →
+     * "GAP" — same label the AI Evidence Coverage report shows.
+     */
     private static ComplianceStatus mapVerdict(ArticleVerdict v) {
         return switch (v.getVerdict()) {
             case "COVERED" -> ComplianceStatus.VERIFIED;
-            case "PARTIAL" -> ComplianceStatus.FAILED;
-            case "GAP" ->
-                    isPresenceWithoutBinding(v)
-                            ? ComplianceStatus.FAILED
-                            : ComplianceStatus.NOT_OBSERVED;
+            case "PARTIAL", "GAP" -> ComplianceStatus.FAILED;
             default -> ComplianceStatus.STATUS_UNSPECIFIED;
         };
-    }
-
-    /**
-     * GAP-verdict disambiguation. {@link Article12VerdictComputer} reports {@code eventsCount=0} on
-     * every GAP (it is the BOUND count, not the presence count), so the proto's eventsCount field
-     * alone can't tell "no events of this shape" from "events present but unbound / dangling /
-     * impersonated". The computer DOES surface the difference in the recommendation string : the
-     * chain-resolved presence-without-binding reco contains the phrase {@code "present BUT"}. We
-     * read that to map presence-without-binding → FAILED (the capability was attempted and failed)
-     * vs absence → NOT_OBSERVED (no events of this shape at all).
-     */
-    private static boolean isPresenceWithoutBinding(ArticleVerdict v) {
-        String reco = v.getRecommendation();
-        return reco != null && reco.contains("present BUT");
     }
 
     /**

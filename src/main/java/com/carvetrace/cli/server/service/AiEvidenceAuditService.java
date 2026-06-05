@@ -11,15 +11,20 @@ import com.carvetrace.cli.server.dto.AiEvidenceAuditResultDto;
 import com.carvetrace.cli.server.persistence.EnvelopeLogChainEventCursor;
 import com.carvetrace.cli.server.persistence.EnvelopeLogReader;
 import com.carvetrace.cli.server.persistence.TsaAnchorFileReader;
+import com.carvetrace.protocol.ai.proto.HumanOversightEvent;
+import com.carvetrace.protocol.ai.proto.OversightAction;
 import com.carvetrace.protocol.event.CarveEvent;
+import com.carvetrace.protocol.lifecycle.LifecycleSchemaHashes;
 import com.carvetrace.protocol.report.proto.AiEvidenceCoverageReport;
 import com.carvetrace.protocol.report.proto.ArticleVerdict;
 import com.carvetrace.protocol.report.proto.Attestation;
+import com.carvetrace.protocol.report.proto.HumanOversight;
+import com.carvetrace.protocol.report.proto.RepresentativeSample;
 import com.carvetrace.protocol.report.proto.TsaAnchor;
 import com.carvetrace.sdk.pii.IdentityPseudonymizer;
 import com.carvetrace.sdk.report.decoder.PayloadDecoderService;
 import com.carvetrace.sdk.report.decoder.PrivacyMode;
-import com.carvetrace.sdk.report.rich.MostRecentSampling;
+import com.carvetrace.sdk.report.rich.ExceptionsFirstSampling;
 import com.carvetrace.sdk.report.rich.RichReportComputer;
 import com.carvetrace.verify.article12.AiEvidenceCoverageBuilder;
 import com.carvetrace.verify.article12.AiEvidenceCoverageReportSigner;
@@ -100,6 +105,7 @@ public class AiEvidenceAuditService {
         List<ArticleVerdict> verdicts;
         com.carvetrace.protocol.report.proto.FrameworkMapping.Article14Mapping article14Mapping;
         RichReportComputer.RichLayer richLayer;
+        BindingIndex binding;
         List<TsaAnchor> anchors = loadAnchors();
         try (EnvelopeLogReader reader = new EnvelopeLogReader(Path.of(props.getDataPath()))) {
             // CARVETRACE.FORGEABILITY Phase U2 — capture BOTH the verdicts and the Article14Mapping
@@ -112,6 +118,13 @@ public class AiEvidenceAuditService {
             verdicts = vrResult.verdicts();
             article14Mapping = vrResult.article14Mapping();
 
+            // CARVETRACE.LAW_INDEPENDENCE Phase D2 — binding pre-pass. Walk the chain a SECOND
+            // time to build the inference→oversight binding index (so per-decision rows can
+            // surface the bound oversight as the headline fact) AND the exception-hash set
+            // (so the sampling strategy guarantees no override/escalate/unbound oversight is
+            // ever sampled out of the regulator-facing surface).
+            binding = computeBindingIndex(reader, fromHlc, toHlc);
+
             RichReportComputer.EventClassification classification =
                     RichReportComputer.EventClassification.aiActStandard();
             EnvelopeLogChainEventCursor cursor =
@@ -122,12 +135,24 @@ public class AiEvidenceAuditService {
                             PayloadDecoderService.withDefaults(),
                             IdentityPseudonymizer.INSTANCE,
                             PrivacyMode.INTERNAL,
-                            new MostRecentSampling(20),
+                            new ExceptionsFirstSampling(20, binding.exceptionHashes()),
                             classification,
                             anchors,
                             "configured",
                             false);
         }
+
+        // CARVETRACE.LAW_INDEPENDENCE Phase D2 — post-compute rewrite of representative_sample :
+        //   (a) inference rows whose chain hash has a bound oversight in the binding index get
+        //       that oversight injected (so the per-decision dossier can pair AI side ↔ human
+        //       side without the renderer needing to read the chain).
+        //   (b) oversight rows whose bound inference is ALSO in the sample list are filtered
+        //       out (the inference row now carries that oversight ; a separate row would be a
+        //       reader-hostile duplicate).
+        // The sampling_strategy / sample_size fields are preserved ; the resulting sample list
+        // remains chain-seq ordered.
+        RepresentativeSample rewrittenSample =
+                rewriteSamplesWithBinding(richLayer.representativeSample(), binding);
 
         // Build report envelope — with rich layers attached (TD-010).
         AiEvidenceCoverageBuilder builder =
@@ -137,7 +162,7 @@ public class AiEvidenceAuditService {
                         .period(req.fromHlc(), req.toHlc())
                         .generatedAtHlc(System.currentTimeMillis())
                         .operationalSummary(richLayer.operationalSummary())
-                        .representativeSample(richLayer.representativeSample())
+                        .representativeSample(rewrittenSample)
                         .privacyMode(richLayer.privacyMode());
         // Honest TsaCoverage skip : attach only when real anchors exist. Without this, an empty
         // anchors/ dir would yield "0/0 anchors, 0% coverage" — the renderer would faithfully
@@ -321,6 +346,141 @@ public class AiEvidenceAuditService {
             return List.of();
         }
     }
+
+    /**
+     * Pre-pass over the chain : decode every HumanOversightEvent, build the inference→oversight
+     * binding index, and identify "exception" hashes the sampling strategy must always retain. The
+     * decoding happens here (not via PayloadDecoderService) because we need the wire-level {@code
+     * inference_event_hash} + {@code action} fields, which the PrivacyMode-routing decoders
+     * normalize away.
+     */
+    private static BindingIndex computeBindingIndex(
+            EnvelopeLogReader reader, long fromHlc, long toHlc) {
+        java.util.Map<String, BoundOversight> byInference = new java.util.HashMap<>();
+        java.util.Set<String> exceptionHashes = new java.util.HashSet<>();
+        java.util.Set<String> attachedOversightHashes = new java.util.HashSet<>();
+        Iterator<CarveEvent> events = hlcFilteredEvents(reader, fromHlc, toHlc);
+        while (events.hasNext()) {
+            CarveEvent ev = events.next();
+            if (!java.util.Arrays.equals(ev.schemaHash(), LifecycleSchemaHashes.HUMAN_OVERSIGHT)) {
+                continue;
+            }
+            HumanOversightEvent payload;
+            try {
+                payload = HumanOversightEvent.parseFrom(ev.payload());
+            } catch (com.google.protobuf.InvalidProtocolBufferException e) {
+                continue;
+            }
+            String oversightHashHex = HEX.formatHex(ev.hash().toByteArray());
+            OversightAction action = payload.getAction();
+            // Unbound oversight (presence without binding) — the oversight itself is a GAP
+            // worth keeping in the sample.
+            if (payload.getInferenceEventHash().isEmpty()) {
+                exceptionHashes.add(oversightHashHex);
+                continue;
+            }
+            String inferenceHashHex = HEX.formatHex(payload.getInferenceEventHash().toByteArray());
+            byInference.put(
+                    inferenceHashHex,
+                    new BoundOversight(payload, oversightHashHex, ev.hlc(), inferenceHashHex));
+            attachedOversightHashes.add(oversightHashHex);
+            // Override + escalate inferences are exceptions — never sampled out.
+            if (action == OversightAction.OVERRIDE || action == OversightAction.ESCALATE) {
+                exceptionHashes.add(inferenceHashHex);
+            }
+        }
+        return new BindingIndex(byInference, exceptionHashes, attachedOversightHashes);
+    }
+
+    /**
+     * Apply the binding index to the just-computed RepresentativeSample :
+     *
+     * <ol>
+     *   <li>Inference rows with a bound oversight in the index : inject the bound oversight's
+     *       reviewer / action / rationale / ts into the sample's HumanOversight field.
+     *   <li>Oversight rows whose bound inference is in the sample list AND whose binding was
+     *       attached to that inference : skip (avoid duplicate visual rows).
+     *   <li>All other rows (unbound oversights, routine inferences, etc.) pass through.
+     * </ol>
+     */
+    private static RepresentativeSample rewriteSamplesWithBinding(
+            RepresentativeSample sample, BindingIndex idx) {
+        java.util.Set<String> inferenceHashesInSample = new java.util.HashSet<>();
+        for (RepresentativeSample.SampleDecision s : sample.getSamplesList()) {
+            inferenceHashesInSample.add(HEX.formatHex(s.getEventHash().toByteArray()));
+        }
+        RepresentativeSample.Builder out =
+                RepresentativeSample.newBuilder()
+                        .setSamplingStrategy(sample.getSamplingStrategy())
+                        .setSampleSize(sample.getSampleSize());
+        for (RepresentativeSample.SampleDecision s : sample.getSamplesList()) {
+            String hashHex = HEX.formatHex(s.getEventHash().toByteArray());
+            BoundOversight bound = idx.byInference().get(hashHex);
+            if (bound != null) {
+                // This sample is an inference with a bound oversight — attach it.
+                out.addSamples(s.toBuilder().setOversight(toOversightProto(bound)).build());
+                continue;
+            }
+            // Is this sample an oversight event already attached to a sampled inference?
+            // (Skip duplicate visual rows.) An oversight's own hash is in attachedOversightHashes
+            // iff the binding pre-pass identified it as bound to SOME inference. If THAT
+            // inference is also in the current sample list, the oversight has been attached
+            // there ; drop it.
+            if (idx.attachedOversightHashes().contains(hashHex)) {
+                // Find the inference this oversight binds to ; if it's in the sample list,
+                // skip ; otherwise keep (the oversight is standalone evidence of binding to an
+                // inference outside the sample window).
+                boolean inferenceAlsoSampled =
+                        idx.byInference().values().stream()
+                                .filter(b -> b.oversightHashHex().equals(hashHex))
+                                .map(BoundOversight::inferenceHashHex)
+                                .anyMatch(inferenceHashesInSample::contains);
+                if (inferenceAlsoSampled) continue;
+            }
+            out.addSamples(s);
+        }
+        return out.build();
+    }
+
+    private static HumanOversight toOversightProto(BoundOversight b) {
+        HumanOversightEvent p = b.payload();
+        return HumanOversight.newBuilder()
+                .setReviewerPseudonym(
+                        p.getReviewerId().isEmpty()
+                                ? HEX.formatHex(p.getReviewerKeyFingerprint().toByteArray())
+                                : p.getReviewerId())
+                .setAction(mapAction(p.getAction()))
+                .setRationale(p.getRationale())
+                .setTimestampIso(
+                        b.oversightHlc() <= 0L
+                                ? ""
+                                : java.time.format.DateTimeFormatter.ISO_INSTANT.format(
+                                        java.time.Instant.ofEpochMilli(b.oversightHlc())))
+                .build();
+    }
+
+    private static String mapAction(OversightAction action) {
+        return switch (action) {
+            case APPROVE -> "approve";
+            case OVERRIDE -> "override";
+            case ESCALATE -> "escalate";
+            case DEFER -> "defer";
+            default -> "";
+        };
+    }
+
+    /** Inference→oversight binding index produced by {@link #computeBindingIndex}. */
+    private record BindingIndex(
+            java.util.Map<String, BoundOversight> byInference,
+            java.util.Set<String> exceptionHashes,
+            java.util.Set<String> attachedOversightHashes) {}
+
+    /** One bound oversight + the inference it binds to. */
+    private record BoundOversight(
+            HumanOversightEvent payload,
+            String oversightHashHex,
+            long oversightHlc,
+            String inferenceHashHex) {}
 
     /** Streaming HLC-filtered view over the envelope log — feeds the Article 12 verdict walk. */
     private static Iterator<CarveEvent> hlcFilteredEvents(

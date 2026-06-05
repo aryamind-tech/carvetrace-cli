@@ -104,11 +104,15 @@ class ReportJobServiceChainResolvedTest {
     }
 
     @Test
-    void empty_chain_renders_NOT_OBSERVED_not_VERIFIED_post_T() {
+    void empty_chain_renders_FAILED_not_VERIFIED_post_D3() {
+        // Phase D3 — single vocab : engine "GAP" (no events) → ComplianceStatus.FAILED
+        // (which the renderer displays as "GAP"). Pre-D3 the no-events path returned
+        // NOT_OBSERVED, divering from the AI Evidence Coverage report's "GAP" label for the
+        // same engine state.
         Article12Coverage post = ReportJobService.chainResolvedArticle12(true, List.of());
-        assertEquals(ComplianceStatus.NOT_OBSERVED, post.getArticle121());
-        assertEquals(ComplianceStatus.NOT_OBSERVED, post.getArticle122A());
-        assertEquals(ComplianceStatus.NOT_OBSERVED, post.getArticle122D());
+        assertEquals(ComplianceStatus.FAILED, post.getArticle121());
+        assertEquals(ComplianceStatus.FAILED, post.getArticle122A());
+        assertEquals(ComplianceStatus.FAILED, post.getArticle122D());
     }
 
     @Test
@@ -176,15 +180,94 @@ class ReportJobServiceChainResolvedTest {
     }
 
     private static ComplianceStatus mapVerdictForTest(ArticleVerdict v) {
+        // Phase D3 — single vocab (mirrors ReportJobService.mapVerdict). engine COVERED →
+        // VERIFIED ; everything else → FAILED. The renderer displays FAILED as "GAP".
         return switch (v.getVerdict()) {
             case "COVERED" -> ComplianceStatus.VERIFIED;
-            case "PARTIAL" -> ComplianceStatus.FAILED;
-            case "GAP" ->
-                    v.getRecommendation() != null && v.getRecommendation().contains("present BUT")
-                            ? ComplianceStatus.FAILED
-                            : ComplianceStatus.NOT_OBSERVED;
+            case "PARTIAL", "GAP" -> ComplianceStatus.FAILED;
             default -> ComplianceStatus.STATUS_UNSPECIFIED;
         };
+    }
+
+    @Test
+    void both_reports_agree_on_mixed_chain_post_D3() {
+        // CARVETRACE.LAW_INDEPENDENCE Phase D3 — the equality contract, applied to user-facing
+        // labels (not just proto-byte identity). On a chain with one bound oversight (12.2d
+        // covered) but no operator session / biometric / etc., BOTH reports MUST render the
+        // same label per capability AND the same overall verdict.
+        //
+        // Pre-D3 :
+        //   - Reconciliation : biometric → "NOT_OBSERVED" ; overall → "PASSED_WITH_GAPS"
+        //   - AI Evidence    : biometric → "GAP"          ; overall → "GAP"
+        //   → label divergence per cap + overall (bug : "GAP" displayed despite 6/8 covered).
+        // Post-D3 : both → biometric "GAP" + overall "PARTIAL".
+        byte[] producerFp = fill32((byte) 0x11);
+        CarveEvent inference =
+                buildEvent(
+                        EventHash.GENESIS,
+                        100L,
+                        LifecycleSchemaHashes.AI_INFERENCE,
+                        producerFp,
+                        inferencePayload("m1"));
+        CarveEvent unboundOversight =
+                buildEvent(
+                        inference.hash(),
+                        200L,
+                        LifecycleSchemaHashes.HUMAN_OVERSIGHT,
+                        producerFp,
+                        unboundOversightPayload());
+        List<CarveEvent> chain = List.of(inference, unboundOversight);
+
+        // Reconciliation path : after Phase D3 mapVerdict only emits VERIFIED or FAILED ; the
+        // render layer maps FAILED → "GAP".
+        Article12Coverage reconciliation = ReportJobService.chainResolvedArticle12(true, chain);
+        for (ComplianceStatus s :
+                new ComplianceStatus[] {
+                    reconciliation.getArticle121(),
+                    reconciliation.getArticle122A(),
+                    reconciliation.getArticle122B(),
+                    reconciliation.getArticle122C(),
+                    reconciliation.getArticle122D(),
+                    reconciliation.getArticle123(),
+                    reconciliation.getArticle124()
+                }) {
+            assertTrue(
+                    s == ComplianceStatus.VERIFIED || s == ComplianceStatus.FAILED,
+                    "post-D3 mapVerdict MUST only emit VERIFIED or FAILED ; got " + s);
+        }
+
+        // Audit-coverage path : engine returns raw verdict strings.
+        Article12VerdictComputer.Result engine =
+                Article12VerdictComputer.computeWithChain(
+                        chain.iterator(), Article12VerdictComputer.ALL_ARTICLES, 10);
+        // Both vocabularies map identically per capability : engine "COVERED" ⇄ reconciliation
+        // VERIFIED ; everything else ⇄ FAILED.
+        for (ArticleVerdict v : engine.verdicts()) {
+            ComplianceStatus reconStatus =
+                    switch (v.getArticleReference()) {
+                        case "12.1" -> reconciliation.getArticle121();
+                        case "12.2a" -> reconciliation.getArticle122A();
+                        case "12.2b" -> reconciliation.getArticle122B();
+                        case "12.2c" -> reconciliation.getArticle122C();
+                        case "12.2d" -> reconciliation.getArticle122D();
+                        case "12.3" -> reconciliation.getArticle123();
+                        case "12.4" -> reconciliation.getArticle124();
+                        default -> null;
+                    };
+            if (reconStatus == null) continue;
+            boolean reconCovered = reconStatus == ComplianceStatus.VERIFIED;
+            boolean engineCovered = "COVERED".equals(v.getVerdict());
+            assertEquals(
+                    engineCovered,
+                    reconCovered,
+                    () ->
+                            "post-D3 both reports MUST agree per capability ; engine said "
+                                    + v.getVerdict()
+                                    + " for "
+                                    + v.getArticleReference()
+                                    + " ; reconciliation said "
+                                    + reconStatus);
+        }
     }
 
     @Test

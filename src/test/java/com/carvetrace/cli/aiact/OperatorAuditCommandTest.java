@@ -32,13 +32,13 @@ import picocli.CommandLine;
 
 /**
  * CARVETRACE.FORGEABILITY Phase N1 — the {@code carvetrace operator-audit} CLI is now
- * chain-resolved only. Pre-N1 the command accepted two caller-paired proto files
- * ({@code --started s.pb --ended e.pb}) with NO chain cross-check. An attacker could pair an
- * honest start (producer X) with a forged end (producer Y) and the verdict came back PASS.
+ * chain-resolved only. Pre-N1 the command accepted two caller-paired proto files ({@code --started
+ * s.pb --ended e.pb}) with NO chain cross-check. An attacker could pair an honest start (producer
+ * X) with a forged end (producer Y) and the verdict came back PASS.
  *
  * <p>Post-N1 the command takes {@code --events <raw/events.proto>} + {@code --session-id <id>},
- * walks the chain, asserts both halves share the same producer_key_fingerprint and start.hlc
- * &lt; end.hlc before running the proto-level audit. The file-pair surface is GONE.
+ * walks the chain, asserts both halves share the same producer_key_fingerprint and start.hlc &lt;
+ * end.hlc before running the proto-level audit. The file-pair surface is GONE.
  */
 class OperatorAuditCommandTest {
 
