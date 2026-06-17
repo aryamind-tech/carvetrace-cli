@@ -5,7 +5,25 @@
 # uber-jar hybrid ; the un-shaded OpenTimestamps LGPL-3 dependency rides
 # adjacent in $DIR/lib/ per the licensing terms (see /carvetrace/LICENSING.md).
 #
-# Two intended uses :
+# ---------------------------------------------------------------------------
+# Build (canonical, CI-style — requires GitHub Packages credentials because
+# carvetrace-cli depends on SNAPSHOT artifacts published to ghcr.io maven repo) :
+#
+#   echo -n "$GITHUB_TOKEN" > /tmp/github_token
+#   docker buildx build \
+#     --secret id=github_token,src=/tmp/github_token \
+#     --build-arg GITHUB_ACTOR="$GITHUB_ACTOR" \
+#     -t ghcr.io/aryamind-tech/carvetrace:0.4.0 \
+#     .
+#
+# Where $GITHUB_TOKEN has scope `read:packages` on aryamind-tech/* and
+# $GITHUB_ACTOR is the GitHub username the token was issued under.
+#
+# Customer-side use of the resulting image needs NO credentials — customers
+# pull from ghcr.io/aryamind-tech/carvetrace:VERSION.
+# ---------------------------------------------------------------------------
+#
+# Two intended runtime uses :
 #
 # 1. One-shot commands (default) :
 #      docker run --rm \
@@ -28,29 +46,43 @@
 # For a Kubernetes-native deployment (StatefulSet + PVC), use the Helm chart
 # at `charts/carvetrace`. It wraps usage #2 with the right shape for k8s.
 
+# syntax=docker/dockerfile:1.6
+
 # ============================================================================
 # Stage 1 — build
 # ============================================================================
 FROM maven:3.9-eclipse-temurin-21 AS build
 
+# GITHUB_ACTOR : the GitHub username the credentials were issued under.
+# GITHUB_TOKEN_READ comes via Docker build-secret, NOT as a build arg, to
+# avoid leaking it into the image history.
+ARG GITHUB_ACTOR=
+ENV GITHUB_ACTOR=${GITHUB_ACTOR}
+
 WORKDIR /workspace
 
 # Bring in the local Maven settings + the parent multi-module structure so the
 # build resolves the carvetrace-protocol / carvetrace-verify / carvetrace-sdk-*
-# siblings that this jar depends on. For CI builds, those modules either come
-# from a private Maven repo or are checked out as siblings ; for a self-contained
-# Docker build, the caller mounts them at the right path.
+# siblings that this jar depends on.
 COPY settings.xml /root/.m2/settings.xml
 COPY pom.xml ./
 COPY src ./src
 COPY carvetrace-checkstyle.xml ./
 
 # Dep resolution first for layer caching, then package + assemble launcher.
+# GITHUB_TOKEN_READ is mounted as a Docker secret (best practice : never lands
+# in any image layer or history). Maven settings.xml references it via
+# ${env.GITHUB_TOKEN_READ}, so we read the secret into the environment for
+# the duration of each RUN command.
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -q dependency:go-offline -DskipTests
+    --mount=type=secret,id=github_token,target=/run/secrets/github_token \
+    export GITHUB_TOKEN_READ="$(cat /run/secrets/github_token)" \
+ && mvn -q dependency:go-offline -DskipTests
 
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -q package -DskipTests -Dcheckstyle.skip
+    --mount=type=secret,id=github_token,target=/run/secrets/github_token \
+    export GITHUB_TOKEN_READ="$(cat /run/secrets/github_token)" \
+ && mvn -q package -DskipTests -Dcheckstyle.skip
 
 # ============================================================================
 # Stage 2 — runtime

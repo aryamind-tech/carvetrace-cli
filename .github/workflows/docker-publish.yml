@@ -1,0 +1,153 @@
+# Build + publish the canonical CarveTrace CLI image to ghcr.io.
+#
+# Triggered on tagged releases (v*) + on manual dispatch for one-off rebuilds.
+# Does NOT run on every push to main — the image only needs to be published
+# at release time. The CI ci.yml workflow handles per-commit verification.
+#
+# Customer-facing pull path : ghcr.io/aryamind-tech/carvetrace:<tag>.
+#
+# Required secrets (configured in repo settings) :
+#   CARVETRACE_PACKAGES_PAT — read access to aryamind-tech/* maven packages
+#                              (per the ci.yml comment, secrets.GITHUB_TOKEN
+#                               only grants own-repo access ; the cli build
+#                               needs cross-org maven-package read).
+#
+# The pushed image is signed by GitHub Actions OIDC (cosign) so customers
+# can verify provenance via cosign verify before pulling for a production
+# deploy.
+
+name: Build + publish ghcr.io/aryamind-tech/carvetrace
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Image tag to publish (default: latest)'
+        required: false
+        default: 'latest'
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write   # for cosign keyless signing
+
+env:
+  IMAGE_NAME: ghcr.io/aryamind-tech/carvetrace
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: false   # publish jobs should NOT be cancelled mid-flight
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute image tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            # Tag push : strip the leading 'v'.
+            TAG="${GITHUB_REF#refs/tags/v}"
+          else
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Publishing tag : $TAG"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Write Maven token to a runner-local file for Docker secret mount
+        # Docker BuildKit's --secret expects a file. We materialize the PAT to
+        # the runner's tmpfs, mount it as a secret in the build, and shred it
+        # after. The PAT never lands in any image layer or build cache.
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/docker-secrets
+          printf '%s' "${{ secrets.CARVETRACE_PACKAGES_PAT }}" > /tmp/docker-secrets/github_token
+          chmod 0600 /tmp/docker-secrets/github_token
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}
+            ${{ env.IMAGE_NAME }}:latest
+          build-args: |
+            GITHUB_ACTOR=${{ github.actor }}
+          secret-files: |
+            github_token=/tmp/docker-secrets/github_token
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: true
+
+      - name: Shred the secret
+        if: always()
+        run: |
+          shred -u /tmp/docker-secrets/github_token || true
+          rm -rf /tmp/docker-secrets
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.4.0'
+
+      - name: Sign image with cosign (keyless via GitHub OIDC)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          # Cosign keyless signing using the workflow's OIDC token. The
+          # signature lands in the same registry as the image ; customers
+          # can verify via `cosign verify ghcr.io/aryamind-tech/carvetrace:TAG`.
+          cosign sign --yes \
+            "${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}" \
+            "${{ env.IMAGE_NAME }}:latest"
+
+      - name: Smoke test pushed image
+        run: |
+          # Pull the just-pushed image and run `carvetrace --version` to
+          # confirm it launches before declaring the publish successful.
+          docker pull "${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}"
+          docker run --rm "${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}" --version
+
+      - name: Summarize
+        run: |
+          {
+            echo "## CarveTrace CLI image published"
+            echo
+            echo "- Image : \`${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}\`"
+            echo "- Latest alias : \`${{ env.IMAGE_NAME }}:latest\`"
+            echo "- Signed with cosign keyless via GitHub OIDC."
+            echo "- Provenance + SBOM attestations attached."
+            echo
+            echo "Customer pull :"
+            echo
+            echo '```'
+            echo "docker pull ${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}"
+            echo '```'
+            echo
+            echo "Verify provenance :"
+            echo
+            echo '```'
+            echo "cosign verify ${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }} \\"
+            echo "  --certificate-identity-regexp 'https://github.com/aryamind-tech/carvetrace-cli/.*' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
