@@ -1,0 +1,196 @@
+# Default values for the CarveTrace Helm chart.
+#
+# Self-hosted by design : Aryamind SARL never operates this runtime. The customer
+# runs the chart inside their own cluster, owns the signing key, owns the chain,
+# and owns the operator UI.
+
+# ============================================================================
+# Image
+# ============================================================================
+image:
+  # Container registry of record. Customers under commercial license get the
+  # image from ghcr.io/aryamind-tech ; fork builds use their own registry.
+  repository: ghcr.io/aryamind-tech/carvetrace
+  tag: "0.4.0"
+  pullPolicy: IfNotPresent
+
+# Optional pull secret(s) for private registry access.
+imagePullSecrets: []
+# - name: ghcr-pull-secret
+
+# ============================================================================
+# Producer identity + signing key
+# ============================================================================
+producer:
+  # The producer identifier. Same value the SDK uses on every event. Stable
+  # over the lifetime of the deployment ; changing it is a key-rotation event.
+  id: default-producer
+
+  # Shard id when running multiple shards for one producer (rare).
+  shardId: 0
+
+  # PKCS#8 PEM EC private key (P-256) + matching public key, mounted into the
+  # pod from a Kubernetes Secret. The Secret is referenced by name ; the chart
+  # does NOT create it — customers create it under their own RBAC.
+  #
+  # Required keys in the Secret :
+  #   producer-key.pem    — the PEM-encoded EC private key.
+  #   producer-pub.pem    — the PEM-encoded EC public key (X.509 SubjectPublicKeyInfo).
+  #
+  # Recommended : back the Secret with an external secret manager via
+  # External-Secrets Operator pointing at Vault / AWS Secrets Manager / GCP
+  # Secret Manager / Azure Key Vault. Do NOT commit raw PEM bytes to git.
+  signingKeySecretName: carvetrace-producer-key
+
+# ============================================================================
+# Operator UI server (`carvetrace serve`)
+# ============================================================================
+serve:
+  # HTTP port the embedded Spring Boot server binds to.
+  port: 8090
+
+  # Bind address inside the container. Default 0.0.0.0 (necessary for k8s
+  # health probes and Service routing).
+  bind: "0.0.0.0"
+
+  # When false, every request is treated as ADMIN — only safe if the cluster's
+  # NetworkPolicy + Service exposure restricts access to a trusted reverse
+  # proxy. Default true (RBAC active).
+  rbacEnabled: true
+
+  # rbac-header-source : 'oauth2-proxy', 'traefik', or 'custom'. Match your
+  # actual reverse-proxy in front of the service. Ignored when rbacEnabled
+  # is false.
+  rbacHeaderSource: "oauth2-proxy"
+
+# ============================================================================
+# Chain storage (RocksDB)
+# ============================================================================
+chainStorage:
+  # PVC size for the producer chain dir. Sizing guideline : ~1 KB / event in
+  # the chain, plus index overhead. 10Gi covers ~10M events ; revise upward
+  # for higher-throughput producers.
+  size: 50Gi
+  # The chart uses a `storageClassName: ""` default meaning "the cluster's
+  # default StorageClass." Specify when the cluster has multiple SCs and you
+  # want SSD-backed.
+  storageClassName: ""
+  accessModes:
+    - ReadWriteOnce
+
+# ============================================================================
+# TSA anchor storage
+# ============================================================================
+tsaAnchors:
+  # Separate PVC for the RFC 3161 anchor store. Much smaller than the chain
+  # dir ; one anchor token per cadence interval.
+  size: 5Gi
+  storageClassName: ""
+  accessModes:
+    - ReadWriteOnce
+
+# ============================================================================
+# Service
+# ============================================================================
+service:
+  type: ClusterIP
+  port: 80
+  # When type=NodePort, set nodePort. When type=LoadBalancer, the cluster
+  # provisions an external LB.
+  nodePort: null
+
+# ============================================================================
+# Ingress
+# ============================================================================
+# Default is no ingress (use kubectl port-forward or a Service in your own
+# ingress chain). Customers typically front carvetrace serve with their own
+# IDP-backed reverse proxy (oauth2-proxy, Traefik with forward-auth, etc).
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: carvetrace.internal.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  # - secretName: carvetrace-tls
+  #   hosts:
+  #     - carvetrace.internal.example.com
+
+# ============================================================================
+# Resources
+# ============================================================================
+resources:
+  requests:
+    cpu: "500m"
+    memory: "1Gi"
+  limits:
+    cpu: "2000m"
+    memory: "4Gi"
+
+# ============================================================================
+# Probes
+# ============================================================================
+probes:
+  liveness:
+    path: /api/v1/auth/me
+    initialDelaySeconds: 60
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    path: /api/v1/auth/me
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# ============================================================================
+# Pod security
+# ============================================================================
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1500
+  runAsGroup: 1500
+  fsGroup: 1500
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: false   # writeable target/lib + tmp
+  runAsNonRoot: true
+
+# ============================================================================
+# Scheduling
+# ============================================================================
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# ============================================================================
+# Service account
+# ============================================================================
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+
+# ============================================================================
+# Extra environment variables (advanced usage)
+# ============================================================================
+extraEnv: []
+# - name: JAVA_OPTS
+#   value: "-Xms256m -Xmx1g"
+
+# ============================================================================
+# Extra volumes + volumeMounts (for sidecar agents, certs, etc.)
+# ============================================================================
+extraVolumes: []
+extraVolumeMounts: []

@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "carvetrace.fullname" . }}
+  labels:
+    {{- include "carvetrace.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: serve
+      protocol: TCP
+      name: http
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePort }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}
+  selector:
+    {{- include "carvetrace.selectorLabels" . | nindent 4 }}
+---
+# Headless service for StatefulSet pod identity. Required so each pod gets a
+# stable DNS name even when the workload runs single-replica.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "carvetrace.fullname" . }}-headless
+  labels:
+    {{- include "carvetrace.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - port: {{ .Values.serve.port }}
+      targetPort: serve
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "carvetrace.selectorLabels" . | nindent 4 }}

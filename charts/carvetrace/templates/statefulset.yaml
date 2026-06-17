@@ -1,0 +1,148 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "carvetrace.fullname" . }}
+  labels:
+    {{- include "carvetrace.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "carvetrace.fullname" . }}-headless
+  # CarveTrace's RocksDB chain has a single writer. Always one replica.
+  # Horizontal scaling is achieved via multiple producers (separate
+  # Helm releases), not via multiple pods of the same producer.
+  replicas: 1
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      {{- include "carvetrace.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "carvetrace.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "carvetrace.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: carvetrace
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          args:
+            - serve
+            - --carve-data
+            - /var/lib/carvetrace/chain
+            - --port
+            - {{ .Values.serve.port | quote }}
+            - --bind
+            - {{ .Values.serve.bind | quote }}
+            - --producer-id
+            - {{ .Values.producer.id | quote }}
+            - --shard-id
+            - {{ .Values.producer.shardId | quote }}
+            - --public-key
+            - /etc/carvetrace/keys/producer-pub.pem
+            - --signing-key
+            - /etc/carvetrace/keys/producer-key.pem
+            {{- if .Values.serve.rbacEnabled }}
+            - --rbac-enabled=true
+            - --rbac-header-source
+            - {{ .Values.serve.rbacHeaderSource | quote }}
+            {{- else }}
+            - --rbac-enabled=false
+            # i-accept-no-auth is only safe when the Service / NetworkPolicy
+            # restricts access to a trusted reverse proxy.
+            - --i-accept-no-auth
+            {{- end }}
+          ports:
+            - name: serve
+              containerPort: {{ .Values.serve.port }}
+              protocol: TCP
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:+UseG1GC -XX:MaxRAMPercentage=70.0 -XX:+ExitOnOutOfMemoryError"
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.liveness.path }}
+              port: serve
+            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readiness.path }}
+              port: serve
+            initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: chain
+              mountPath: /var/lib/carvetrace/chain
+            - name: tsa-anchors
+              mountPath: /var/lib/carvetrace/tsa-anchors
+            - name: signing-keys
+              mountPath: /etc/carvetrace/keys
+              readOnly: true
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: signing-keys
+          secret:
+            secretName: {{ .Values.producer.signingKeySecretName }}
+            defaultMode: 0400
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: chain
+        labels:
+          {{- include "carvetrace.labels" . | nindent 10 }}
+      spec:
+        accessModes:
+          {{- toYaml .Values.chainStorage.accessModes | nindent 10 }}
+        resources:
+          requests:
+            storage: {{ .Values.chainStorage.size }}
+        {{- if .Values.chainStorage.storageClassName }}
+        storageClassName: {{ .Values.chainStorage.storageClassName | quote }}
+        {{- end }}
+    - metadata:
+        name: tsa-anchors
+        labels:
+          {{- include "carvetrace.labels" . | nindent 10 }}
+      spec:
+        accessModes:
+          {{- toYaml .Values.tsaAnchors.accessModes | nindent 10 }}
+        resources:
+          requests:
+            storage: {{ .Values.tsaAnchors.size }}
+        {{- if .Values.tsaAnchors.storageClassName }}
+        storageClassName: {{ .Values.tsaAnchors.storageClassName | quote }}
+        {{- end }}

@@ -417,8 +417,22 @@ public class AiEvidenceAuditService {
             String hashHex = HEX.formatHex(s.getEventHash().toByteArray());
             BoundOversight bound = idx.byInference().get(hashHex);
             if (bound != null) {
-                // This sample is an inference with a bound oversight — attach it.
-                out.addSamples(s.toBuilder().setOversight(toOversightProto(bound)).build());
+                // This sample is an inference with a bound oversight — attach it AND surface
+                // the oversight's own event_hash via the otherwise-empty spotlight_proof_url
+                // slot. CARVETRACE.LAW_INDEPENDENCE Phase B4 — the renderer reads this back so
+                // the per-decision binding block can show BOTH the inference hash AND the
+                // oversight's chain hash side-by-side, giving the regulator a verifiable
+                // handle into raw/events.proto without re-walking the chain themselves.
+                // Convention : "oversight_event_hash=<64-hex>". v0.4 left the field empty per
+                // the proto's `reserved for v0.5 spotlight-server endpoint` comment ; we
+                // co-opt it for this auxiliary back-reference without breaking the future
+                // URL semantics (the renderer parses the prefix).
+                out.addSamples(
+                        s.toBuilder()
+                                .setOversight(toOversightProto(bound))
+                                .setSpotlightProofUrl(
+                                        "oversight_event_hash=" + bound.oversightHashHex())
+                                .build());
                 continue;
             }
             // Is this sample an oversight event already attached to a sampled inference?
@@ -444,6 +458,17 @@ public class AiEvidenceAuditService {
 
     private static HumanOversight toOversightProto(BoundOversight b) {
         HumanOversightEvent p = b.payload();
+        // CARVETRACE.LAW_INDEPENDENCE Phase C3 — both timestamps coexist :
+        //  - timestamp_iso          : chain HLC (b.oversightHlc()) = when CarveTrace sealed the
+        //                             oversight event
+        //  - declared_timestamp_iso : payload's own reviewed_hlc = when the reviewer says they
+        //                             reviewed (signed inside the oversight payload, field 6)
+        // The dossier renderer surfaces both ; their gap is itself a signal.
+        String declaredIso =
+                p.getReviewedHlc() <= 0L
+                        ? ""
+                        : java.time.format.DateTimeFormatter.ISO_INSTANT.format(
+                                java.time.Instant.ofEpochMilli(p.getReviewedHlc()));
         return HumanOversight.newBuilder()
                 .setReviewerPseudonym(
                         p.getReviewerId().isEmpty()
@@ -456,6 +481,7 @@ public class AiEvidenceAuditService {
                                 ? ""
                                 : java.time.format.DateTimeFormatter.ISO_INSTANT.format(
                                         java.time.Instant.ofEpochMilli(b.oversightHlc())))
+                .setDeclaredTimestampIso(declaredIso)
                 .build();
     }
 

@@ -1,40 +1,116 @@
-# Multi-stage Dockerfile for the carvetrace-cli (verify / reconcile / anchor
-# operations, runs as a one-shot container, not a long-lived server).
+# Multi-stage Dockerfile for carvetrace-cli (v0.4+).
 #
-# Build: docker build -t carvetrace-cli:0.1.0 .
-# Run example: docker run --rm \
-#       -v "$(pwd):/work" \
-#       carvetrace-cli:0.1.0 verify /work/proof.ctp
+# Produces a container image that runs any carvetrace subcommand. The
+# launcher script ($DIR/carvetrace) is the v0.4 launcher-stub + shaded
+# uber-jar hybrid ; the un-shaded OpenTimestamps LGPL-3 dependency rides
+# adjacent in $DIR/lib/ per the licensing terms (see /carvetrace/LICENSING.md).
 #
-# The CLI reads its CARVETRACE_NODE_URL env var (default localhost:50051) for
-# anchor commands; mount the host filesystem for verify / reconcile inputs.
+# Two intended uses :
+#
+# 1. One-shot commands (default) :
+#      docker run --rm \
+#        -v "$PWD:/work" \
+#        ghcr.io/aryamind-tech/carvetrace:0.4.0 \
+#        verify-bundle /work/bundle.zip --public-key /work/producer.pem
+#
+# 2. Long-running operator-UI mode :
+#      docker run --rm -p 8090:8090 \
+#        -v "$PWD/chain:/var/lib/carvetrace/chain" \
+#        -v "$PWD/keys:/etc/carvetrace/keys:ro" \
+#        ghcr.io/aryamind-tech/carvetrace:0.4.0 \
+#        serve \
+#          --carve-data /var/lib/carvetrace/chain \
+#          --port 8090 \
+#          --producer-id my-producer \
+#          --public-key /etc/carvetrace/keys/producer-key.pem \
+#          --signing-key /etc/carvetrace/keys/producer-key.pem
+#
+# For a Kubernetes-native deployment (StatefulSet + PVC), use the Helm chart
+# at `charts/carvetrace`. It wraps usage #2 with the right shape for k8s.
 
+# ============================================================================
+# Stage 1 — build
+# ============================================================================
 FROM maven:3.9-eclipse-temurin-21 AS build
+
 WORKDIR /workspace
 
-# Dep resolution first for layer cache, then full build.
+# Bring in the local Maven settings + the parent multi-module structure so the
+# build resolves the carvetrace-protocol / carvetrace-verify / carvetrace-sdk-*
+# siblings that this jar depends on. For CI builds, those modules either come
+# from a private Maven repo or are checked out as siblings ; for a self-contained
+# Docker build, the caller mounts them at the right path.
+COPY settings.xml /root/.m2/settings.xml
 COPY pom.xml ./
-RUN --mount=type=cache,target=/root/.m2 mvn -q dependency:go-offline -DskipTests
 COPY src ./src
-RUN --mount=type=cache,target=/root/.m2 mvn -q package -DskipTests -Dcheckstyle.skip
+COPY carvetrace-checkstyle.xml ./
 
-# ----------------------------------------------------------------------------
+# Dep resolution first for layer caching, then package + assemble launcher.
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -q dependency:go-offline -DskipTests
 
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -q package -DskipTests -Dcheckstyle.skip
+
+# ============================================================================
+# Stage 2 — runtime
+# ============================================================================
 FROM eclipse-temurin:21-jre-jammy
+
+LABEL org.opencontainers.image.title="CarveTrace CLI" \
+      org.opencontainers.image.description="EU AI Act evidence platform — CLI + operator UI server" \
+      org.opencontainers.image.vendor="Aryamind SARL" \
+      org.opencontainers.image.source="https://github.com/aryamind-tech/carvetrace-cli" \
+      org.opencontainers.image.licenses="LicenseRef-Aryamind-Commercial AND LicenseRef-LGPL-3.0-only" \
+      org.opencontainers.image.url="https://carvetrace.com"
+
+# Run as non-root. Eclipse Temurin runs as root by default ; create a dedicated
+# unprivileged user with a fixed UID/GID so the runtime maps cleanly into
+# Kubernetes PodSecurityPolicy / PSA-baseline scenarios.
+RUN groupadd --system --gid 1500 carvetrace \
+ && useradd  --system --uid 1500 --gid 1500 --no-create-home --shell /usr/sbin/nologin carvetrace
+
+# Pre-create the conventional chain + keys + config directories owned by the
+# carvetrace user. Customers can either mount over them or write to them
+# in-place.
+RUN mkdir -p /app /var/lib/carvetrace/chain /etc/carvetrace/keys /etc/carvetrace/conf \
+ && chown -R carvetrace:carvetrace /app /var/lib/carvetrace /etc/carvetrace
+
 WORKDIR /app
 
-# Run as non-root. The Eclipse Temurin base image runs as root by default,
-# so create a non-privileged user explicitly.
-RUN useradd --system --uid 1500 --user-group --no-create-home carvetrace
+# Copy the v0.4 launcher (shaded uber-jar with stub shebang) + the un-shaded
+# LGPL-3 OpenTimestamps lib adjacent to it. The launcher's shebang reads
+# $DIR/lib/* on the classpath when present.
+COPY --from=build --chown=carvetrace:carvetrace /workspace/target/carvetrace /app/carvetrace
+COPY --from=build --chown=carvetrace:carvetrace /workspace/target/lib       /app/lib
 
-COPY --from=build /workspace/target/carvetrace-cli-*-cli.jar /app/cli.jar
-RUN chown -R carvetrace:carvetrace /app
+RUN chmod +x /app/carvetrace
 
 USER carvetrace
-WORKDIR /work
 
-ENV CARVETRACE_NODE_URL=localhost:50051 \
-    JAVA_TOOL_OPTIONS="-XX:+UseG1GC -XX:MaxRAMPercentage=50.0"
+ENV JAVA_TOOL_OPTIONS="-XX:+UseG1GC -XX:MaxRAMPercentage=70.0 -XX:+ExitOnOutOfMemoryError" \
+    CARVETRACE_CHAIN_DIR=/var/lib/carvetrace/chain \
+    CARVETRACE_KEYS_DIR=/etc/carvetrace/keys
 
-ENTRYPOINT ["java", "-jar", "/app/cli.jar"]
+# Default port for `carvetrace serve` ; declared so kubelet probes work without
+# extra config. The launcher does not expose ports when running one-shot
+# commands.
+EXPOSE 8090
+
+# The launcher script is the entrypoint ; the user picks any carvetrace
+# subcommand as the CMD. Default is --help so an interactive `docker run`
+# prints the command surface.
+ENTRYPOINT ["/app/carvetrace"]
 CMD ["--help"]
+
+# ============================================================================
+# Health check : for `serve` mode, the readiness endpoint is /api/v1/auth/me ;
+# for one-shot commands, no health check applies. The Dockerfile-level
+# HEALTHCHECK targets serve-mode and is harmless when the container is
+# invoked one-shot (a failed health check during a 5-second one-shot doesn't
+# affect the run).
+# ============================================================================
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD curl --silent --fail --max-time 3 \
+    http://localhost:8090/api/v1/auth/me \
+    || exit 1

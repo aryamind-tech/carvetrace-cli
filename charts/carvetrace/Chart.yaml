@@ -1,0 +1,30 @@
+apiVersion: v2
+name: carvetrace
+description: |
+  CarveTrace — EU AI Act Article 12 + 14 evidence platform. Deploys
+  the carvetrace operator UI server (`carvetrace serve`) as a
+  StatefulSet with a persistent volume for the producer's RocksDB chain.
+  Customer-managed signing keys ride as a Kubernetes Secret. The chart
+  is self-hosted by design — Aryamind SARL never operates this runtime.
+type: application
+version: 0.4.0
+appVersion: "0.4.0"
+home: https://carvetrace.com
+sources:
+  - https://github.com/aryamind-tech/carvetrace-cli
+maintainers:
+  - name: Aryamind SARL
+    email: contact@carvetrace.com
+    url: https://carvetrace.com
+keywords:
+  - ai-act
+  - eu-ai-act
+  - article-12
+  - article-14
+  - compliance
+  - evidence
+  - cryptographic
+  - audit
+annotations:
+  artifacthub.io/license: LicenseRef-Aryamind-Commercial
+  artifacthub.io/category: security

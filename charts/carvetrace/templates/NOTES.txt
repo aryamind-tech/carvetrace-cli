@@ -1,0 +1,54 @@
+CarveTrace {{ .Chart.AppVersion }} deployed to namespace {{ .Release.Namespace }}.
+
+PRODUCER : {{ .Values.producer.id }}
+CHAIN    : /var/lib/carvetrace/chain (PVC: {{ .Values.chainStorage.size }})
+RBAC     : {{ .Values.serve.rbacEnabled }}
+
+Reaching the operator UI :
+
+  {{- if .Values.ingress.enabled }}
+  Ingress is enabled. Open one of :
+    {{- range .Values.ingress.hosts }}
+    https://{{ .host }}{{ (index .paths 0).path }}
+    {{- end }}
+
+  Make sure the Ingress controller is healthy and the TLS certificates are
+  in place. CarveTrace expects to sit behind a trusted reverse proxy when
+  serve.rbacEnabled is true.
+  {{- else }}
+  No Ingress is configured. Port-forward for local access :
+
+    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "carvetrace.fullname" . }} 8090:{{ .Values.service.port }}
+
+  Then open : http://localhost:8090/
+  {{- end }}
+
+Producer key Secret :
+
+  This chart expects a Secret named "{{ .Values.producer.signingKeySecretName }}"
+  in namespace "{{ .Release.Namespace }}" containing :
+    - producer-key.pem  (the PKCS#8 PEM EC private key)
+    - producer-pub.pem  (the X.509 SPKI PEM public key)
+
+  Create it like :
+
+    kubectl -n {{ .Release.Namespace }} create secret generic \
+      {{ .Values.producer.signingKeySecretName }} \
+      --from-file=producer-key.pem=./producer-key.pem \
+      --from-file=producer-pub.pem=./producer-pub.pem
+
+  Or, for production : back the Secret with an external secret manager via
+  External-Secrets Operator (recommended).
+
+Smoke test :
+
+  kubectl -n {{ .Release.Namespace }} exec -it {{ include "carvetrace.fullname" . }}-0 \
+    -- /app/carvetrace integrity --carve-data /var/lib/carvetrace/chain
+
+  Should print "PASS (AUTHENTICATED)" with an event count.
+
+Docs + onboarding :
+
+  https://carvetrace.com/onboarding
+  https://carvetrace.com/docs
+  https://verify.carvetrace.com  (independent verifier)
