@@ -35,9 +35,9 @@ import picocli.CommandLine;
 class CrossImplHarnessE2ETest {
 
     private static final Path[] FIXTURE_DIRS = {
-        Paths.get("/home/othman/projects/carvetrace-verify-wasm/tests/fixtures"),
-        Paths.get("/home/othman/projects/carvetrace-verify-python/tests/corpus/valid"),
-        Paths.get("/home/othman/projects/carvetrace-verify-python/tests/corpus/tampered"),
+        Paths.get("~/projects/carvetrace-verify-wasm/tests/fixtures"),
+        Paths.get("~/projects/carvetrace-verify-python/tests/corpus/valid"),
+        Paths.get("~/projects/carvetrace-verify-python/tests/corpus/tampered"),
     };
 
     private static int run(Path file) {
@@ -86,7 +86,7 @@ class CrossImplHarnessE2ETest {
     @Test
     void every_valid_fixture_verifies_or_warns() throws Exception {
         Path validDir =
-                Paths.get("/home/othman/projects/carvetrace-verify-python/tests/corpus/valid");
+                Paths.get("~/projects/carvetrace-verify-python/tests/corpus/valid");
         Assumptions.assumeTrue(Files.isDirectory(validDir), "valid-corpus dir missing — skip");
         try (var stream = Files.list(validDir)) {
             for (Path p : stream.filter(x -> x.toString().endsWith(".ctp")).sorted().toList()) {
@@ -101,7 +101,7 @@ class CrossImplHarnessE2ETest {
     @Test
     void every_tampered_fixture_is_rejected() throws Exception {
         Path tamperedDir =
-                Paths.get("/home/othman/projects/carvetrace-verify-python/tests/corpus/tampered");
+                Paths.get("~/projects/carvetrace-verify-python/tests/corpus/tampered");
         Assumptions.assumeTrue(
                 Files.isDirectory(tamperedDir), "tampered-corpus dir missing — skip");
         try (var stream = Files.list(tamperedDir)) {
@@ -123,7 +123,7 @@ class CrossImplHarnessE2ETest {
         // Documents the expected location of the pair-wise (Java↔Python) harness so a regression
         // that deletes it surfaces here too. The full 3-way harness is tracked in D8.
         Path harness =
-                Paths.get("/home/othman/projects/carvetrace-verify-python/tools/run_cross_impl.py");
+                Paths.get("~/projects/carvetrace-verify-python/tools/run_cross_impl.py");
         Assumptions.assumeTrue(
                 Files.exists(harness),
                 "Python pairwise harness not present — skip (workspace partial)");

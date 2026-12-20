@@ -28,7 +28,7 @@ import picocli.CommandLine;
 class VerifyCommandCtpDispatchTest {
 
     private static final Path WASM_FIXTURE_DIR =
-            Paths.get("/home/othman/projects/carvetrace-verify-wasm/tests/fixtures");
+            Paths.get("~/projects/carvetrace-verify-wasm/tests/fixtures");
 
     private static int run(StringWriter out, StringWriter err, String... args) {
         CommandLine c = new CommandLine(new VerifyCommand());
